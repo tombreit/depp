@@ -87,18 +87,6 @@
     - name: Restart the pod and wait until the app serves
       ansible.builtin.import_tasks: ../ansible_common/tasks/restart_and_check.yml
 
-    # See deploy.yml: the human-readable status text is the point here.
-    - name: Query service status  # noqa: command-instead-of-module
-      ansible.builtin.command:
-        cmd: "systemctl --user status {{ service_name }}.service"
-      register: service_status_output
-      changed_when: false
-      failed_when: false
-
-    - name: Service status
-      ansible.builtin.debug:
-        var: service_status_output.stdout_lines
-
     - name: Restore complete
       ansible.builtin.debug:
         msg: >-

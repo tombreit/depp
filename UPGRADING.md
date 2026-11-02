@@ -45,6 +45,8 @@ not listed here keeps working unchanged; the commit history has the rest.
   running; `depp deploy --no-rollback` keeps that behaviour. A release is
   recorded on each successful deploy, so this works from the second deploy
   with this version on.
+- `depp deploy` and `depp restore` no longer end with the `systemctl status`
+  output; `depp status` shows it, with the pod, releases and history.
 - Output is one line per task now. `-v` shows what depp printed before
   (Ansible's own output); the old `-v`, Ansible's `-vvv` debugging, is `-vv`.
 - The host now keeps the last transferred image archive as

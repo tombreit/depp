@@ -669,6 +669,17 @@ are rejected. The file is loaded automatically when it exists
 (`$XDG_CONFIG_HOME` respected); use `--secrets FILE` on `provision` to point
 elsewhere.
 
+### `depp status`
+
+Shows what runs, without changing anything: `systemctl --user status` of the
+unit with its latest log lines, the pod and the state of each container, the
+recorded releases (newest first, the first one runs; the others are
+`depp rollback` targets) and the last lines of the release history.
+
+```bash
+depp status [DEPLOY_TOML]
+```
+
 ### `depp restart`
 
 Restarts the pod and waits until the app serves, with the same health gate
@@ -824,6 +835,7 @@ depp provision [DEPLOY_TOML] [options]
 depp deploy [DEPLOY_TOML] [options]
 depp rollback [DEPLOY_TOML] [--to VERSION] [options]
 depp restart [DEPLOY_TOML] [options]
+depp status [DEPLOY_TOML] [options]
 depp backup [DEPLOY_TOML] [options]
 depp restore [DEPLOY_TOML] RESTORE_PATH [options]
 depp reset [DEPLOY_TOML] [options]

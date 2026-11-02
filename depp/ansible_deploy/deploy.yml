@@ -45,7 +45,6 @@
     remote_image_archive_path: "{{ remote_image_archive_dir }}/{{ image_name }}.tar"
     systemd_user_dir: "{{ ansible_facts['env']['HOME'] }}/.config/systemd/user"
     remote_config_dir: "{{ ansible_facts['env']['HOME'] }}/config/{{ app_name }}"
-    service_name: "{{ app_name }}"
     systemd_service_filename: "kube-pod.service.j2"
     # Overridden by `depp deploy --no-rollback`.
     auto_rollback: true
@@ -273,20 +272,6 @@
               dangling_only: false
               "label!": depp.app
           when: not ansible_check_mode
-
-        # systemd_service reports structured facts; this captures the
-        # familiar `systemctl status` text, journal tail included, which is
-        # what the operator actually wants to read after a deploy.
-        - name: Query service status  # noqa: command-instead-of-module
-          ansible.builtin.command:
-            cmd: "systemctl --user status {{ service_name }}.service"
-          register: service_status_output
-          changed_when: false
-          failed_when: false
-
-        - name: Service status
-          ansible.builtin.debug:
-            var: service_status_output.stdout_lines
 
       always:
         - name: Clean up local image archive

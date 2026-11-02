@@ -10,6 +10,11 @@ from depp.ansible_common.inventory import DeppConfig
 def project(tmp_path, monkeypatch):
     """A loaded project and a recorder for the playbook depp would run."""
     toml_path = tmp_path / "depp.toml"
+    (tmp_path / "deploy").mkdir()
+    (tmp_path / "deploy" / "kube.yaml").write_text(
+        "apiVersion: v1\nkind: Pod\nmetadata: {name: web}\n"
+        "spec: {containers: [{name: app, image: localhost/example:latest}]}\n"
+    )
     config = DeppConfig.from_mapping(
         toml_path,
         {
@@ -67,3 +72,12 @@ def test_restart_runs_the_restart_playbook(project):
     (playbook_run,) = project
     assert playbook_run["playbook_path"].name == "restart.yml"
     assert playbook_run["playbook_path"].is_file()
+
+
+def test_status_names_the_pod_from_kube_yaml(project):
+    assert run(["status"]) == 0
+
+    (playbook_run,) = project
+    assert playbook_run["playbook_path"].name == "status.yml"
+    assert playbook_run["playbook_path"].is_file()
+    assert playbook_run["extra_vars"] == {"pod_name": "web"}

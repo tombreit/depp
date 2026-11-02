@@ -1,0 +1,73 @@
+---
+# Show what runs: the systemd unit with its latest log lines, the pod's
+# containers, the recorded releases (`depp rollback` targets) and the end of
+# the release history. Changes nothing.
+#
+# Variables:
+#   pod_name — extra var: the pod name from kube.yaml metadata.name
+#   app_name — embedded in the inventory
+
+- name: Show the State of an App
+  hosts: all
+  gather_facts: true
+  gather_subset: [min]
+
+  vars:
+    ansible_python_interpreter: auto_silent
+    remote_config_dir: "{{ ansible_facts['env']['HOME'] }}/config/{{ app_name }}"
+
+  tasks:
+    # The familiar `systemctl status` text, journal tail included; it exits
+    # non-zero for a stopped unit, which is a state to show, not a failure.
+    - name: Query the systemd unit  # noqa: command-instead-of-module
+      ansible.builtin.command:
+        argv: [systemctl, --user, status, --no-pager, --lines=10, "{{ app_name }}.service"]
+      register: unit_status
+      changed_when: false
+      failed_when: false
+
+    - name: Query the pod
+      containers.podman.podman_pod_info:
+        name: "{{ pod_name }}"
+      register: pod_status
+
+    - name: Find recorded releases
+      ansible.builtin.find:
+        paths: "{{ remote_config_dir }}/releases"
+        file_type: directory
+      register: recorded_releases
+
+    - name: Check for a release history
+      ansible.builtin.stat:
+        path: "{{ remote_config_dir }}/history.log"
+      register: history_file
+
+    - name: Read the release history
+      ansible.builtin.slurp:
+        src: "{{ remote_config_dir }}/history.log"
+      register: history
+      when: history_file.stat.exists
+
+    - name: Unit
+      ansible.builtin.debug:
+        msg: "{{ unit_status.stdout_lines + unit_status.stderr_lines }}"
+
+    - name: Pod
+      ansible.builtin.debug:
+        msg: |-
+          {% for pod in pod_status.pods %}
+          {{ pod.Name }}: {{ pod.State }}
+          {% for container in pod.Containers %}
+            {{ container.Name }}: {{ container.State }}
+          {% endfor %}
+          {% else %}
+          {{ pod_name }}: not found
+          {% endfor %}
+
+    - name: Releases, newest first; the first one runs
+      ansible.builtin.debug:
+        msg: "{{ recorded_releases.files | map(attribute='path') | map('basename') | sort | reverse | list or ['none recorded'] }}"
+
+    - name: History, last 10 lines
+      ansible.builtin.debug:
+        msg: "{{ (history.content | b64decode).splitlines()[-10:] if history_file.stat.exists else ['empty'] }}"

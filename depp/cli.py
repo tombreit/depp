@@ -9,6 +9,7 @@ Usage:
     depp deploy [DEPLOY_TOML] --check     # dry-run (builds locally, host unchanged)
     depp rollback [DEPLOY_TOML]           # put back the previous release
     depp restart [DEPLOY_TOML]            # restart the pod behind the health gate
+    depp status [DEPLOY_TOML]             # unit, pod, releases and history
     depp backup [DEPLOY_TOML]             # pull volume contents to local backups/
     depp restore [DEPLOY_TOML] PATH       # push a local backup back to the host
     depp reset [DEPLOY_TOML]              # delete volume contents (backup first)
@@ -725,6 +726,30 @@ def run_restart(args: argparse.Namespace) -> int:
     )
 
 
+def run_status(args: argparse.Namespace) -> int:
+    toml_path, config, fqdn, app_name = load_project(args)
+    pod_name, _volumes = backup_volumes(toml_path, config)
+    inventory = build_inventory_or_exit(build_inventory, config, args.connection)
+
+    connection = ssh_connection_string(
+        fqdn, args.host_key_policy, args.connection, config.host.user
+    )
+    print_summary(
+        f"Status of {app_name} on {fqdn}",
+        [f"Configuration file: {toml_path}", f"Connection:         {connection}"],
+    )
+    print()
+
+    playbook = Path(__file__).resolve().parent / "ansible_deploy" / "status.yml"
+    return run_ansible_playbook(
+        playbook_path=playbook,
+        inventory=inventory,
+        extra_vars={"pod_name": pod_name or app_name},
+        verbose=args.verbose,
+        host_key_policy=args.host_key_policy,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Backup helpers
 # ---------------------------------------------------------------------------
@@ -1407,6 +1432,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     _add_common_args(restart_parser, yes=True)
     restart_parser.set_defaults(handler=run_restart)
+
+    # --- status ---
+    status_parser = subparsers.add_parser(
+        "status",
+        help="Show the unit, pod, releases and release history on the host",
+        description=(
+            "Shows the systemd unit with its latest log lines, the pod's "
+            "containers, the recorded releases (rollback targets) and the end "
+            "of the release history. Changes nothing."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
+    )
+    _add_common_args(status_parser)
+    status_parser.set_defaults(handler=run_status)
 
     # --- doctor ---
     doctor_parser = subparsers.add_parser(
