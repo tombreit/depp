@@ -280,3 +280,8 @@ def test_config_given_twice_is_a_usage_error(capsys):
 
     assert exit_info.value.code == cli.EXIT_USAGE
     assert "once" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("flags", "level"), [([], 0), (["-v"], 1), (["-vv"], 2)])
+def test_verbose_is_a_counter(flags, level):
+    assert parse_args(["deploy", *flags]).verbose == level

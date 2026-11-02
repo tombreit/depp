@@ -25,6 +25,8 @@ _ANSIBLE = [sys.executable, "-P", "-m", "ansible"]
 ANSIBLE_PLAYBOOK = [*_ANSIBLE, "playbook"]
 ANSIBLE_DOC = [*_ANSIBLE, "doc"]
 _ANSIBLE_CONFIG_PATH = Path(__file__).resolve().parent / "ansible.cfg"
+# depp's compact stdout callback (one line per task), see depp/ansible_callback.
+_CALLBACK_DIR = Path(__file__).resolve().parent.parent / "ansible_callback"
 
 
 class Unsafe(str):
@@ -67,7 +69,7 @@ def run_ansible_playbook(
     inventory: dict[str, Any],
     extra_vars: dict[str, Any],
     check_mode: bool = False,
-    verbose: bool = False,
+    verbose: int = 0,
     ask_become_pass: bool = False,
     private_vars: dict[str, Any] | None = None,
     host_key_policy: str = "strict",
@@ -79,7 +81,8 @@ def run_ansible_playbook(
         inventory: Ansible inventory dictionary (converted to YAML format)
         extra_vars: Extra variables to pass to the playbook
         check_mode: If True, run in check mode (dry-run without making changes)
-        verbose: If True, enable verbose Ansible output (-vvv)
+        verbose: 0 for depp's compact output, 1 for Ansible's default
+            output, 2 or more for the default output with -vvv
         private_vars: Variables stored in the private inventory instead of argv
         host_key_policy: OpenSSH host-key verification policy
 
@@ -126,7 +129,7 @@ def run_ansible_playbook(
             json.dumps(extra_vars),
         ]
 
-        if verbose:
+        if verbose >= 2:
             cmd.append("-vvv")
 
         if check_mode:
@@ -146,6 +149,9 @@ def run_ansible_playbook(
                 "False" if host_key_policy == "insecure" else "True"
             )
         env["ANSIBLE_NOCOWS"] = "1"
+        if not verbose:
+            env["ANSIBLE_CALLBACK_PLUGINS"] = str(_CALLBACK_DIR)
+            env["ANSIBLE_STDOUT_CALLBACK"] = "depp"
         # depp's own lines (the summary) are buffered when stdout is a pipe,
         # as in CI; flush them so they stay above Ansible's output.
         sys.stdout.flush()

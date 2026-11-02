@@ -897,7 +897,7 @@ def run_reset(args: argparse.Namespace) -> int:
         playbook_path=playbook,
         inventory=inventory,
         extra_vars={"do_delete": False},
-        verbose=True,
+        verbose=args.verbose,
         host_key_policy=args.host_key_policy,
     )
     if rc != 0:
@@ -918,7 +918,7 @@ def run_reset(args: argparse.Namespace) -> int:
         playbook_path=playbook,
         inventory=inventory,
         extra_vars={"do_delete": True},
-        verbose=True,
+        verbose=args.verbose,
         host_key_policy=args.host_key_policy,
     )
 
@@ -1134,8 +1134,9 @@ def _add_common_args(
     parser.add_argument(
         "-v",
         "--verbose",
-        action="store_true",
-        help="Enable verbose ansible output",
+        action="count",
+        default=0,
+        help="Show Ansible's full task output; -vv adds its debug output (-vvv)",
     )
     _add_connection_arg(parser)
     _add_host_key_policy_arg(parser)

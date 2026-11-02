@@ -275,3 +275,33 @@ def test_own_output_is_flushed_before_ansible_starts(tmp_path, monkeypatch):
     )
 
     assert events[-2:] == ["flush", "ansible"]
+
+
+@pytest.mark.parametrize(
+    ("verbose", "callback", "debug"),
+    [(0, "depp", False), (1, None, False), (2, None, True)],
+)
+def test_verbosity_picks_output_and_debug_level(
+    tmp_path, monkeypatch, verbose, callback, debug
+):
+    playbook = tmp_path / "playbook.yml"
+    playbook.write_text("---\n- hosts: all\n  tasks: []\n")
+    monkeypatch.delenv("ANSIBLE_STDOUT_CALLBACK", raising=False)
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        captured["callback"] = kwargs["env"].get("ANSIBLE_STDOUT_CALLBACK")
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+
+    runner.run_ansible_playbook(
+        playbook_path=playbook,
+        inventory={"all": {"hosts": {"example.com": {}}}},
+        extra_vars={},
+        verbose=verbose,
+    )
+
+    assert captured["callback"] == callback
+    assert ("-vvv" in captured["command"]) is debug

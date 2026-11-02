@@ -793,6 +793,27 @@ changes through privilege escalation. Local mode is intended for disposable
 or dedicated Debian 13 test hosts, not for pretending a workstation is a remote
 production target.
 
+### Output
+
+depp prints one line per Ansible task: its status, how long it took and its
+name. Messages (sizes, listings) and failures (the error and the last lines of
+stderr) follow indented below; a summary line ends each playbook:
+
+```txt
+  changed     2.9s  Build local Podman Image: localhost/myapp:3f2a91c…
+  ok          0.3s  Inspect Podman image
+  changed     6.8s  Synchronize image archive to remote server
+  FAILED     30.4s  Wait for the app to serve on http://127.0.0.1:8100/
+                    Status code was -1 and not [200, 301, 302, 401, 403]: …
+  14 ok · 6 changed · 2 skipped · 1 failed · 52.3s
+```
+
+On a terminal the running task is shown on a line that is rewritten when it
+ends; in CI and other non-terminal output only finished lines appear. `-v`
+switches to Ansible's own task output, `-vv` adds its connection debugging
+(Ansible's `-vvv`). Colour follows Ansible's settings (`NO_COLOR`,
+`ANSIBLE_FORCE_COLOR`).
+
 ### Automation and exit status
 
 `provision`, `deploy`, `restore`, and `reset` ask for confirmation when run
