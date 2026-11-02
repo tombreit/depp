@@ -30,6 +30,7 @@
     build_file: "{{ containerfile | default('Containerfile') }}"
     image_tag: "localhost/{{ image_name }}:{{ app_version }}"
     image_latest: "localhost/{{ image_name }}:latest"
+    image_id: "{{ podman_image_inspect.images[0].Id }}"
     # The archive lives in a per-run private temp dir locally (created and
     # removed by the CLI wrapper) and under the deploy user's home remotely —
     # never in a shared, predictable /tmp path.
@@ -87,28 +88,6 @@
           register: podman_image_inspect
           changed_when: false
 
-        - name: Ensure old image archive does not exist locally
-          ansible.builtin.file:
-            path: "{{ local_image_archive_path }}"
-            state: absent
-
-        - name: Save local image as a .tar-archive
-          containers.podman.podman_save:
-            image: "{{ image_tag }}"
-            dest: "{{ local_image_archive_path }}"
-            format: "oci-archive"
-
-        - name: Stat saved image archive
-          ansible.builtin.stat:
-            path: "{{ local_image_archive_path }}"
-          register: image_archive_stat
-          changed_when: false
-
-        - name: Show Podman image size and archive size
-          ansible.builtin.debug:
-            msg: "Image size: {{ podman_image_inspect.images[0].Size | human_readable }}, archive size: {{ image_archive_stat.stat.size | human_readable }}"
-          when: not ansible_check_mode
-
     # An image built on an arm64 laptop only crash-loops on an amd64 host,
     # after the old pod is already gone. Catch that before any transfer, and
     # in check mode too: the build and the inspect run there as well.
@@ -127,52 +106,89 @@
              .get(ansible_facts['architecture'], ansible_facts['architecture']) }}
 
     ###################################################################
-    # Transfer image to remote host
+    # Transfer image to remote host, unless it already has it
     ###################################################################
 
-    - name: Ensure remote archive directory exists
-      ansible.builtin.file:
-        path: "{{ remote_image_archive_dir }}"
-        state: directory
-        mode: "0700"
+    # Every commit gets a new tag, but a build whose result did not change
+    # keeps its image ID. When the host already has that ID (a redeploy after
+    # editing only kube.yaml or .env, a retried CI job) there is nothing to
+    # save, send or load.
+    - name: Look for this image on the host
+      containers.podman.podman_image_info:
+        name: "{{ image_id }}"
+      register: host_image
       when:
         - ansible_connection != "local"
         - not ansible_check_mode
 
-    # set_fact renders to a string, so store the epoch timestamp (a plain
-    # number survives the round-trip; a datetime would not).
-    - name: Record synchronize start time
-      ansible.builtin.set_fact:
-        sync_start_ts: "{{ now().timestamp() }}"
-      when:
-        - ansible_connection != "local"
-        - not ansible_check_mode
-
-    - name: Synchronize image archive to remote server
-      become: false
-      when:
-        - ansible_connection != "local"
-        - not ansible_check_mode
-      ansible.posix.synchronize:
-        src: "{{ local_image_archive_path }}"
-        dest: "{{ remote_image_archive_path }}"
-        mode: push
-        # synchronize skips host-key checking unless told otherwise; verify like
-        # every other connection, with depp's --host-key-policy options.
-        verify_host: true
-        use_ssh_args: true
-        rsync_opts:
-          - "--compress"
-
-    - name: Report synchronize duration
+    - name: Report that the host already has this image
       ansible.builtin.debug:
-        msg: "Synchronize took {{ '%.2f' | format(now().timestamp() - (sync_start_ts | float)) }}s"
+        msg: "{{ inventory_hostname }} already has {{ image_id[:12] }}; skipping save, transfer and load"
       when:
         - ansible_connection != "local"
         - not ansible_check_mode
+        - host_image.images | length > 0
+
+    - name: Save, transfer and load the image
+      when:
+        - ansible_connection != "local"
+        - not ansible_check_mode
+        - host_image.images | length == 0
+      block:
+        - name: Save local image as a .tar-archive
+          delegate_to: localhost
+          become: false
+          containers.podman.podman_save:
+            image: "{{ image_tag }}"
+            dest: "{{ local_image_archive_path }}"
+            format: "oci-archive"
+
+        - name: Stat saved image archive
+          delegate_to: localhost
+          become: false
+          ansible.builtin.stat:
+            path: "{{ local_image_archive_path }}"
+          register: image_archive_stat
+
+        - name: Show Podman image size and archive size
+          ansible.builtin.debug:
+            msg: "Image size: {{ podman_image_inspect.images[0].Size | human_readable }}, archive size: {{ image_archive_stat.stat.size | human_readable }}"
+
+        - name: Ensure remote archive directory exists
+          ansible.builtin.file:
+            path: "{{ remote_image_archive_dir }}"
+            state: directory
+            mode: "0700"
+
+        # set_fact renders to a string, so store the epoch timestamp (a plain
+        # number survives the round-trip; a datetime would not).
+        - name: Record synchronize start time
+          ansible.builtin.set_fact:
+            sync_start_ts: "{{ now().timestamp() }}"
+
+        - name: Synchronize image archive to remote server
+          become: false
+          ansible.posix.synchronize:
+            src: "{{ local_image_archive_path }}"
+            dest: "{{ remote_image_archive_path }}"
+            mode: push
+            # synchronize skips host-key checking unless told otherwise; verify
+            # like every other connection, with depp's --host-key-policy options.
+            verify_host: true
+            use_ssh_args: true
+            rsync_opts:
+              - "--compress"
+
+        - name: Report synchronize duration
+          ansible.builtin.debug:
+            msg: "Synchronize took {{ '%.2f' | format(now().timestamp() - (sync_start_ts | float)) }}s"
+
+        - name: "Load image from archive {{ remote_image_archive_path }}"
+          containers.podman.podman_load:
+            input: "{{ remote_image_archive_path }}"
 
     ###################################################################
-    # Remote tasks: Copy config, load image, start pod
+    # Remote tasks: Copy config, tag image, start pod
     ###################################################################
 
     - name: "Remote host tasks on {{ inventory_hostname }}"
@@ -222,18 +238,15 @@
             state: absent
           when: configmap_yaml is not defined
 
-        - name: "Load image from archive {{ remote_image_archive_path }}"
-          containers.podman.podman_load:
-            input: "{{ remote_image_archive_path }}"
-          when: ansible_connection != "local"
-
-        # Check mode builds and loads nothing, so there is no image to tag.
-        # podman_tag (containers.podman >= 1.21) fails on a missing source
-        # image instead of skipping it, even in check mode.
-        - name: "Tag image as latest: {{ image_tag }}"
+        # By ID: when the transfer was skipped, the host knows the image
+        # under an earlier tag only. Check mode loads nothing on the host, so
+        # there is no image to tag; podman_tag (containers.podman >= 1.21)
+        # fails on a missing source image instead of skipping it.
+        - name: "Tag image as latest and {{ image_tag }}"
           containers.podman.podman_tag:
-            image: "{{ image_tag }}"
+            image: "{{ image_id }}"
             target_names:
+              - "{{ image_tag }}"
               - "{{ image_latest }}"
           when: not ansible_check_mode
 

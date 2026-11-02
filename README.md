@@ -410,7 +410,9 @@ check runs from the host through the loopback port and does not require
   [Build args](#build-args)). The deploy stops here if the image's CPU
   architecture differs from the host's (an arm64 laptop building for an amd64
   server).
-3. Saves it as an OCI archive (`.tar`)
+3. Saves it as an OCI archive (`.tar`) — unless the host already has an
+   image with the same ID, for example after a change to only `kube.yaml` or
+   `.env`; then this step, the transfer and the load are skipped
 4. Transfers it to the remote host (rsync). The host keeps the last archive
    as `~/.cache/depp/<image_name>.tar`, so the next transfer sends only what
    changed — typically the application layers, not the base image
@@ -419,7 +421,7 @@ check runs from the host through the loopback port and does not require
 7. Generates `{name}.service` from bundled template → `~/.config/systemd/user/`
 8. Renders `.env`, when present, into
   `~/config/{name}/configmap.yaml` and injects it with `--configmap`
-9. Loads the image, tags it as `:latest`
+9. Loads the image, tags it with the release tag and `:latest`
 10. Reloads systemd and restarts the pod
 11. Polls the app over HTTP until it serves, then reports success (see
     [Deployment downtime](#deployment-downtime))

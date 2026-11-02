@@ -270,6 +270,32 @@ def test_remote_image_archive_is_kept_as_rsync_basis():
         assert module.get("path") != "{{ remote_image_archive_path }}"
 
 
+def test_transfer_is_skipped_when_the_host_has_the_image():
+    playbook = PACKAGE / "ansible_deploy" / "deploy.yml"
+    tasks = yaml.safe_load(playbook.read_text())[0]["tasks"]
+    (transfer,) = [
+        task
+        for task in tasks
+        if task.get("name") == "Save, transfer and load the image"
+    ]
+    modules = {key for task in transfer["block"] for key in task}
+    (tag,) = [
+        task["containers.podman.podman_tag"]
+        for task in all_tasks(playbook)
+        if "containers.podman.podman_tag" in task
+    ]
+
+    assert "host_image.images | length == 0" in transfer["when"]
+    assert {
+        "containers.podman.podman_save",
+        "ansible.posix.synchronize",
+        "containers.podman.podman_load",
+    } <= modules
+    # Tagged by ID: a skipped transfer leaves the host without the new tag.
+    assert tag["image"] == "{{ image_id }}"
+    assert tag["target_names"] == ["{{ image_tag }}", "{{ image_latest }}"]
+
+
 def test_dirty_deployment_requires_explicit_override(tmp_path, monkeypatch, capsys):
     toml_path = tmp_path / "depp.toml"
     toml_data = {"app": {"name": "example", "project_root": str(tmp_path)}}
