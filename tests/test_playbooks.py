@@ -161,3 +161,12 @@ def test_rsync_transfers_verify_the_host_key():
     for transfer in transfers:
         assert transfer["verify_host"] is True
         assert transfer["use_ssh_args"] is True
+
+
+def test_pod_restarts_go_through_the_health_gate():
+    # Only ansible_common/tasks/restart_and_check.yml (re)starts the unit, so
+    # no playbook can bring the pod back without waiting for the app to serve.
+    for playbook in PLAYBOOKS:
+        for task in _tasks(yaml.safe_load(playbook.read_text(encoding="utf-8"))):
+            module = task.get("ansible.builtin.systemd_service", {})
+            assert module.get("state") not in ("started", "restarted"), playbook

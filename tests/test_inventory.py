@@ -388,3 +388,13 @@ def test_depp_ssh_key_points_at_another_key(home, monkeypatch):
     assert host_vars["ansible_ssh_private_key_file"] == str(key)
     assert host_vars["ansible_ssh_extra_args"] == "-o IdentitiesOnly=yes"
     assert provisioning["app.example.com"]["depp_ssh_key_file"] == str(key)
+
+
+def test_restore_inventory_carries_the_health_gate_settings():
+    host_vars = build_restore_inventory(config(), "/tmp/backup", ["vol"], "pod")["all"][
+        "hosts"
+    ]["app.example.com"]
+
+    assert host_vars["host_loopback_port"] == 8300
+    assert host_vars["health_path"] == "/"
+    assert host_vars["health_timeout"] == 30

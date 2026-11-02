@@ -1,0 +1,33 @@
+---
+# Restart the pod's systemd unit and wait until the app serves.
+#
+# Imported by every playbook that (re)starts the pod, so they all share one
+# health gate. Needs, from the inventory:
+#   app_name            — names the systemd user unit
+#   host_loopback_port  — the 127.0.0.1 port Apache proxies to
+#   health_path, health_timeout — the [deploy] health gate settings
+
+- name: "Reload systemd and restart pod {{ app_name }}"
+  ansible.builtin.systemd_service:
+    name: "{{ app_name }}"
+    scope: user
+    daemon_reload: true
+    enabled: true
+    state: restarted
+  when: not ansible_check_mode
+
+# Health gate: the systemd unit going "active" only means `podman kube play`
+# returned — not that the app serves. Poll the host loopback port until it
+# answers, so a crash-looping release fails loudly instead of looking green.
+- name: "Wait for the app to serve on {{ 'http://127.0.0.1:' ~ host_loopback_port ~ health_path }}"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ host_loopback_port }}{{ health_path }}"
+    method: GET
+    status_code: [200, 301, 302, 401, 403]
+    follow_redirects: none
+  register: health_check
+  until: health_check.status is defined and health_check.status not in [-1, 502, 503, 504]
+  retries: "{{ ((health_timeout | int) / 2) | round(0, 'ceil') | int }}"
+  delay: 2
+  changed_when: false
+  when: not ansible_check_mode

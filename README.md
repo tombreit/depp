@@ -652,7 +652,8 @@ backups/
 
 Pushes local files back into the named podman volumes on the remote host.
 Always takes a safety backup first — the restore is aborted if the backup fails.
-The pod is stopped during the transfer and restarted afterwards.
+The pod is stopped during the transfer and restarted afterwards, and depp waits
+until the app serves again, with the same health gate as a deploy.
 
 ```bash
 depp restore [DEPLOY_TOML] RESTORE_PATH [-v] [--yes]

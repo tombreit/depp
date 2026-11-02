@@ -614,6 +614,10 @@ def _build_backup_restore_host_vars(
         "app_name": config.app.name,
         "pod_name": pod_name or config.app.name,
         "backup_dirs": volumes,
+        # restore and reset restart the pod behind the deploy health gate.
+        "host_loopback_port": config.host.loopback_port,
+        "health_path": config.deploy.health_path,
+        "health_timeout": config.deploy.health_timeout,
     }
     _apply_connection(host_vars, config.host.user, connection, as_deploy_user=True)
     return hostname, host_vars

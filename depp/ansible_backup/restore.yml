@@ -27,6 +27,7 @@
 #   app_name      — names the systemd service generated at deploy time
 #   backup_dirs   — list of named podman volume names (same as for backup)
 #   restore_path  — absolute local path of the backup directory to restore from
+#   host_loopback_port, health_path, health_timeout — for the health gate
 
 - name: Restore Named Podman Volumes
   hosts: all
@@ -83,12 +84,8 @@
       loop_control:
         label: "{{ item.item }}"
 
-    - name: Reload systemd and restart pod
-      ansible.builtin.systemd_service:
-        name: "{{ service_name }}"
-        scope: user
-        daemon_reload: true
-        state: started
+    - name: Restart the pod and wait until the app serves
+      ansible.builtin.import_tasks: ../ansible_common/tasks/restart_and_check.yml
 
     # See deploy.yml: the human-readable status text is the point here.
     - name: Query service status  # noqa: command-instead-of-module

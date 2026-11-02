@@ -41,9 +41,6 @@
     remote_config_dir: "{{ ansible_facts['env']['HOME'] }}/config/{{ app_name }}"
     service_name: "{{ app_name }}"
     systemd_service_filename: "kube-pod.service.j2"
-    # The URL the post-restart health gate polls, named once so the task and
-    # its name cannot drift apart.
-    health_url: "http://127.0.0.1:{{ host_loopback_port }}{{ health_path }}"
 
   tasks:
     ###################################################################
@@ -237,31 +234,8 @@
               - "{{ image_latest }}"
           when: not ansible_check_mode
 
-        - name: "Reload systemd and restart pod {{ service_name }}"
-          ansible.builtin.systemd_service:
-            name: "{{ service_name }}"
-            scope: user
-            daemon_reload: true
-            enabled: true
-            state: restarted
-          when: not ansible_check_mode
-
-        # Health gate: the systemd unit going "active" only means `podman kube
-        # play` returned — not that the app serves. Poll the host loopback
-        # port until it answers, so the deploy fails loudly on a crash-looping
-        # build instead of reporting a green deploy of a dead app.
-        - name: "Wait for the app to serve on {{ health_url }}"
-          ansible.builtin.uri:
-            url: "{{ health_url }}"
-            method: GET
-            status_code: [200, 301, 302, 401, 403]
-            follow_redirects: none
-          register: health_check
-          until: health_check.status is defined and health_check.status not in [-1, 502, 503, 504]
-          retries: "{{ ((health_timeout | int) / 2) | round(0, 'ceil') | int }}"
-          delay: 2
-          changed_when: false
-          when: not ansible_check_mode
+        - name: Restart the pod and wait until the app serves
+          ansible.builtin.import_tasks: ../ansible_common/tasks/restart_and_check.yml
 
         - name: Prune unused images
           containers.podman.podman_prune:
