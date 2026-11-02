@@ -109,6 +109,23 @@
             msg: "Image size: {{ podman_image_inspect.images[0].Size | human_readable }}, archive size: {{ image_archive_stat.stat.size | human_readable }}"
           when: not ansible_check_mode
 
+    # An image built on an arm64 laptop only crash-loops on an amd64 host,
+    # after the old pod is already gone. Catch that before any transfer.
+    - name: Check that the image architecture matches the host
+      ansible.builtin.assert:
+        that: image_arch == host_arch
+        fail_msg: >-
+          The image was built for {{ image_arch }}, but {{ inventory_hostname }}
+          runs {{ host_arch }}. Build on a machine with the host's architecture.
+        quiet: true
+      vars:
+        image_arch: "{{ podman_image_inspect.images[0].Architecture }}"
+        # Kernel names (facts) versus OCI names (images).
+        host_arch: >-
+          {{ {'x86_64': 'amd64', 'aarch64': 'arm64', 'armv7l': 'arm'}
+             .get(ansible_facts['architecture'], ansible_facts['architecture']) }}
+      when: not ansible_check_mode
+
     ###################################################################
     # Transfer image to remote host
     ###################################################################

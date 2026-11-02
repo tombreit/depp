@@ -404,7 +404,9 @@ check runs from the host through the loopback port and does not require
   that wants to know what it was built from declares `ARG VERSION` and
   `ARG COMMIT`. Do not use those two names for anything else: depp overrides
   them. Every entry of `[build.args]` follows as one more `--build-arg` (see
-  [Build args](#build-args)).
+  [Build args](#build-args)). The deploy stops here if the image's CPU
+  architecture differs from the host's (an arm64 laptop building for an amd64
+  server).
 3. Saves it as an OCI archive (`.tar`)
 4. Transfers it to the remote host (rsync)
 5. Ensures the named volumes declared in `kube.yaml` exist (`podman volume`)
