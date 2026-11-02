@@ -79,23 +79,34 @@
     file_type: directory
   register: recorded_releases
 
-# An image is removed only when no kept release uses the same version.
+- name: List the images on the host
+  containers.podman.podman_image_info:
+  register: host_images
+
+# Kept: the newest releases and their images. Every other tag of this app's
+# image goes — that of an old release, and that of a deploy which failed its
+# health check and never became a release.
 - name: Drop all but the newest releases
   vars:
     releases_kept: 5
     releases: "{{ recorded_releases.files | map(attribute='path') | sort }}"
-    dropped: "{{ releases[:-releases_kept] }}"
     kept_versions: "{{ releases[-releases_kept:] | map('basename') | map('regex_replace', '^[^-]+-', '') | list }}"
-    dropped_versions: "{{ dropped | map('basename') | map('regex_replace', '^[^-]+-', '') | list }}"
+    image_repo: "localhost/{{ image_name }}:"
+    image_tags: >-
+      {{ host_images.images | selectattr('RepoTags') | map(attribute='RepoTags') | flatten
+         | select('match', image_repo | regex_escape) | map('replace', image_repo, '') | list }}
   block:
-    - name: Remove dropped release directories
+    - name: Remove older release directories
       ansible.builtin.file:
         path: "{{ item }}"
         state: absent
-      loop: "{{ dropped }}"
+      loop: "{{ releases[:-releases_kept] }}"
 
-    - name: Remove images only dropped releases used
+    # Clean-up must not fail a release that already serves; a tag that cannot
+    # go now is tried again after the next release.
+    - name: Remove image tags no kept release uses
       containers.podman.podman_image:
-        name: "localhost/{{ image_name }}:{{ item }}"
+        name: "{{ image_repo }}{{ item }}"
         state: absent
-      loop: "{{ dropped_versions | difference(kept_versions) }}"
+      loop: "{{ image_tags | difference(kept_versions + ['latest']) }}"
+      failed_when: false

@@ -479,7 +479,9 @@ Every successful deploy is recorded on the host as a release: a snapshot of
 the files the pod runs with (`kube.yaml`, the ConfigMap, the systemd unit) in
 `~/config/<app>/releases/<UTC time>-<version>/`, and the image
 `localhost/<image_name>:<version>`. depp keeps the five newest releases and
-their images and removes older ones. The image is built with the label
+their images; it removes older release directories and every other tag of the
+app's image, such as that of a deploy that never passed its health check. The
+image is built with the label
 `depp.app=<app name>`, which is how the image prune after a deploy tells
 retained release images from images nothing uses.
 

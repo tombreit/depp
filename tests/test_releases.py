@@ -1,7 +1,11 @@
 """Release snapshots and retention on the host, run by real Ansible locally."""
 
+import json
 import stat
+import sys
+from pathlib import Path
 
+import pytest
 import yaml
 
 from depp.ansible_common import runner
@@ -19,6 +23,36 @@ LOCALHOST = {
         }
     }
 }
+
+
+@pytest.fixture
+def podman(tmp_path, monkeypatch):
+    """Put tests/fake_podman.py first on PATH; return a reader for its images."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    script = bin_dir / "podman"
+    source = (Path(__file__).parent / "fake_podman.py").read_text()
+    script.write_text(f"#!{sys.executable}\n{source}")
+    script.chmod(0o755)
+    state = tmp_path / "images.json"
+    monkeypatch.setenv("FAKE_PODMAN_STATE", str(state))
+    monkeypatch.setenv("PATH", f"{bin_dir}:{Path(sys.executable).parent}:/usr/bin:/bin")
+
+    def images(*tags_per_image):
+        if tags_per_image:
+            state.write_text(
+                json.dumps(
+                    [
+                        {"Id": f"id{n}", "RepoTags": list(tags)}
+                        for n, tags in enumerate(tags_per_image)
+                    ]
+                )
+            )
+        return sorted(
+            tag for i in json.loads(state.read_text()) for tag in i["RepoTags"]
+        )
+
+    return images
 
 
 def host_dirs(tmp_path):
@@ -68,21 +102,28 @@ def record(tmp_path, config, units, version):
     )
 
 
-def test_release_snapshot_history_and_retention(tmp_path):
+def test_release_snapshot_history_and_retention(tmp_path, podman):
     config, units = host_dirs(tmp_path)
     releases = config / "releases"
-    # Seven releases once the new one is recorded; the two oldest go. Their
-    # versions are still used by kept releases, so no image is removed (and
-    # this test needs no podman).
+    # Seven releases once the new one is recorded, so the two oldest go.
     for name in [
-        "20260101T000001Z-aaa",
-        "20260101T000002Z-bbb",
+        "20260101T000001Z-zzz",
+        "20260101T000002Z-aaa",
         "20260101T000003Z-aaa",
         "20260101T000004Z-bbb",
         "20260101T000005Z-ccc",
         "20260101T000006Z-ddd",
     ]:
         (releases / name).mkdir()
+    podman(
+        ["localhost/app:zzz"],
+        ["localhost/app:aaa"],
+        ["localhost/app:bbb", "localhost/app:ccc"],
+        ["localhost/app:ddd"],
+        ["localhost/app:eee", "localhost/app:latest"],
+        ["localhost/app:fff"],  # failed its health check, never recorded
+        ["docker.io/library/caddy:2"],  # not depp's to remove
+    )
 
     assert record(tmp_path, config, units, "eee") == 0
 
@@ -93,6 +134,16 @@ def test_release_snapshot_history_and_retention(tmp_path):
         "20260101T000004Z-bbb",
         "20260101T000005Z-ccc",
         "20260101T000006Z-ddd",
+    ]
+    # aaa survives: a kept release still uses it, though its first one went.
+    assert podman() == [
+        "docker.io/library/caddy:2",
+        "localhost/app:aaa",
+        "localhost/app:bbb",
+        "localhost/app:ccc",
+        "localhost/app:ddd",
+        "localhost/app:eee",
+        "localhost/app:latest",
     ]
     assert names[-1].endswith("Z-eee")
     assert sorted(path.name for path in newest.iterdir()) == [
@@ -112,7 +163,8 @@ def test_release_snapshot_history_and_retention(tmp_path):
     assert history[0].endswith(" deploy eee by ci run 42 (depp 26.11.3)")
 
 
-def test_release_without_configmap_snapshots_none(tmp_path):
+def test_release_without_configmap_snapshots_none(tmp_path, podman):
+    podman(["localhost/app:aaa"])
     config, units = host_dirs(tmp_path)
     (config / "configmap.yaml").unlink()
 
