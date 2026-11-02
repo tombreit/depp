@@ -185,11 +185,11 @@ def test_image_build_receives_version_and_commit():
 @pytest.mark.parametrize(
     ("build_extra_args", "expected"),
     [
-        # No [build.args]: the command is exactly what it was before them.
-        ("", "--build-arg VERSION=v1 --build-arg COMMIT=abc"),
+        # No [build.args]: only depp's own build args and label.
+        ("", "--build-arg VERSION=v1 --build-arg COMMIT=abc --label depp.app=example"),
         (
             "--build-arg SITE_URL=https://example.org",
-            "--build-arg VERSION=v1 --build-arg COMMIT=abc"
+            "--build-arg VERSION=v1 --build-arg COMMIT=abc --label depp.app=example"
             " --build-arg SITE_URL=https://example.org",
         ),
     ],
@@ -208,7 +208,12 @@ def test_image_build_appends_project_build_args(build_extra_args, expected):
     rendered = (
         jinja2.Environment()
         .from_string(build["build"]["extra_args"])
-        .render(app_version="v1", app_commit="abc", build_extra_args=build_extra_args)
+        .render(
+            app_version="v1",
+            app_commit="abc",
+            app_name="example",
+            build_extra_args=build_extra_args,
+        )
     )
 
     assert rendered == expected

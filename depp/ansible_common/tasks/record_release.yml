@@ -1,0 +1,101 @@
+---
+# Record what now runs as a release, append it to the history, keep the
+# newest few releases and their images.
+#
+# A release is a snapshot of the files the unit runs with — kube.yaml, the
+# ConfigMap when the app has one, and the unit itself — plus the image tag
+# localhost/<image_name>:<version>. The newest directory under releases/ is
+# what runs; `depp rollback` copies an older one back. Imported after a pod
+# passed its health gate. Needs:
+#   app_name, image_name, remote_config_dir, systemd_user_dir
+#   release_version — the image tag of what runs now
+#   release_action  — deploy or rollback, for the history
+#   release_actor, depp_version — who and which depp, for the history
+
+- name: Take the release time
+  ansible.builtin.set_fact:
+    release_time: "{{ now(utc=true, fmt='%Y-%m-%dT%H:%M:%SZ') }}"
+
+# <compact UTC time>-<version>: sorting the names sorts the releases by age.
+- name: Name the new release
+  ansible.builtin.set_fact:
+    release_dir: "{{ remote_config_dir }}/releases/{{ release_time | replace('-', '') | replace(':', '') }}-{{ release_version }}"
+
+# Owner-only: the snapshot holds the ConfigMap, i.e. the app's secrets.
+- name: Create the release directory
+  ansible.builtin.file:
+    path: "{{ release_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Snapshot kube.yaml and the systemd unit
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ release_dir }}/"
+    remote_src: true
+    mode: "0600"
+  loop:
+    - "{{ remote_config_dir }}/kube.yaml"
+    - "{{ systemd_user_dir }}/{{ app_name }}.service"
+
+- name: Check for a ConfigMap
+  ansible.builtin.stat:
+    path: "{{ remote_config_dir }}/configmap.yaml"
+  register: live_configmap
+
+- name: Snapshot the ConfigMap
+  ansible.builtin.copy:
+    src: "{{ remote_config_dir }}/configmap.yaml"
+    dest: "{{ release_dir }}/configmap.yaml"
+    remote_src: true
+    mode: "0600"
+  no_log: true
+  when: live_configmap.stat.exists
+
+- name: Describe the release
+  ansible.builtin.copy:
+    content: |
+      version: {{ release_version | to_json }}
+      action: {{ release_action | to_json }}
+      time: {{ release_time | to_json }}
+      actor: {{ release_actor | to_json }}
+      depp: {{ depp_version | to_json }}
+    dest: "{{ release_dir }}/release.yml"
+    mode: "0600"
+
+# Never pruned: one line per deploy and rollback, by whom — the record that
+# survives a CI runner's throwaway home directory.
+- name: Append to the release history
+  ansible.builtin.lineinfile:
+    path: "{{ remote_config_dir }}/history.log"
+    line: "{{ release_time }} {{ release_action }} {{ release_version }} by {{ release_actor }} (depp {{ depp_version }})"
+    insertafter: EOF
+    create: true
+    mode: "0600"
+
+- name: Find recorded releases
+  ansible.builtin.find:
+    paths: "{{ remote_config_dir }}/releases"
+    file_type: directory
+  register: recorded_releases
+
+# An image is removed only when no kept release uses the same version.
+- name: Drop all but the newest releases
+  vars:
+    releases_kept: 5
+    releases: "{{ recorded_releases.files | map(attribute='path') | sort }}"
+    dropped: "{{ releases[:-releases_kept] }}"
+    kept_versions: "{{ releases[-releases_kept:] | map('basename') | map('regex_replace', '^[^-]+-', '') | list }}"
+    dropped_versions: "{{ dropped | map('basename') | map('regex_replace', '^[^-]+-', '') | list }}"
+  block:
+    - name: Remove dropped release directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: "{{ dropped }}"
+
+    - name: Remove images only dropped releases used
+      containers.podman.podman_image:
+        name: "localhost/{{ image_name }}:{{ item }}"
+        state: absent
+      loop: "{{ dropped_versions | difference(kept_versions) }}"

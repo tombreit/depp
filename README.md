@@ -425,6 +425,8 @@ check runs from the host through the loopback port and does not require
 10. Reloads systemd and restarts the pod
 11. Polls the app over HTTP until it serves, then reports success (see
     [Deployment downtime](#deployment-downtime))
+12. Records the release on the host and removes unused images, except those
+    of the five newest releases (see [Releases](#releases))
 
 ### Deployment downtime
 
@@ -469,6 +471,29 @@ full `collectstatic` on every restart — see
 [`examples/wagtail-postgres`](examples/wagtail-postgres). Likewise, run database
 migrations as an explicit step (`depp exec … -- python manage.py migrate`) rather
 than blocking pod startup on them.
+
+### Releases
+
+Every successful deploy is recorded on the host as a release: a snapshot of
+the files the pod runs with (`kube.yaml`, the ConfigMap, the systemd unit) in
+`~/config/<app>/releases/<UTC time>-<version>/`, and the image
+`localhost/<image_name>:<version>`. depp keeps the five newest releases and
+their images and removes older ones. The image is built with the label
+`depp.app=<app name>`, which is how the image prune after a deploy tells
+retained release images from images nothing uses.
+
+`~/config/<app>/history.log` gets one line per release and is never pruned:
+when, what, by whom and with which depp. `by` is `$DEPP_ACTOR` when set —
+a CI job sets it to, say, the pipeline user and run — else `user@host` of the
+machine running depp. On an ephemeral CI runner this is the record that
+survives.
+
+```txt
+2026-11-03T10:15:03Z deploy 3f2a91c… by alice@laptop (depp 26.11.3)
+```
+
+The snapshot holds the ConfigMap, so release directories are owner-only
+(`0700`, files `0600`).
 
 ### `depp provision`
 
@@ -868,6 +893,8 @@ After deployment, files are placed as:
 ~/config/myapp/                  # App config
   kube.yaml                      # Copied from deploy/kube.yaml
   configmap.yaml                 # Rendered from deploy/.env, injected via --configmap
+  history.log                    # One line per deploy, never pruned
+  releases/<time>-<version>/     # The five newest releases (see Releases)
 podman volume (myapp-private)/   # A named volume declared in kube.yaml
 podman volume (myapp-media)/     # Another named volume declared in kube.yaml
 ```

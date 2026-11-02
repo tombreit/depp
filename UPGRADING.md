@@ -35,6 +35,11 @@ not listed here keeps working unchanged; the commit history has the rest.
   it again afterwards; before, the pod kept running on the emptied volumes
   until the next deploy. `depp restore` now waits until the app serves after
   restarting it, like a deploy.
+- Each deploy is recorded as a release under `~/config/<app>/releases/`, with
+  a line in `~/config/<app>/history.log`. The images of the five newest
+  releases stay on the host; before, every unused image was pruned. depp now
+  builds with `--label depp.app=<app name>` to tell them apart; the label is
+  constant, so it changes an app's image ID once, not per release.
 - Output is one line per task now. `-v` shows what depp printed before
   (Ansible's own output); the old `-v`, Ansible's `-vvv` debugging, is `-vv`.
 - The host now keeps the last transferred image archive as

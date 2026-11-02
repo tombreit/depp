@@ -12,6 +12,7 @@
 #   pvc_volumes — passed as an extra var when applicable
 #   configmap_yaml — passed privately through the temporary inventory, tagged
 #   !unsafe
+#   release_actor, depp_version — extra vars for the release history
 #   app_name, image_name, app_listen_port, host_loopback_port,
 #   build_extra_args ([build.args] as shell-quoted --build-arg options, tagged
 #   !unsafe) — embedded in the inventory
@@ -74,11 +75,13 @@
               force_rm: true
               # .git stays out of the build context, so VERSION and COMMIT are
               # the only way an image can learn what it was built from. The
-              # project's [build.args] follow, already shell-quoted by the CLI
-              # and tagged !unsafe, so Ansible never renders a value; without
-              # them the command stays exactly as before.
+              # label (constant, so it keeps the build cache) marks depp's
+              # images: the prune below leaves them to the release retention.
+              # The project's [build.args] follow, already shell-quoted by the
+              # CLI and tagged !unsafe, so Ansible never renders a value.
               extra_args: >-
-                --build-arg VERSION={{ app_version }} --build-arg COMMIT={{ app_commit }}{{
+                --build-arg VERSION={{ app_version }} --build-arg COMMIT={{ app_commit }}
+                --label depp.app={{ app_name }}{{
                 (' ' ~ build_extra_args) if build_extra_args | default('') else '' }}
 
         - name: Inspect Podman image
@@ -243,11 +246,21 @@
         - name: Restart the pod and wait until the app serves
           ansible.builtin.import_tasks: ../ansible_common/tasks/restart_and_check.yml
 
-        - name: Prune unused images
+        - name: Record the release and keep the newest five
+          ansible.builtin.import_tasks: ../ansible_common/tasks/record_release.yml
+          vars:
+            release_version: "{{ app_version }}"
+            release_action: deploy
+          when: not ansible_check_mode
+
+        # Every unused image goes except depp's own, which carry the depp.app
+        # label: the retained releases are what `depp rollback` switches to.
+        - name: Prune unused images other than retained releases
           containers.podman.podman_prune:
             image: true
             image_filters:
-              dangling: false
+              dangling_only: false
+              "label!": depp.app
           when: not ansible_check_mode
 
         # systemd_service reports structured facts; this captures the

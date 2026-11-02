@@ -136,3 +136,17 @@ def test_connection_string_without_user_is_the_operator_login(tmp_path, monkeypa
     assert cli.ssh_connection_string("h.example.com", "strict", user="app") == (
         "ssh -i '~/.ssh/id_ed25519.depp' -o StrictHostKeyChecking=yes app@h.example.com"
     )
+
+
+def test_release_actor_prefers_depp_actor(monkeypatch):
+    monkeypatch.setenv("DEPP_ACTOR", "ci: run 42")
+
+    assert cli.release_actor() == "ci: run 42"
+
+
+def test_release_actor_defaults_to_user_at_host(monkeypatch):
+    monkeypatch.delenv("DEPP_ACTOR", raising=False)
+    monkeypatch.setattr(cli.getpass, "getuser", lambda: "alice")
+    monkeypatch.setattr(cli.socket, "gethostname", lambda: "laptop")
+
+    assert cli.release_actor() == "alice@laptop"

@@ -1,0 +1,146 @@
+"""Release snapshots and retention on the host, run by real Ansible locally."""
+
+import stat
+
+import yaml
+
+from depp.ansible_common import runner
+from tests.playbook_tasks import PACKAGE, all_tasks
+
+TASKS = PACKAGE / "ansible_common" / "tasks"
+DEPLOY = PACKAGE / "ansible_deploy" / "deploy.yml"
+LOCALHOST = {
+    "all": {
+        "hosts": {
+            "localhost": {
+                "ansible_connection": "local",
+                "ansible_python_interpreter": "auto_silent",
+            }
+        }
+    }
+}
+
+
+def host_dirs(tmp_path):
+    config = tmp_path / "config" / "app"
+    units = tmp_path / "systemd"
+    (config / "releases").mkdir(parents=True)
+    units.mkdir()
+    (config / "kube.yaml").write_text("kind: Pod\n")
+    (config / "configmap.yaml").write_text("data: {SECRET: s3cret}\n")
+    (units / "app.service").write_text("[Unit]\n")
+    return config, units
+
+
+def record(tmp_path, config, units, version):
+    playbook = tmp_path / "record.yml"
+    playbook.write_text(
+        yaml.safe_dump(
+            [
+                {
+                    "hosts": "all",
+                    "gather_facts": False,
+                    "tasks": [
+                        {
+                            "name": "Record",
+                            "ansible.builtin.import_tasks": str(
+                                TASKS / "record_release.yml"
+                            ),
+                        }
+                    ],
+                }
+            ]
+        )
+    )
+    return runner.run_ansible_playbook(
+        playbook_path=playbook,
+        inventory=LOCALHOST,
+        extra_vars={
+            "app_name": "app",
+            "image_name": "app",
+            "remote_config_dir": str(config),
+            "systemd_user_dir": str(units),
+            "release_version": version,
+            "release_action": "deploy",
+            "release_actor": "ci run 42",
+            "depp_version": "26.11.3",
+        },
+    )
+
+
+def test_release_snapshot_history_and_retention(tmp_path):
+    config, units = host_dirs(tmp_path)
+    releases = config / "releases"
+    # Seven releases once the new one is recorded; the two oldest go. Their
+    # versions are still used by kept releases, so no image is removed (and
+    # this test needs no podman).
+    for name in [
+        "20260101T000001Z-aaa",
+        "20260101T000002Z-bbb",
+        "20260101T000003Z-aaa",
+        "20260101T000004Z-bbb",
+        "20260101T000005Z-ccc",
+        "20260101T000006Z-ddd",
+    ]:
+        (releases / name).mkdir()
+
+    assert record(tmp_path, config, units, "eee") == 0
+
+    names = sorted(path.name for path in releases.iterdir())
+    newest = releases / names[-1]
+    assert names[:-1] == [
+        "20260101T000003Z-aaa",
+        "20260101T000004Z-bbb",
+        "20260101T000005Z-ccc",
+        "20260101T000006Z-ddd",
+    ]
+    assert names[-1].endswith("Z-eee")
+    assert sorted(path.name for path in newest.iterdir()) == [
+        "app.service",
+        "configmap.yaml",
+        "kube.yaml",
+        "release.yml",
+    ]
+    assert stat.S_IMODE(newest.stat().st_mode) == 0o700
+    assert stat.S_IMODE((newest / "configmap.yaml").stat().st_mode) == 0o600
+    meta = yaml.safe_load((newest / "release.yml").read_text())
+    assert meta["version"] == "eee"
+    assert meta["action"] == "deploy"
+    assert meta["actor"] == "ci run 42"
+    history = (config / "history.log").read_text().splitlines()
+    assert len(history) == 1
+    assert history[0].endswith(" deploy eee by ci run 42 (depp 26.11.3)")
+
+
+def test_release_without_configmap_snapshots_none(tmp_path):
+    config, units = host_dirs(tmp_path)
+    (config / "configmap.yaml").unlink()
+
+    assert record(tmp_path, config, units, "aaa") == 0
+
+    (newest,) = (config / "releases").iterdir()
+    assert not (newest / "configmap.yaml").exists()
+
+
+def test_deploy_records_the_release_after_the_health_gate():
+    imports = [
+        task["ansible.builtin.import_tasks"].rsplit("/", 1)[-1]
+        for task in all_tasks(DEPLOY)
+        if "ansible.builtin.import_tasks" in task
+    ]
+    (prune,) = [
+        task["containers.podman.podman_prune"]
+        for task in all_tasks(DEPLOY)
+        if "containers.podman.podman_prune" in task
+    ]
+    (build,) = [
+        task["containers.podman.podman_image"]
+        for task in all_tasks(DEPLOY)
+        if "containers.podman.podman_image" in task
+    ]
+
+    assert imports.index("restart_and_check.yml") < imports.index("record_release.yml")
+    # Prune must spare the retained release images: they are unused but
+    # labelled, and the label must not change per release (build cache).
+    assert prune["image_filters"] == {"dangling_only": False, "label!": "depp.app"}
+    assert "--label depp.app={{ app_name }}" in build["build"]["extra_args"]

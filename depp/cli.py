@@ -20,9 +20,11 @@ gives it as an option instead.
 """
 
 import argparse
+import getpass
 import os
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -205,6 +207,21 @@ def load_project(args: argparse.Namespace) -> tuple[Path, DeppConfig, str, str]:
             _PRINTED_DEPRECATIONS.add(notice)
             print(f"Warning: {notice}", file=sys.stderr)
     return toml_path, config, config.host.fqdn, config.app.name
+
+
+def release_actor() -> str:
+    """Who deploys, for the host's release history: ``$DEPP_ACTOR`` or user@host.
+
+    A CI job sets ``DEPP_ACTOR`` to something a reader can follow up, such as
+    the pipeline user and run; the runner's own account says little.
+    """
+    if os.environ.get("DEPP_ACTOR"):
+        return os.environ["DEPP_ACTOR"]
+    try:
+        user = getpass.getuser()
+    except Exception:  # no USER/LOGNAME and no passwd entry (some containers)
+        user = "unknown"
+    return f"{user}@{socket.gethostname()}"
 
 
 def print_summary(title: str, lines: list[str]) -> None:
@@ -582,6 +599,8 @@ def run_deployment(args: argparse.Namespace) -> int:
         "local_repo_path": str(project_root),
         "local_kube_file": str(kube_file),
         "local_archive_dir": local_archive_dir,
+        "release_actor": release_actor(),
+        "depp_version": _read_version(),
     }
 
     # Pre-create the named volumes the pod declares (framework-neutral; no
