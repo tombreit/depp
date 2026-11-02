@@ -26,6 +26,9 @@
 - name: Back Up Named Podman Volumes
   hosts: all
   gather_facts: true
+  # The minimal subset still has env (HOME) and platform; the full set costs
+  # hardware and network probes on every run that nothing here reads.
+  gather_subset: [min]
 
   vars:
     ansible_python_interpreter: auto_silent

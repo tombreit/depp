@@ -233,3 +233,24 @@ def test_collections_are_pinned_to_the_installed_ansible(tmp_path, monkeypatch):
     # project being deployed.
     assert captured["path"]
     assert (Path(captured["path"]) / "ansible_collections" / "containers").is_dir()
+
+
+def test_ansible_runs_with_pipelining(tmp_path, monkeypatch):
+    playbook = tmp_path / "playbook.yml"
+    playbook.write_text("---\n- hosts: all\n  tasks: []\n")
+    monkeypatch.delenv("ANSIBLE_PIPELINING", raising=False)
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["pipelining"] = kwargs["env"].get("ANSIBLE_PIPELINING")
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+
+    runner.run_ansible_playbook(
+        playbook_path=playbook,
+        inventory={"all": {"hosts": {"example.com": {}}}},
+        extra_vars={},
+    )
+
+    assert captured["pipelining"] == "True"

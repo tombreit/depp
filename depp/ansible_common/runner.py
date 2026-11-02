@@ -146,6 +146,10 @@ def run_ansible_playbook(
                 "False" if host_key_policy == "insecure" else "True"
             )
         env["ANSIBLE_NOCOWS"] = "1"
+        # Run modules over the existing SSH session instead of copying each
+        # one to a temp file first: one round-trip less per task. Safe for
+        # become on Debian, whose sudoers does not set requiretty.
+        env["ANSIBLE_PIPELINING"] = "True"
         result = subprocess.run(cmd, env=env, check=False)
         return result.returncode
     finally:
