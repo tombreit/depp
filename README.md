@@ -403,7 +403,10 @@ check runs from the host through the loopback port and does not require
   and `COMMIT` (the SHA). `.git` is not in the build context, so a Containerfile
   that wants to know what it was built from declares `ARG VERSION` and
   `ARG COMMIT`. Do not use those two names for anything else: depp overrides
-  them. Every entry of `[build.args]` follows as one more `--build-arg` (see
+  them. Declare them as late as possible, just before the `LABEL` or `ENV`
+  that uses them: their value changes with every commit, so every layer after
+  the `ARG` is rebuilt (and transferred) on every deploy. Every entry of
+  `[build.args]` follows as one more `--build-arg` (see
   [Build args](#build-args)). The deploy stops here if the image's CPU
   architecture differs from the host's (an arm64 laptop building for an amd64
   server).
