@@ -137,6 +137,10 @@
         src: "{{ local_image_archive_path }}"
         dest: "{{ remote_image_archive_path }}"
         mode: push
+        # synchronize skips host-key checking unless told otherwise; verify like
+        # every other connection, with depp's --host-key-policy options.
+        verify_host: true
+        use_ssh_args: true
         rsync_opts:
           - "--compress"
 

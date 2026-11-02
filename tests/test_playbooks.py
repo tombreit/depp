@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 import depp
 from depp.ansible_common.runner import (
@@ -131,3 +132,32 @@ def test_project_files_are_not_imported(tmp_path, name):
     result = run_ansible([*_ANSIBLE_PLAYBOOK, "--version"], cwd=tmp_path)
 
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def _tasks(node):
+    """Every task in a playbook, blocks and their rescue/always included."""
+    if isinstance(node, list):
+        for item in node:
+            yield from _tasks(item)
+    elif isinstance(node, dict):
+        if any(key in node for key in ("tasks", "pre_tasks", "block")):
+            for key in ("tasks", "pre_tasks", "handlers", "block", "rescue", "always"):
+                yield from _tasks(node.get(key, []))
+        else:
+            yield node
+
+
+def test_rsync_transfers_verify_the_host_key():
+    # ansible.posix.synchronize defaults to verify_host: false, which runs ssh
+    # with StrictHostKeyChecking=no, whatever --host-key-policy says.
+    transfers = [
+        task["ansible.posix.synchronize"]
+        for playbook in PLAYBOOKS
+        for task in _tasks(yaml.safe_load(playbook.read_text(encoding="utf-8")))
+        if "ansible.posix.synchronize" in task
+    ]
+
+    assert transfers
+    for transfer in transfers:
+        assert transfer["verify_host"] is True
+        assert transfer["use_ssh_args"] is True

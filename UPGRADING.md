@@ -26,6 +26,11 @@ not listed here keeps working unchanged; the commit history has the rest.
   value: rename that `ARG`.
 - depp no longer installs on Python 3.15. Ansible 14 crashes on startup there,
   so use Python 3.12 to 3.14.
+- The rsync transfers (the image on deploy, volumes on backup and restore)
+  now verify the host key like every other depp connection. Before, Ansible's
+  `synchronize` module ran them with host-key checking switched off, whatever
+  `--host-key-policy` said. Nothing changes for a host already in
+  `known_hosts`.
 
 ## 26.9.12
 

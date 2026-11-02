@@ -61,6 +61,10 @@
         src: "{{ item.volumes[0].Mountpoint }}/"
         dest: "{{ backup_local_dest }}/{{ item.item }}/"
         mode: pull
+        # synchronize skips host-key checking unless told otherwise; verify like
+        # every other connection, with depp's --host-key-policy options.
+        verify_host: true
+        use_ssh_args: true
         rsync_path: podman unshare rsync
         rsync_opts:
           - "--compress"
