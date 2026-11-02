@@ -6,7 +6,8 @@
 #   - Apache reverse proxies to the pod's published loopback port
 #
 # SSH key setup (handled in pre_tasks):
-#   - Ensures ~/.ssh/id_ed25519.depp exists locally (generated if missing)
+#   - Ensures the depp key ($DEPP_SSH_KEY, default ~/.ssh/id_ed25519.depp)
+#     exists locally (generated if missing)
 #   - Authorizes that key for the new deploy user on the remote host
 #
 # Variables:
@@ -35,8 +36,8 @@
     deploy_user_home: "/home/{{ deploy_user_name }}"
 
 
-    # Dedicated SSH key for all depp deployments
-    depp_ssh_key: "~/.ssh/id_ed25519.depp"
+    # Dedicated SSH key for all depp deployments ($DEPP_SSH_KEY, set by the CLI)
+    depp_ssh_key: "{{ depp_ssh_key_file | default('~/.ssh/id_ed25519.depp') }}"
 
     # Apache configuration
     apache_conf_path: "/etc/apache2/sites-available/{{ inventory_hostname }}.conf"

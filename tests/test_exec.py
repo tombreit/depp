@@ -193,3 +193,20 @@ def test_cli_forwards_local_connection_to_exec(tmp_path, monkeypatch):
     assert result == 0
     assert captured["connection"] == "local"
     assert captured["user"] == "ex"
+
+
+def test_existing_key_is_the_only_identity_offered(tmp_path, monkeypatch):
+    key = tmp_path / "depp-key"
+    key.write_text("")
+    monkeypatch.setenv("DEPP_SSH_KEY", str(key))
+
+    argv = build()
+
+    assert argv[argv.index("-i") + 1] == str(key)
+    assert "IdentitiesOnly=yes" in argv
+
+
+def test_missing_key_leaves_ssh_agent_usable(tmp_path, monkeypatch):
+    monkeypatch.setenv("DEPP_SSH_KEY", str(tmp_path / "missing"))
+
+    assert "IdentitiesOnly=yes" not in build()

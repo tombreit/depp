@@ -8,7 +8,6 @@ import pytest
 from depp.ansible_common.inventory import (
     CADDY_HOST_PORT_DEPRECATION,
     DEFAULT_ACME_CERTIFICATE_AUTHORITY,
-    DEPP_SSH_KEY_PATH,
     DeppConfig,
     build_backup_inventory,
     build_extra_args,
@@ -36,11 +35,21 @@ def config(data=TOML):
     return DeppConfig.from_mapping(SOURCE_PATH, data)
 
 
-def test_build_inventory_host_vars():
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    """An empty home without DEPP_SSH_KEY, so the default key does not exist."""
+    monkeypatch.delenv("DEPP_SSH_KEY", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    return tmp_path
+
+
+def test_build_inventory_host_vars(home):
     inv = build_inventory(config())
     host_vars = inv["all"]["hosts"]["app.example.com"]
     assert host_vars["ansible_user"] == "app.example.com"
-    assert host_vars["ansible_ssh_private_key_file"] == DEPP_SSH_KEY_PATH
+    assert host_vars["ansible_ssh_private_key_file"] == "~/.ssh/id_ed25519.depp"
+    # The key file does not exist here, so ssh-agent keys stay usable.
+    assert "ansible_ssh_extra_args" not in host_vars
     assert host_vars["app_name"] == "myapp"
     assert host_vars["image_name"] == "myapp"  # falls back to name
     assert host_vars["host_loopback_port"] == 8300
@@ -356,3 +365,26 @@ def test_build_args_must_be_a_table():
 def test_build_section_rejects_unknown_keys():
     with pytest.raises(ValueError, match=r"unknown key\(s\) in \[build\]: env"):
         config({**TOML, "build": {"env": {"NAME": "value"}}})
+
+
+def test_existing_key_is_the_only_identity_offered(home):
+    key = home / ".ssh" / "id_ed25519.depp"
+    key.parent.mkdir()
+    key.write_text("")
+
+    host_vars = build_inventory(config())["all"]["hosts"]["app.example.com"]
+
+    assert host_vars["ansible_ssh_extra_args"] == "-o IdentitiesOnly=yes"
+
+
+def test_depp_ssh_key_points_at_another_key(home, monkeypatch):
+    key = home / "ci-key"
+    key.write_text("")
+    monkeypatch.setenv("DEPP_SSH_KEY", str(key))
+
+    host_vars = build_inventory(config())["all"]["hosts"]["app.example.com"]
+    provisioning = build_provisioning_inventory(config())["all"]["hosts"]
+
+    assert host_vars["ansible_ssh_private_key_file"] == str(key)
+    assert host_vars["ansible_ssh_extra_args"] == "-o IdentitiesOnly=yes"
+    assert provisioning["app.example.com"]["depp_ssh_key_file"] == str(key)

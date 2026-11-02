@@ -8,6 +8,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from depp.ansible_common.runner import Unsafe
+from depp.ansible_common.ssh import depp_ssh_key, identity_options
 from depp.layout import (
     ENV_FILENAME,
     KUBE_MANIFEST_FILENAME,
@@ -18,7 +19,6 @@ from depp.layout import (
 )
 from depp.validation import has_control_characters, is_valid_dns_name
 
-DEPP_SSH_KEY_PATH = "~/.ssh/id_ed25519.depp"
 DEFAULT_ACME_CERTIFICATE_AUTHORITY = (
     "https://acme-staging-v02.api.letsencrypt.org/directory"
 )
@@ -543,8 +543,12 @@ def _apply_connection(
         host_vars["ansible_connection"] = "local"
     elif connection == "ssh":
         if as_deploy_user:
+            key = depp_ssh_key()
             host_vars["ansible_user"] = deploy_user
-            host_vars["ansible_ssh_private_key_file"] = DEPP_SSH_KEY_PATH
+            host_vars["ansible_ssh_private_key_file"] = key
+            options = identity_options(key)
+            if options:
+                host_vars["ansible_ssh_extra_args"] = shlex.join(options)
     else:
         raise ValueError(f"unsupported connection mode {connection!r}")
 
@@ -585,6 +589,9 @@ def build_provisioning_inventory(
         "acme_contact_email": config.acme.contact_email,
         "acme_certificate_authority": config.acme.certificate_authority,
         "acme_external_account_binding": config.acme.external_account_binding,
+        # The key provision.yml generates if missing and authorizes for the
+        # deploy user; deploy and exec then log in with it.
+        "depp_ssh_key_file": depp_ssh_key(),
     }
     _apply_connection(host_vars, config.host.user, connection, as_deploy_user=False)
 

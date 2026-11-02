@@ -217,6 +217,13 @@ trust-on-first-use. The latter records the first key and rejects later changes.
 `--host-key-policy insecure` disables verification and should be reserved for
 disposable test systems.
 
+Provisioning authorizes a dedicated key, `~/.ssh/id_ed25519.depp` (generated
+if missing), for the deployment user; every other command logs in with it. Set
+`DEPP_SSH_KEY` to use a different file, for example a key a CI job wrote from
+a secret. When the key file exists, depp offers only that key
+(`IdentitiesOnly=yes`), so a full ssh-agent cannot exhaust the server's
+`MaxAuthTries`; when it does not, ssh falls back to the agent.
+
 ### 5. Deploy your application
 
 ```bash

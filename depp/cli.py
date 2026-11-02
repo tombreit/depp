@@ -33,7 +33,6 @@ from pathlib import Path
 from depp.ansible_common.inventory import (
     CONNECTION_MODES,
     DEFAULT_ACME_CERTIFICATE_AUTHORITY,
-    DEPP_SSH_KEY_PATH,
     DeppConfig,
     build_backup_inventory,
     build_inventory,
@@ -41,7 +40,12 @@ from depp.ansible_common.inventory import (
     build_restore_inventory,
 )
 from depp.ansible_common.runner import Unsafe, run_ansible_playbook
-from depp.ansible_common.ssh import HOST_KEY_POLICIES, host_key_options
+from depp.ansible_common.ssh import (
+    HOST_KEY_POLICIES,
+    depp_ssh_key,
+    host_key_options,
+    identity_options,
+)
 from depp.configmap import render_configmap
 from depp.doctor import DoctorCheck, control_node_checks
 from depp.layout import DEPLOY_DIR_NAME, TOML_FILENAME, find_default_toml
@@ -223,11 +227,13 @@ def ssh_connection_string(
     if user is None:
         argv = ["ssh", *host_key_options(host_key_policy), fqdn]
         return f"{shlex.join(argv)} (your own account, via your ssh config)"
+    key = depp_ssh_key()
     return shlex.join(
         [
             "ssh",
             "-i",
-            DEPP_SSH_KEY_PATH,
+            key,
+            *identity_options(key),
             *host_key_options(host_key_policy),
             f"{user}@{fqdn}",
         ]
@@ -307,7 +313,7 @@ def run_provisioning(args: argparse.Namespace) -> int:
         "",
         "What will be done:",
         f"  ✓ Create deployment user {deploy_user}",
-        f"  ✓ Authorize {DEPP_SSH_KEY_PATH} (generated locally if missing) "
+        f"  ✓ Authorize {depp_ssh_key()} (generated locally if missing) "
         f"for user {deploy_user}",
         "  ✓ Install podman for rootless containers",
         "  ✓ Configure Apache reverse proxy → "

@@ -8,8 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from depp.ansible_common.inventory import DEPP_SSH_KEY_PATH
-from depp.ansible_common.ssh import host_key_options
+from depp.ansible_common.ssh import depp_ssh_key, host_key_options, identity_options
 
 
 def build_exec_command(
@@ -49,11 +48,12 @@ def build_exec_command(
     if connection != "ssh":
         raise ValueError(f"unsupported connection mode {connection!r}")
 
-    ssh_key = str(Path(DEPP_SSH_KEY_PATH).expanduser())
+    ssh_key = str(Path(depp_ssh_key()).expanduser())
     ssh_cmd = [
         "ssh",
         "-i",
         ssh_key,
+        *identity_options(ssh_key),
         *host_key_options(host_key_policy),
     ]
 

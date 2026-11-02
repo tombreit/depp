@@ -126,7 +126,9 @@ def test_resolve_toml_path_finds_deploy_dir_toml(tmp_path, monkeypatch):
     assert found == (tmp_path / "deploy" / "depp.toml").resolve()
 
 
-def test_connection_string_without_user_is_the_operator_login():
+def test_connection_string_without_user_is_the_operator_login(tmp_path, monkeypatch):
+    monkeypatch.delenv("DEPP_SSH_KEY", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))  # no key file: no IdentitiesOnly
     assert cli.ssh_connection_string("h.example.com", "accept-new") == (
         "ssh -o StrictHostKeyChecking=accept-new h.example.com "
         "(your own account, via your ssh config)"
