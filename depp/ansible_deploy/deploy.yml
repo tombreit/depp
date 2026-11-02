@@ -160,12 +160,6 @@
             state: directory
             mode: "0700"
 
-        # set_fact renders to a string, so store the epoch timestamp (a plain
-        # number survives the round-trip; a datetime would not).
-        - name: Record synchronize start time
-          ansible.builtin.set_fact:
-            sync_start_ts: "{{ now().timestamp() }}"
-
         - name: Synchronize image archive to remote server
           become: false
           ansible.posix.synchronize:
@@ -178,10 +172,6 @@
             use_ssh_args: true
             rsync_opts:
               - "--compress"
-
-        - name: Report synchronize duration
-          ansible.builtin.debug:
-            msg: "Synchronize took {{ '%.2f' | format(now().timestamp() - (sync_start_ts | float)) }}s"
 
         - name: "Load image from archive {{ remote_image_archive_path }}"
           containers.podman.podman_load:
