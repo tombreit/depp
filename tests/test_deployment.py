@@ -10,6 +10,7 @@ import depp
 from depp import cli
 from depp.ansible_common.inventory import DeppConfig
 from depp.ansible_common.runner import Unsafe
+from tests.playbook_tasks import PACKAGE, all_tasks
 
 DEPLOY_MANIFEST = {
     "apiVersion": "v1",
@@ -252,6 +253,21 @@ def test_check_mode_does_not_tag_the_unbuilt_image():
     when = tag.get("when", [])
     conditions = [when] if isinstance(when, str) else when
     assert "not ansible_check_mode" in conditions
+
+
+def test_remote_image_archive_is_kept_as_rsync_basis():
+    # rsync only sends a delta when the previous archive is still at the same
+    # path on the host, so the name must not change per release and no task
+    # may delete it.
+    playbook = PACKAGE / "ansible_deploy" / "deploy.yml"
+    remote_path = yaml.safe_load(playbook.read_text())[0]["vars"][
+        "remote_image_archive_path"
+    ]
+
+    assert "app_version" not in remote_path
+    for task in all_tasks(playbook):
+        module = task.get("ansible.builtin.file", {})
+        assert module.get("path") != "{{ remote_image_archive_path }}"
 
 
 def test_dirty_deployment_requires_explicit_override(tmp_path, monkeypatch, capsys):

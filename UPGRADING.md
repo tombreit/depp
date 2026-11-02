@@ -35,6 +35,9 @@ not listed here keeps working unchanged; the commit history has the rest.
   it again afterwards; before, the pod kept running on the emptied volumes
   until the next deploy. `depp restore` now waits until the app serves after
   restarting it, like a deploy.
+- The host now keeps the last transferred image archive as
+  `~/.cache/depp/<image_name>.tar` instead of deleting it, so the next deploy
+  sends only what changed. That is one image-sized file per app on the host.
 
 ## 26.9.12
 

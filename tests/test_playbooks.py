@@ -14,7 +14,6 @@ import sys
 from pathlib import Path
 
 import pytest
-import yaml
 
 import depp
 from depp.ansible_common.runner import (
@@ -24,6 +23,7 @@ from depp.ansible_common.runner import (
     ansible_env,
     run_ansible_playbook,
 )
+from tests.playbook_tasks import all_tasks
 
 PLAYBOOKS = sorted(Path(depp.__file__).parent.glob("ansible_*/*.yml"))
 BUNDLED_MODULE = "containers.podman.podman_image"
@@ -134,26 +134,13 @@ def test_project_files_are_not_imported(tmp_path, name):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def _tasks(node):
-    """Every task in a playbook, blocks and their rescue/always included."""
-    if isinstance(node, list):
-        for item in node:
-            yield from _tasks(item)
-    elif isinstance(node, dict):
-        if any(key in node for key in ("tasks", "pre_tasks", "block")):
-            for key in ("tasks", "pre_tasks", "handlers", "block", "rescue", "always"):
-                yield from _tasks(node.get(key, []))
-        else:
-            yield node
-
-
 def test_rsync_transfers_verify_the_host_key():
     # ansible.posix.synchronize defaults to verify_host: false, which runs ssh
     # with StrictHostKeyChecking=no, whatever --host-key-policy says.
     transfers = [
         task["ansible.posix.synchronize"]
         for playbook in PLAYBOOKS
-        for task in _tasks(yaml.safe_load(playbook.read_text(encoding="utf-8")))
+        for task in all_tasks(playbook)
         if "ansible.posix.synchronize" in task
     ]
 
@@ -167,6 +154,6 @@ def test_pod_restarts_go_through_the_health_gate():
     # Only ansible_common/tasks/restart_and_check.yml (re)starts the unit, so
     # no playbook can bring the pod back without waiting for the app to serve.
     for playbook in PLAYBOOKS:
-        for task in _tasks(yaml.safe_load(playbook.read_text(encoding="utf-8"))):
+        for task in all_tasks(playbook):
             module = task.get("ansible.builtin.systemd_service", {})
             assert module.get("state") not in ("started", "restarted"), playbook
