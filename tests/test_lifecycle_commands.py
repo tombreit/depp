@@ -42,6 +42,7 @@ def test_rollback_defaults_to_the_previous_release(project):
 
     (playbook_run,) = project
     assert playbook_run["playbook_path"].name == "rollback.yml"
+    assert playbook_run["playbook_path"].is_file()
     assert playbook_run["extra_vars"]["rollback_to"] == ""
     assert playbook_run["extra_vars"]["release_actor"] == "tester"
 
@@ -58,3 +59,11 @@ def test_rollback_asks_first(project, monkeypatch):
 
     assert run(["rollback"]) == 0
     assert project == []
+
+
+def test_restart_runs_the_restart_playbook(project):
+    assert run(["restart", "--yes"]) == 0
+
+    (playbook_run,) = project
+    assert playbook_run["playbook_path"].name == "restart.yml"
+    assert playbook_run["playbook_path"].is_file()

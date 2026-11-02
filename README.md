@@ -669,6 +669,16 @@ are rejected. The file is loaded automatically when it exists
 (`$XDG_CONFIG_HOME` respected); use `--secrets FILE` on `provision` to point
 elsewhere.
 
+### `depp restart`
+
+Restarts the pod and waits until the app serves, with the same health gate
+as a deploy; nothing is copied or built. For an app that hangs, or to start
+over after changing something on the host by hand.
+
+```bash
+depp restart [DEPLOY_TOML] [-v] [--yes]
+```
+
 ### `depp backup`
 
 Fetches the contents of **every `persistentVolumeClaim` declared in your
@@ -813,6 +823,7 @@ depp exec -- env DJANGO_SUPERUSER_PASSWORD=changeme \
 depp provision [DEPLOY_TOML] [options]
 depp deploy [DEPLOY_TOML] [options]
 depp rollback [DEPLOY_TOML] [--to VERSION] [options]
+depp restart [DEPLOY_TOML] [options]
 depp backup [DEPLOY_TOML] [options]
 depp restore [DEPLOY_TOML] RESTORE_PATH [options]
 depp reset [DEPLOY_TOML] [options]
@@ -873,12 +884,12 @@ switches to Ansible's own task output, `-vv` adds its connection debugging
 
 ### Automation and exit status
 
-`provision`, `deploy`, `rollback`, `restore`, and `reset` ask for confirmation
-when run interactively, except for check mode. In CI or any environment without
-an interactive stdin, pass `--yes`; otherwise depp refuses before starting command
-work. `--yes` only answers the confirmation prompt. It does not disable SSH
-verification or permit a dirty Git working tree. Use the separate explicit
-options for those choices.
+`provision`, `deploy`, `rollback`, `restart`, `restore`, and `reset` ask for
+confirmation when run interactively, except for check mode. In CI or any
+environment without an interactive stdin, pass `--yes`; otherwise depp refuses
+before starting command work. `--yes` only answers the confirmation prompt. It
+does not disable SSH verification or permit a dirty Git working tree. Use the
+separate explicit options for those choices.
 
 depp uses these process exit statuses:
 

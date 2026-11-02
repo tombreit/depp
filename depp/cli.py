@@ -8,6 +8,7 @@ Usage:
     depp deploy [DEPLOY_TOML]             # deploy
     depp deploy [DEPLOY_TOML] --check     # dry-run (builds locally, host unchanged)
     depp rollback [DEPLOY_TOML]           # put back the previous release
+    depp restart [DEPLOY_TOML]            # restart the pod behind the health gate
     depp backup [DEPLOY_TOML]             # pull volume contents to local backups/
     depp restore [DEPLOY_TOML] PATH       # push a local backup back to the host
     depp reset [DEPLOY_TOML]              # delete volume contents (backup first)
@@ -690,6 +691,40 @@ def run_rollback(args: argparse.Namespace) -> int:
     )
 
 
+def run_restart(args: argparse.Namespace) -> int:
+    require_confirmation_input(skip=args.yes)
+    toml_path, config, fqdn, app_name = load_project(args)
+    inventory = build_inventory_or_exit(build_inventory, config, args.connection)
+
+    connection = ssh_connection_string(
+        fqdn, args.host_key_policy, args.connection, config.host.user
+    )
+    print_summary(
+        f"Restart Summary for {fqdn}",
+        [
+            f"Configuration file: {toml_path}",
+            f"App:                {app_name}",
+            f"Connection:         {connection}",
+            "",
+            "Restarts the pod and waits until the app serves; until then the",
+            "site shows the maintenance page.",
+        ],
+    )
+
+    if not args.yes and not confirm(f"Restart {app_name} on {fqdn}?"):
+        print("Restart cancelled.")
+        return EXIT_SUCCESS
+
+    playbook = Path(__file__).resolve().parent / "ansible_deploy" / "restart.yml"
+    return run_ansible_playbook(
+        playbook_path=playbook,
+        inventory=inventory,
+        extra_vars={},
+        verbose=args.verbose,
+        host_key_policy=args.host_key_policy,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Backup helpers
 # ---------------------------------------------------------------------------
@@ -1358,6 +1393,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         metavar="VERSION",
         help="Release version, or its first characters (default: the previous one)",
     )
+
+    # --- restart ---
+    restart_parser = subparsers.add_parser(
+        "restart",
+        help="Restart the pod and wait until the app serves",
+        description=(
+            "Restarts the pod's systemd unit and waits until the app serves, "
+            "with the same health gate as a deploy. Nothing is copied or built."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
+    )
+    _add_common_args(restart_parser, yes=True)
+    restart_parser.set_defaults(handler=run_restart)
 
     # --- doctor ---
     doctor_parser = subparsers.add_parser(

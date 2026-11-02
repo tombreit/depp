@@ -1,0 +1,17 @@
+---
+# Restart the pod behind the deploy health gate, for an app that hangs or
+# needs to start over (after `depp reset`, for instance). Nothing is copied.
+#
+# Variables embedded in the inventory:
+#   app_name, host_loopback_port, health_path, health_timeout
+
+- name: Restart the Pod
+  hosts: all
+  gather_facts: false
+
+  vars:
+    ansible_python_interpreter: auto_silent
+
+  tasks:
+    - name: Restart the pod and wait until the app serves
+      ansible.builtin.import_tasks: ../ansible_common/tasks/restart_and_check.yml
