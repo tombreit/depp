@@ -92,11 +92,13 @@ def test_deployment_routes_configmap_through_private_vars(
             host_key_policy="strict",
             connection="ssh",
             allow_dirty=False,
+            no_rollback=False,
         )
     )
 
     assert result == 0
     assert "configmap_yaml" not in captured["extra_vars"]
+    assert captured["extra_vars"]["auto_rollback"] is True
     assert captured["extra_vars"]["local_kube_file"] == str(
         project_root / "deploy" / "kube.yaml"
     )
@@ -155,6 +157,7 @@ def test_deployment_passes_commit_and_image_version(tmp_path, monkeypatch, dirty
             host_key_policy="strict",
             connection="ssh",
             allow_dirty=dirty,
+            no_rollback=False,
         )
     )
 
@@ -327,6 +330,7 @@ def test_dirty_deployment_requires_explicit_override(tmp_path, monkeypatch, caps
             host_key_policy="strict",
             connection="ssh",
             allow_dirty=False,
+            no_rollback=False,
         )
     )
 
@@ -376,6 +380,7 @@ def test_invalid_env_fails_before_allocating_archive(tmp_path, monkeypatch, caps
             host_key_policy="strict",
             connection="ssh",
             allow_dirty=False,
+            no_rollback=False,
         )
     )
 
@@ -422,6 +427,7 @@ def test_missing_containerfile_is_clean_deployment_error(tmp_path, monkeypatch, 
             host_key_policy="strict",
             connection="ssh",
             allow_dirty=False,
+            no_rollback=False,
         )
     )
 
@@ -479,6 +485,7 @@ def test_deploy_dir_layout_resolves_files_next_to_the_toml(
             host_key_policy="strict",
             connection="ssh",
             allow_dirty=False,
+            no_rollback=False,
         )
     )
 

@@ -266,3 +266,87 @@ def test_rollback_needs_an_earlier_release(tmp_path, monkeypatch, capfd):
 
     assert rc != 0
     assert "No earlier release is recorded" in out
+
+
+def failed_deploy_check(tmp_path, capfd, names, auto_rollback=True):
+    """A health gate that fails, rescued by rollback_failed_release.yml.
+
+    Check mode: the rescue selects, reports and fails, changing nothing.
+    """
+    config, units = host_dirs(tmp_path)
+    for name in names:
+        (config / "releases" / name).mkdir()
+        (config / "releases" / name / "kube.yaml").write_text("kind: Pod\n")
+        (config / "releases" / name / "app.service").write_text("[Unit]\n")
+    playbook = tmp_path / "failed.yml"
+    playbook.write_text(
+        yaml.safe_dump(
+            [
+                {
+                    "hosts": "all",
+                    "gather_facts": False,
+                    "tasks": [
+                        {
+                            "name": "Deploy",
+                            "block": [
+                                {
+                                    "name": "Health gate",
+                                    "ansible.builtin.fail": {"msg": "unhealthy"},
+                                }
+                            ],
+                            "rescue": [
+                                {
+                                    "name": "Roll back",
+                                    "ansible.builtin.import_tasks": str(
+                                        TASKS / "rollback_failed_release.yml"
+                                    ),
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ]
+        )
+    )
+    rc = runner.run_ansible_playbook(
+        playbook_path=playbook,
+        inventory=LOCALHOST,
+        extra_vars={
+            "app_name": "app",
+            "image_name": "app",
+            "remote_config_dir": str(config),
+            "systemd_user_dir": str(units),
+            "app_version": "new1",
+            "auto_rollback": auto_rollback,
+            "release_actor": "tester",
+            "depp_version": "0",
+            "host_loopback_port": 8100,
+            "health_path": "/",
+            "health_timeout": 2,
+        },
+        check_mode=True,
+    )
+    return rc, capfd.readouterr().out
+
+
+def test_failed_deploy_rolls_back_to_the_newest_release(tmp_path, capfd):
+    rc, out = failed_deploy_check(tmp_path, capfd, RELEASES)
+
+    assert rc != 0
+    assert "new1 failed its health check; rolled back to" in out
+    assert "20260101T000003Z-ccc3, which serves again" in out
+
+
+def test_no_rollback_keeps_the_failed_release(tmp_path, capfd):
+    rc, out = failed_deploy_check(tmp_path, capfd, RELEASES, auto_rollback=False)
+
+    assert rc != 0
+    assert "stays in place (deploy --no-rollback)" in out
+    assert "rolled back" not in out
+
+
+def test_failed_first_deploy_has_nothing_to_roll_back_to(tmp_path, capfd):
+    rc, out = failed_deploy_check(tmp_path, capfd, [])
+
+    assert rc != 0
+    assert "no earlier release is recorded on this host yet" in out

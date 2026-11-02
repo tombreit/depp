@@ -285,3 +285,8 @@ def test_config_given_twice_is_a_usage_error(capsys):
 @pytest.mark.parametrize(("flags", "level"), [([], 0), (["-v"], 1), (["-vv"], 2)])
 def test_verbose_is_a_counter(flags, level):
     assert parse_args(["deploy", *flags]).verbose == level
+
+
+def test_no_rollback_is_opt_in():
+    assert parse_args(["deploy"]).no_rollback is False
+    assert parse_args(["deploy", "--no-rollback"]).no_rollback is True

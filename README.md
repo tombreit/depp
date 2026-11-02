@@ -451,9 +451,15 @@ possible and makes it graceful:
   answers, and **fails the deploy** if it never comes up — so a crash-looping
   build is caught instead of being reported as a green deploy.
 
-depp does not automatically roll back a failed release. It returns a non-zero
-status and leaves the attempted deployment in place for diagnosis;
-[`depp rollback`](#depp-rollback) puts the previous release back in seconds.
+When the new release fails the health gate, depp puts the newest recorded
+release back (see [Releases](#releases)), restarts it behind the same health
+gate, notes the failure in the history, and exits with status 1: the deploy
+failed, but the site serves the previous release again. The failed release's
+container logs stay in the journal. `depp deploy --no-rollback` keeps the
+failed release running instead, for diagnosis;
+[`depp rollback`](#depp-rollback) then puts the previous one back in seconds.
+The very first deploy with a depp that records releases has nothing to roll
+back to and leaves a failed release in place.
 
 Tune the health gate with an optional `[deploy]` section in `depp.toml` (both
 fields are optional and shown here with their defaults):
@@ -485,8 +491,9 @@ image is built with the label
 `depp.app=<app name>`, which is how the image prune after a deploy tells
 retained release images from images nothing uses.
 
-`~/config/<app>/history.log` gets one line per release and is never pruned:
-when, what, by whom and with which depp. `by` is `$DEPP_ACTOR` when set —
+`~/config/<app>/history.log` gets one line per release, and one per deploy that
+failed its health check, and is never pruned: when, what, by whom and with
+which depp. `by` is `$DEPP_ACTOR` when set —
 a CI job sets it to, say, the pipeline user and run — else `user@host` of the
 machine running depp. On an ephemeral CI runner this is the record that
 survives.

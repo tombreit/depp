@@ -1,0 +1,48 @@
+---
+# After a new release failed its health gate: note it in the history, put
+# the newest recorded release back and restart it behind the health gate —
+# then fail, because the deploy did. With auto_rollback false
+# (`depp deploy --no-rollback`), or when no release is recorded yet, the
+# failed release stays in place for diagnosis. Needs:
+#   app_version, release_actor, depp_version, auto_rollback
+#   app_name, image_name, remote_config_dir, systemd_user_dir
+#   host_loopback_port, health_path, health_timeout
+
+- name: Note the failed release in the history
+  ansible.builtin.lineinfile:
+    path: "{{ remote_config_dir }}/history.log"
+    line: >-
+      {{ now(utc=true, fmt='%Y-%m-%dT%H:%M:%SZ') }} failed {{ app_version }}
+      by {{ release_actor }} (depp {{ depp_version }})
+    insertafter: EOF
+    create: true
+    mode: "0600"
+
+- name: Find the release to put back
+  ansible.builtin.find:
+    paths: "{{ remote_config_dir }}/releases"
+    file_type: directory
+  register: previous_releases
+
+- name: Keep the failed release in place
+  ansible.builtin.fail:
+    msg: >-
+      {{ app_version }} failed its health check and stays in place
+      ({{ 'deploy --no-rollback' if not auto_rollback | bool
+          else 'no earlier release is recorded on this host yet' }}).
+  when: not auto_rollback | bool or previous_releases.matched == 0
+
+- name: Put back the previous release
+  ansible.builtin.import_tasks: restore_release.yml
+  vars:
+    restore_from: "{{ previous_releases.files | map(attribute='path') | sort | last }}"
+
+- name: Restart the previous release and wait until it serves
+  ansible.builtin.import_tasks: restart_and_check.yml
+
+- name: Fail the deploy after rolling back
+  ansible.builtin.fail:
+    msg: >-
+      {{ app_version }} failed its health check; rolled back to
+      {{ previous_releases.files | map(attribute='path') | sort | last | basename }},
+      which serves again.

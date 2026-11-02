@@ -40,6 +40,11 @@ not listed here keeps working unchanged; the commit history has the rest.
   releases stay on the host; before, every unused image was pruned. depp now
   builds with `--label depp.app=<app name>` to tell them apart; the label is
   constant, so it changes an app's image ID once, not per release.
+- A deploy whose release fails the health check now puts the previous release
+  back and still exits with status 1. Before, the failed release stayed
+  running; `depp deploy --no-rollback` keeps that behaviour. A release is
+  recorded on each successful deploy, so this works from the second deploy
+  with this version on.
 - Output is one line per task now. `-v` shows what depp printed before
   (Ansible's own output); the old `-v`, Ansible's `-vvv` debugging, is `-vv`.
 - The host now keeps the last transferred image archive as

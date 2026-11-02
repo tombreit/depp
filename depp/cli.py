@@ -602,6 +602,7 @@ def run_deployment(args: argparse.Namespace) -> int:
         "local_archive_dir": local_archive_dir,
         "release_actor": release_actor(),
         "depp_version": _read_version(),
+        "auto_rollback": not args.no_rollback,
     }
 
     # Pre-create the named volumes the pod declares (framework-neutral; no
@@ -1329,6 +1330,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--allow-dirty",
         action="store_true",
         help="Deploy uncommitted source using a unique dirty release tag",
+    )
+    deploy_parser.add_argument(
+        "--no-rollback",
+        action="store_true",
+        help="Keep a release that fails its health check in place for diagnosis "
+        "instead of putting the previous release back",
     )
 
     # --- rollback ---
