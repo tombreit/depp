@@ -1,0 +1,60 @@
+"""CLI wiring of the commands that act on a running app: rollback and friends."""
+
+import pytest
+
+from depp import cli
+from depp.ansible_common.inventory import DeppConfig
+
+
+@pytest.fixture
+def project(tmp_path, monkeypatch):
+    """A loaded project and a recorder for the playbook depp would run."""
+    toml_path = tmp_path / "depp.toml"
+    config = DeppConfig.from_mapping(
+        toml_path,
+        {
+            "app": {"name": "example"},
+            "host": {"fqdn": "example.com", "loopback_port": 8100},
+            "acme": {"contact_email": "ops@example.com"},
+        },
+    )
+    monkeypatch.setattr(
+        cli, "load_project", lambda _args: (toml_path, config, "example.com", "example")
+    )
+    monkeypatch.setenv("DEPP_ACTOR", "tester")
+    runs = []
+
+    def fake_run_ansible_playbook(**kwargs):
+        runs.append(kwargs)
+        return 0
+
+    monkeypatch.setattr(cli, "run_ansible_playbook", fake_run_ansible_playbook)
+    return runs
+
+
+def run(argv):
+    args = cli.parse_args(argv)
+    return args.handler(args)
+
+
+def test_rollback_defaults_to_the_previous_release(project):
+    assert run(["rollback", "--yes"]) == 0
+
+    (playbook_run,) = project
+    assert playbook_run["playbook_path"].name == "rollback.yml"
+    assert playbook_run["extra_vars"]["rollback_to"] == ""
+    assert playbook_run["extra_vars"]["release_actor"] == "tester"
+
+
+def test_rollback_to_a_version(project):
+    assert run(["rollback", "--to", "3f2a91c", "--yes"]) == 0
+
+    assert project[0]["extra_vars"]["rollback_to"] == "3f2a91c"
+
+
+def test_rollback_asks_first(project, monkeypatch):
+    monkeypatch.setattr(cli, "require_confirmation_input", lambda **_kwargs: None)
+    monkeypatch.setattr(cli, "confirm", lambda _prompt: False)
+
+    assert run(["rollback"]) == 0
+    assert project == []

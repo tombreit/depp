@@ -452,7 +452,8 @@ possible and makes it graceful:
   build is caught instead of being reported as a green deploy.
 
 depp does not automatically roll back a failed release. It returns a non-zero
-status and leaves the attempted deployment in place for diagnosis.
+status and leaves the attempted deployment in place for diagnosis;
+[`depp rollback`](#depp-rollback) puts the previous release back in seconds.
 
 Tune the health gate with an optional `[deploy]` section in `depp.toml` (both
 fields are optional and shown here with their defaults):
@@ -494,6 +495,27 @@ survives.
 
 The snapshot holds the ConfigMap, so release directories are owner-only
 (`0700`, files `0600`).
+
+### `depp rollback`
+
+Puts back an earlier release: its image becomes `:latest` again, its
+`kube.yaml`, ConfigMap and unit replace the live ones, the pod restarts and
+depp waits until the app serves, as after a deploy. Nothing is built or
+transferred, so it takes seconds.
+
+```bash
+depp rollback                 # the release before the current one
+depp rollback --to 3f2a91c    # a recorded release, by version or its start
+```
+
+The rollback is itself recorded as the newest release, so running
+`depp rollback` again returns to where it started. Two things it does not do:
+
+- **Volumes are not rolled back.** Data written since, and database
+  migrations applied since, stay. Roll back the schema first, or restore a
+  backup, when the older release cannot work with it.
+- **It restores that release's `.env` as well** — exactly what ran then. A
+  secret rotated since comes back in its old form until the next deploy.
 
 ### `depp provision`
 
@@ -781,6 +803,7 @@ depp exec -- env DJANGO_SUPERUSER_PASSWORD=changeme \
 ```bash
 depp provision [DEPLOY_TOML] [options]
 depp deploy [DEPLOY_TOML] [options]
+depp rollback [DEPLOY_TOML] [--to VERSION] [options]
 depp backup [DEPLOY_TOML] [options]
 depp restore [DEPLOY_TOML] RESTORE_PATH [options]
 depp reset [DEPLOY_TOML] [options]
@@ -841,9 +864,9 @@ switches to Ansible's own task output, `-vv` adds its connection debugging
 
 ### Automation and exit status
 
-`provision`, `deploy`, `restore`, and `reset` ask for confirmation when run
-interactively, except for check mode. In CI or any environment without an
-interactive stdin, pass `--yes`; otherwise depp refuses before starting command
+`provision`, `deploy`, `rollback`, `restore`, and `reset` ask for confirmation
+when run interactively, except for check mode. In CI or any environment without
+an interactive stdin, pass `--yes`; otherwise depp refuses before starting command
 work. `--yes` only answers the confirmation prompt. It does not disable SSH
 verification or permit a dirty Git working tree. Use the separate explicit
 options for those choices.

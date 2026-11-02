@@ -7,6 +7,7 @@ Usage:
     depp provision [DEPLOY_TOML] --check  # dry-run (no changes)
     depp deploy [DEPLOY_TOML]             # deploy
     depp deploy [DEPLOY_TOML] --check     # dry-run (builds locally, host unchanged)
+    depp rollback [DEPLOY_TOML]           # put back the previous release
     depp backup [DEPLOY_TOML]             # pull volume contents to local backups/
     depp restore [DEPLOY_TOML] PATH       # push a local backup back to the host
     depp reset [DEPLOY_TOML]              # delete volume contents (backup first)
@@ -646,6 +647,46 @@ def run_deployment(args: argparse.Namespace) -> int:
         )
 
     return rc
+
+
+def run_rollback(args: argparse.Namespace) -> int:
+    require_confirmation_input(skip=args.yes)
+    toml_path, config, fqdn, app_name = load_project(args)
+    inventory = build_inventory_or_exit(build_inventory, config, args.connection)
+
+    connection = ssh_connection_string(
+        fqdn, args.host_key_policy, args.connection, config.host.user
+    )
+    print_summary(
+        f"Rollback Summary for {fqdn}",
+        [
+            f"Configuration file: {toml_path}",
+            f"App:                {app_name}",
+            f"Connection:         {connection}",
+            f"Roll back to:       {args.to or 'the release before the current one'}",
+            "",
+            "Puts back that release's image, kube.yaml, ConfigMap (.env) and",
+            "systemd unit, restarts the pod and waits until the app serves.",
+            "Volumes are NOT rolled back: data and applied migrations stay.",
+        ],
+    )
+
+    if not args.yes and not confirm(f"Roll back {app_name} on {fqdn}?"):
+        print("Rollback cancelled.")
+        return EXIT_SUCCESS
+
+    playbook = Path(__file__).resolve().parent / "ansible_deploy" / "rollback.yml"
+    return run_ansible_playbook(
+        playbook_path=playbook,
+        inventory=inventory,
+        extra_vars={
+            "rollback_to": args.to or "",
+            "release_actor": release_actor(),
+            "depp_version": _read_version(),
+        },
+        verbose=args.verbose,
+        host_key_policy=args.host_key_policy,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1288,6 +1329,27 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--allow-dirty",
         action="store_true",
         help="Deploy uncommitted source using a unique dirty release tag",
+    )
+
+    # --- rollback ---
+    rollback_parser = subparsers.add_parser(
+        "rollback",
+        help="Put back an earlier release recorded on the host",
+        description=(
+            "Puts back the image, kube.yaml, ConfigMap and systemd unit of an "
+            "earlier release (default: the one before the current release), "
+            "restarts the pod and waits until the app serves. Volumes are not "
+            "rolled back. Run it again to return to where it started."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
+    )
+    _add_common_args(rollback_parser, yes=True)
+    rollback_parser.set_defaults(handler=run_rollback)
+    rollback_parser.add_argument(
+        "--to",
+        metavar="VERSION",
+        help="Release version, or its first characters (default: the previous one)",
     )
 
     # --- doctor ---

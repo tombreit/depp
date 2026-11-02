@@ -1,0 +1,64 @@
+---
+# Roll back to an earlier release recorded by deploy (see
+# ansible_common/tasks/record_release.yml): put its files and image back,
+# restart behind the health gate, and record the result as the newest
+# release, so a second rollback returns to where this one started.
+#
+# Volumes are not touched: data and applied database migrations stay.
+#
+# Variables:
+#   rollback_to  — extra var: a version or the start of one; empty for the
+#                  release before the one that runs now
+#   release_actor, depp_version — extra vars for the release history
+#   app_name, image_name, host_loopback_port, health_path, health_timeout —
+#                  embedded in the inventory
+
+- name: Roll Back to an Earlier Release
+  hosts: all
+  gather_facts: true
+  gather_subset: [min]
+
+  vars:
+    ansible_python_interpreter: auto_silent
+    remote_config_dir: "{{ ansible_facts['env']['HOME'] }}/config/{{ app_name }}"
+    systemd_user_dir: "{{ ansible_facts['env']['HOME'] }}/.config/systemd/user"
+    rollback_to: ""
+    # <UTC time>-<version>, oldest first; the last one is what runs now.
+    release_names: "{{ recorded_releases.files | map(attribute='path') | map('basename') | sort }}"
+    earlier_names: "{{ release_names[:-1] }}"
+    matching_names: "{{ earlier_names | select('search', '^[^-]+-' ~ (rollback_to | regex_escape)) | list }}"
+    target_name: "{{ (matching_names if rollback_to else earlier_names) | last | default('') }}"
+
+  tasks:
+    - name: Find recorded releases
+      ansible.builtin.find:
+        paths: "{{ remote_config_dir }}/releases"
+        file_type: directory
+      register: recorded_releases
+
+    - name: Fail when there is no release to roll back to
+      ansible.builtin.fail:
+        msg: >-
+          {{ ('No earlier release matches ' ~ rollback_to) if rollback_to
+             else 'No earlier release is recorded' }} on {{ inventory_hostname }}.
+          Recorded releases: {{ release_names | join(', ') or 'none' }}.
+      when: target_name | length == 0
+
+    - name: Report the rollback
+      ansible.builtin.debug:
+        msg: "Rolling back from {{ release_names[-1] }} to {{ target_name }}"
+
+    - name: Put back the earlier release
+      ansible.builtin.import_tasks: ../ansible_common/tasks/restore_release.yml
+      vars:
+        restore_from: "{{ remote_config_dir }}/releases/{{ target_name }}"
+
+    - name: Restart the pod and wait until the app serves
+      ansible.builtin.import_tasks: ../ansible_common/tasks/restart_and_check.yml
+
+    - name: Record the rollback as the newest release
+      ansible.builtin.import_tasks: ../ansible_common/tasks/record_release.yml
+      vars:
+        release_version: "{{ target_name | regex_replace('^[^-]+-', '') }}"
+        release_action: rollback
+      when: not ansible_check_mode

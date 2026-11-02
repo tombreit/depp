@@ -144,3 +144,73 @@ def test_deploy_records_the_release_after_the_health_gate():
     # labelled, and the label must not change per release (build cache).
     assert prune["image_filters"] == {"dangling_only": False, "label!": "depp.app"}
     assert "--label depp.app={{ app_name }}" in build["build"]["extra_args"]
+
+
+def rollback_check(tmp_path, monkeypatch, capfd, names, rollback_to=""):
+    """Run rollback.yml in check mode: selects and reports, changes nothing."""
+    home = tmp_path / "home"
+    (home / ".config" / "systemd" / "user").mkdir(parents=True)
+    for name in names:
+        release = home / "config" / "app" / "releases" / name
+        release.mkdir(parents=True)
+        (release / "kube.yaml").write_text("kind: Pod\n")
+        (release / "app.service").write_text("[Unit]\n")
+    monkeypatch.setenv("HOME", str(home))
+    inventory = {
+        "all": {
+            "hosts": {
+                "localhost": {
+                    **LOCALHOST["all"]["hosts"]["localhost"],
+                    "app_name": "app",
+                    "image_name": "app",
+                    "host_loopback_port": 8100,
+                    "health_path": "/",
+                    "health_timeout": 30,
+                }
+            }
+        }
+    }
+    rc = runner.run_ansible_playbook(
+        playbook_path=PACKAGE / "ansible_deploy" / "rollback.yml",
+        inventory=inventory,
+        extra_vars={
+            "rollback_to": rollback_to,
+            "release_actor": "tester",
+            "depp_version": "0",
+        },
+        check_mode=True,
+    )
+    return rc, capfd.readouterr().out
+
+
+RELEASES = ["20260101T000001Z-aaa1", "20260101T000002Z-bbb2", "20260101T000003Z-ccc3"]
+
+
+def test_rollback_defaults_to_the_release_before_the_current_one(
+    tmp_path, monkeypatch, capfd
+):
+    rc, out = rollback_check(tmp_path, monkeypatch, capfd, RELEASES)
+
+    assert rc == 0, out
+    assert "Rolling back from 20260101T000003Z-ccc3 to 20260101T000002Z-bbb2" in out
+
+
+def test_rollback_to_a_version_prefix(tmp_path, monkeypatch, capfd):
+    rc, out = rollback_check(tmp_path, monkeypatch, capfd, RELEASES, "aaa")
+
+    assert rc == 0, out
+    assert "to 20260101T000001Z-aaa1" in out
+
+
+def test_rollback_refuses_the_running_release(tmp_path, monkeypatch, capfd):
+    rc, out = rollback_check(tmp_path, monkeypatch, capfd, RELEASES, "ccc")
+
+    assert rc != 0
+    assert "No earlier release matches ccc" in out
+
+
+def test_rollback_needs_an_earlier_release(tmp_path, monkeypatch, capfd):
+    rc, out = rollback_check(tmp_path, monkeypatch, capfd, RELEASES[-1:])
+
+    assert rc != 0
+    assert "No earlier release is recorded" in out

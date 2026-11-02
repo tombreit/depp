@@ -1,0 +1,49 @@
+---
+# Put a recorded release back: its files to the live paths and its image as
+# :latest (see record_release.yml for what a release is). Does not restart
+# the pod; the importing playbook follows with restart_and_check.yml. Needs:
+#   restore_from — the release directory to put back
+#   app_name, image_name, remote_config_dir, systemd_user_dir
+
+- name: Check whether the release ran with a ConfigMap
+  ansible.builtin.stat:
+    path: "{{ restore_from }}/configmap.yaml"
+  register: release_configmap
+
+- name: Put back kube.yaml and the systemd unit
+  ansible.builtin.copy:
+    src: "{{ restore_from }}/{{ item.file }}"
+    dest: "{{ item.dest }}"
+    remote_src: true
+    mode: "{{ item.mode }}"
+  loop:
+    - file: kube.yaml
+      dest: "{{ remote_config_dir }}/kube.yaml"
+      mode: "0640"
+    - file: "{{ app_name }}.service"
+      dest: "{{ systemd_user_dir }}/{{ app_name }}.service"
+      mode: "0644"
+  loop_control:
+    label: "{{ item.file }}"
+
+- name: Put back the ConfigMap
+  ansible.builtin.copy:
+    src: "{{ restore_from }}/configmap.yaml"
+    dest: "{{ remote_config_dir }}/configmap.yaml"
+    remote_src: true
+    mode: "0640"
+  no_log: true
+  when: release_configmap.stat.exists
+
+- name: Remove the ConfigMap the release ran without
+  ansible.builtin.file:
+    path: "{{ remote_config_dir }}/configmap.yaml"
+    state: absent
+  when: not release_configmap.stat.exists
+
+- name: Tag the release image as latest
+  containers.podman.podman_tag:
+    image: "localhost/{{ image_name }}:{{ restore_from | basename | regex_replace('^[^-]+-', '') }}"
+    target_names:
+      - "localhost/{{ image_name }}:latest"
+  when: not ansible_check_mode
