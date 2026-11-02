@@ -6,26 +6,15 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
 
-from depp.ansible_common.runner import ANSIBLE_DOC, ansible_env
+from depp.ansible_common.runner import ANSIBLE_PLAYBOOK, ansible_env
 
-REQUIRED_MODULES = (
-    "ansible.posix.authorized_key",
-    "ansible.posix.synchronize",
-    "community.crypto.openssh_keypair",
-    "community.general.apache2_module",
-    "containers.podman.podman_container_info",
-    "containers.podman.podman_image",
-    "containers.podman.podman_image_info",
-    "containers.podman.podman_load",
-    "containers.podman.podman_pod_info",
-    "containers.podman.podman_prune",
-    "containers.podman.podman_save",
-    "containers.podman.podman_system_info",
-    "containers.podman.podman_tag",
-    "containers.podman.podman_volume",
-    "containers.podman.podman_volume_info",
-)
+# Every playbook depp runs. A syntax check resolves each module name, so it
+# proves the installed collections provide all of them without a hand-kept
+# list. Shared task files live one level deeper and are checked through the
+# playbooks that include them.
+BUNDLED_PLAYBOOKS = sorted(Path(__file__).resolve().parent.glob("ansible_*/*.yml"))
 # A floor, not an exact match: depp uses stable collection APIs, so a newer
 # Ansible major should not make `depp doctor` report a hard failure.
 MINIMUM_ANSIBLE_MAJOR = 14
@@ -75,20 +64,20 @@ def control_node_checks(*, connection: str) -> list[DoctorCheck]:
         )
 
     if ansible_installed:
-        env = ansible_env()
-        for module in REQUIRED_MODULES:
-            result = subprocess.run(
-                [*ANSIBLE_DOC, "--type", "module", module],
-                env=env,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            checks.append(
-                DoctorCheck(
-                    name=module,
-                    ok=result.returncode == 0,
-                    detail="available" if result.returncode == 0 else "not available",
-                )
-            )
+        checks.append(bundled_playbooks_check())
     return checks
+
+
+def bundled_playbooks_check() -> DoctorCheck:
+    """Syntax-check all bundled playbooks in one Ansible run."""
+    result = subprocess.run(
+        [*ANSIBLE_PLAYBOOK, "-i", "localhost,", "--syntax-check", *BUNDLED_PLAYBOOKS],
+        env=ansible_env(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode == 0:
+        return DoctorCheck("Bundled playbooks", True, "all modules available")
+    lines = result.stderr.strip().splitlines() or ["syntax check failed"]
+    return DoctorCheck("Bundled playbooks", False, lines[0])

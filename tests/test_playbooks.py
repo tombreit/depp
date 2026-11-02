@@ -18,8 +18,8 @@ import yaml
 
 import depp
 from depp.ansible_common.runner import (
-    _ANSIBLE_PLAYBOOK,
     ANSIBLE_DOC,
+    ANSIBLE_PLAYBOOK,
     Unsafe,
     ansible_env,
     run_ansible_playbook,
@@ -49,7 +49,7 @@ def test_playbooks_are_found():
     "playbook", PLAYBOOKS, ids=lambda path: f"{path.parent.name}/{path.name}"
 )
 def test_playbook_syntax(playbook):
-    result = run_ansible([*_ANSIBLE_PLAYBOOK, "--syntax-check", playbook])
+    result = run_ansible([*ANSIBLE_PLAYBOOK, "--syntax-check", playbook])
 
     assert result.returncode == 0, result.stdout + result.stderr
 
@@ -129,7 +129,7 @@ def test_project_files_are_not_imported(tmp_path, name):
     # depp runs inside the project directory, which may be a cloned repo.
     (tmp_path / name).write_text("raise SystemExit('project code ran')\n")
 
-    result = run_ansible([*_ANSIBLE_PLAYBOOK, "--version"], cwd=tmp_path)
+    result = run_ansible([*ANSIBLE_PLAYBOOK, "--version"], cwd=tmp_path)
 
     assert result.returncode == 0, result.stdout + result.stderr
 

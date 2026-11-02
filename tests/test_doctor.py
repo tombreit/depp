@@ -39,7 +39,7 @@ def test_control_node_checks_include_ssh_only_for_ssh(monkeypatch):
 
     assert "ssh" in looked_up
     assert all(check.ok for check in checks)
-    assert any(check.name == "containers.podman.podman_system_info" for check in checks)
+    assert any(check.name == "Bundled playbooks" for check in checks)
 
 
 def test_control_node_checks_report_missing_executable(monkeypatch):
@@ -72,10 +72,11 @@ def test_control_node_checks_query_the_ansible_a_deploy_uses(monkeypatch):
     checks = doctor.control_node_checks(connection="local")
 
     assert not {"ansible-playbook", "ansible-doc"} & {check.name for check in checks}
-    assert calls
-    for command, kwargs in calls:
-        assert command[: len(runner.ANSIBLE_DOC)] == runner.ANSIBLE_DOC
-        assert kwargs["env"]["ANSIBLE_COLLECTIONS_PATH"]
+    assert len(calls) == 1
+    command, kwargs = calls[0]
+    assert command[: len(runner.ANSIBLE_PLAYBOOK)] == runner.ANSIBLE_PLAYBOOK
+    assert "--syntax-check" in command
+    assert kwargs["env"]["ANSIBLE_COLLECTIONS_PATH"]
 
 
 def test_control_node_checks_skip_modules_without_ansible(monkeypatch):
@@ -91,6 +92,26 @@ def test_control_node_checks_skip_modules_without_ansible(monkeypatch):
 
     assert not next(check for check in checks if check.name == "Ansible package").ok
     assert not calls
+
+
+def test_bundled_playbooks_check_passes_with_the_installed_ansible():
+    # Real Ansible: every module the playbooks use resolves.
+    check = doctor.bundled_playbooks_check()
+
+    assert check.ok, check.detail
+
+
+def test_bundled_playbooks_check_reports_the_first_error(tmp_path, monkeypatch):
+    playbook = tmp_path / "broken.yml"
+    playbook.write_text(
+        "- hosts: all\n  tasks:\n    - containers.podman.no_such_module: {}\n"
+    )
+    monkeypatch.setattr(doctor, "BUNDLED_PLAYBOOKS", [playbook])
+
+    check = doctor.bundled_playbooks_check()
+
+    assert not check.ok
+    assert "no_such_module" in check.detail
 
 
 def doctor_args(tmp_path, *, allow_dirty=False):

@@ -22,7 +22,7 @@ from depp.ansible_common.ssh import host_key_options
 # depp runs inside project directories, and `python -m` would otherwise import
 # an ansible.py or yaml.py from a cloned repo.
 _ANSIBLE = [sys.executable, "-P", "-m", "ansible"]
-_ANSIBLE_PLAYBOOK = [*_ANSIBLE, "playbook"]
+ANSIBLE_PLAYBOOK = [*_ANSIBLE, "playbook"]
 ANSIBLE_DOC = [*_ANSIBLE, "doc"]
 _ANSIBLE_CONFIG_PATH = Path(__file__).resolve().parent / "ansible.cfg"
 
@@ -119,7 +119,7 @@ def run_ansible_playbook(
     try:
         # Build ansible-playbook command
         cmd = [
-            *_ANSIBLE_PLAYBOOK,
+            *ANSIBLE_PLAYBOOK,
             "-i",
             tmp_path,
             "-e",
