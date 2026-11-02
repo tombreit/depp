@@ -31,6 +31,10 @@ not listed here keeps working unchanged; the commit history has the rest.
   `synchronize` module ran them with host-key checking switched off, whatever
   `--host-key-policy` said. Nothing changes for a host already in
   `known_hosts`.
+- `depp reset` stops the pod while it deletes the volume contents and starts
+  it again afterwards; before, the pod kept running on the emptied volumes
+  until the next deploy. `depp restore` now waits until the app serves after
+  restarting it, like a deploy.
 
 ## 26.9.12
 

@@ -80,3 +80,19 @@ def test_reset_lists_and_deletes_inside_the_user_namespace():
         if task.get("name") == "Display volume contents as container-internal paths"
     )
     assert "item.stdout_lines" in display["ansible.builtin.debug"]["msg"]
+
+
+def test_reset_deletes_only_while_the_pod_is_stopped():
+    tasks = _tasks("reset.yml")
+    names = [task.get("name") for task in tasks]
+    stop = tasks[names.index("Stop pod before deleting")]
+    restart = tasks[names.index("Restart the pod and wait until the app serves")]
+
+    assert stop["ansible.builtin.systemd_service"]["state"] == "stopped"
+    assert stop["when"] == restart["when"] == "do_delete | bool"
+    assert restart["ansible.builtin.import_tasks"].endswith("restart_and_check.yml")
+    assert (
+        names.index("Stop pod before deleting")
+        < names.index("Delete all contents of each volume")
+        < names.index("Restart the pod and wait until the app serves")
+    )

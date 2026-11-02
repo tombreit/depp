@@ -2,10 +2,12 @@
 # Reset playbook for rootless-podman deployments.
 #
 # Lists the contents of each named podman volume in backup_dirs, displaying
-# paths as seen from inside the container. When do_delete is true, all
-# contents of those volumes are removed (the volumes themselves are preserved).
+# paths as seen from inside the container. When do_delete is true, the pod is
+# stopped, all contents of those volumes are removed (the volumes themselves
+# are preserved), and the pod is started again behind the health gate.
 #
-# The pod must be running; the playbook aborts with an error if it is not.
+# The pod must be running to list (the container mounts name the paths); the
+# playbook aborts with an error if it is not.
 # Volume data is accessed directly via the host-side mountpoint, but through
 # `podman unshare` (see backup.yml for why): a container running as a
 # non-root uid leaves files the deploy user can neither list nor delete from
@@ -17,6 +19,8 @@
 #   pod_name    — pod name from kube.yaml metadata.name (what podman
 #                 kube play names the pod; may differ from app_name)
 #   backup_dirs — list of named podman volume names
+#   app_name, host_loopback_port, health_path, health_timeout — to stop and
+#                 restart the pod
 #
 # Extra variables (passed per invocation):
 #   do_delete   — boolean; when false only lists files, when true also deletes
@@ -109,6 +113,15 @@
     # Deletion — only when do_delete is true
     # -------------------------------------------------------------------------
 
+    # A running app (a database above all) must not have its files deleted
+    # underneath it; it would write half of them back or crash midway.
+    - name: Stop pod before deleting
+      ansible.builtin.systemd_service:
+        name: "{{ app_name }}"
+        scope: user
+        state: stopped
+      when: do_delete | bool
+
     # -mindepth 1 -delete removes everything below the mountpoint, depth
     # first, and leaves the mountpoint itself (the volume) in place.
     - name: Delete all contents of each volume
@@ -125,6 +138,10 @@
       loop: "{{ vol_info_results.results }}"
       loop_control:
         label: "{{ item.item }}"
+      when: do_delete | bool
+
+    - name: Restart the pod and wait until the app serves
+      ansible.builtin.import_tasks: ../ansible_common/tasks/restart_and_check.yml
       when: do_delete | bool
 
     - name: Reset complete

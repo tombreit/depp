@@ -696,9 +696,10 @@ Empties every PVC volume of the pod without deleting the volumes themselves.
 It takes a safety backup first (aborting if that fails), lists what it is
 about to delete with container-internal paths, and asks for confirmation. The
 deletion runs under `podman unshare` like backup and restore, so files the
-container wrote as a non-root uid are removed too. The pod stays running;
-restart it afterwards (a `depp deploy` does) so the application starts from
-the empty volume.
+container wrote as a non-root uid are removed too. The pod is stopped for the
+deletion, so no running process (a database above all) has its files removed
+underneath it, and is started again afterwards behind the deploy health gate:
+the application starts from the empty volumes.
 
 ```bash
 depp reset [DEPLOY_TOML] [-v] [--yes]
