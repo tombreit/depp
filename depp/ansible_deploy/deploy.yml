@@ -197,6 +197,14 @@
             - "{{ systemd_user_dir }}"
             - "{{ remote_config_dir }}"
 
+        # Before the restart, so the rollback after a failed health gate (and
+        # later status and rollback runs) find it even on the first deploy.
+        - name: Ensure the release directory exists
+          ansible.builtin.file:
+            path: "{{ remote_config_dir }}/releases"
+            state: directory
+            mode: "0700"
+
         - name: Ensure podman volumes exist
           containers.podman.podman_volume:
             name: "{{ item }}"
