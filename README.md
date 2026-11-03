@@ -454,9 +454,11 @@ possible and makes it graceful:
 When the new release fails the health gate, depp puts the newest recorded
 release back (see [Releases](#releases)), restarts it behind the same health
 gate, notes the failure in the history, and exits with status 1: the deploy
-failed, but the site serves the previous release again. The failed release's
-container logs stay in the journal. `depp deploy --no-rollback` keeps the
-failed release running instead, for diagnosis;
+failed, but the site serves the previous release again. Starting the previous
+release removes the failed release's containers, and `depp logs` with them;
+what they logged stays in the user journal only when podman logs to journald.
+`depp deploy --no-rollback` keeps the failed release running instead, for
+diagnosis;
 [`depp rollback`](#depp-rollback) then puts the previous one back in seconds.
 The very first deploy with a depp that records releases has nothing to roll
 back to and leaves a failed release in place.
@@ -828,6 +830,19 @@ depp exec -- env DJANGO_SUPERUSER_PASSWORD=changeme \
   python manage.py createsuperuser --noinput --username admin --email admin@example.com
 ```
 
+### `depp logs`
+
+Prints the log of a container in the deployed pod through `podman logs` on
+the host: by default the last 100 lines of the app container, picked like
+`depp exec` picks it.
+
+```bash
+depp logs                       # last 100 lines of the app container
+depp logs -f                    # ... and keep following
+depp logs -n -1 --since 10m     # everything from the last ten minutes
+depp logs --container caddy     # another container from kube.yaml
+```
+
 ## CLI Reference
 
 ```bash
@@ -841,6 +856,7 @@ depp restore [DEPLOY_TOML] RESTORE_PATH [options]
 depp reset [DEPLOY_TOML] [options]
 depp doctor [DEPLOY_TOML] [options]
 depp exec [DEPLOY_TOML] [options] [-- COMMAND ...]
+depp logs [DEPLOY_TOML] [-f] [-n LINES] [--since TIME] [options]
 ```
 
 `DEPLOY_TOML` defaults to `./deploy/depp.toml`, then `./depp.toml`; without

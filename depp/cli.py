@@ -17,6 +17,7 @@ Usage:
     depp exec [DEPLOY_TOML] -- CMD        # run command in container (TTY if any)
     depp exec [DEPLOY_TOML]               # interactive shell in container
     depp exec [DEPLOY_TOML] --host        # interactive shell on host
+    depp logs [DEPLOY_TOML] -f            # follow the app container's log
 
 DEPLOY_TOML defaults to ./deploy/depp.toml, then ./depp.toml; -c DEPLOY_TOML
 gives it as an option instead.
@@ -1121,6 +1122,28 @@ def run_exec_command(args: argparse.Namespace) -> int:
     )
 
 
+def run_logs(args: argparse.Namespace) -> int:
+    from depp.console.exec import run_exec
+
+    toml_path, config, fqdn, _app_name = load_project(args)
+    container = resolve_exec_container(toml_path, config, args.container)
+
+    command = ["podman", "logs", "--tail", str(args.tail)]
+    if args.since:
+        command += ["--since", args.since]
+    if args.follow:
+        command.append("--follow")
+    return run_exec(
+        fqdn=fqdn,
+        container_name="",
+        command=[*command, container],
+        host_only=True,
+        host_key_policy=args.host_key_policy,
+        connection=args.connection,
+        user=config.host.user,
+    )
+
+
 def run_doctor(args: argparse.Namespace) -> int:
     """Validate control node, project inputs, connection, and target runtime."""
     toml_path, config, fqdn, app_name = load_project(args)
@@ -1531,6 +1554,44 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "when DEPLOY_TOML is omitted. Default: /bin/sh for interactive shell.",
         metavar="COMMAND",
     )
+
+    # --- logs ---
+    logs_parser = subparsers.add_parser(
+        "logs",
+        help="Show the log of a deployed container",
+        description=(
+            "Prints the log of the app container (the pod's only container, or "
+            "the one named 'app') through `podman logs` on the host."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
+    )
+    _add_toml_arg(logs_parser)
+    logs_parser.add_argument(
+        "-f", "--follow", action="store_true", help="Keep printing new lines"
+    )
+    logs_parser.add_argument(
+        "-n",
+        "--tail",
+        type=int,
+        default=100,
+        metavar="LINES",
+        help="Print the last LINES lines (default: 100; -1 for all)",
+    )
+    logs_parser.add_argument(
+        "--since",
+        metavar="TIME",
+        help="Only lines since TIME, a duration such as 10m or a timestamp",
+    )
+    logs_parser.add_argument(
+        "--container",
+        metavar="NAME",
+        help="Container (as named in kube.yaml) whose log to show. "
+        "Default: the pod's only container, or the one named 'app'.",
+    )
+    _add_connection_arg(logs_parser)
+    _add_host_key_policy_arg(logs_parser)
+    logs_parser.set_defaults(handler=run_logs)
 
     if argv is None:
         argv = sys.argv[1:]

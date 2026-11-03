@@ -81,3 +81,35 @@ def test_status_names_the_pod_from_kube_yaml(project):
     assert playbook_run["playbook_path"].name == "status.yml"
     assert playbook_run["playbook_path"].is_file()
     assert playbook_run["extra_vars"] == {"pod_name": "web"}
+
+
+def test_logs_runs_podman_logs_for_the_app_container(project, monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        "depp.console.exec.run_exec", lambda **kwargs: calls.append(kwargs) or 0
+    )
+
+    assert run(["logs", "-f", "-n", "20", "--since", "10m"]) == 0
+
+    (call,) = calls
+    assert call["host_only"] is True
+    assert call["command"] == [
+        "podman",
+        "logs",
+        "--tail",
+        "20",
+        "--since",
+        "10m",
+        "--follow",
+        "web-app",
+    ]
+
+
+def test_logs_defaults_to_the_last_hundred_lines(project, monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        "depp.console.exec.run_exec", lambda **kwargs: calls.append(kwargs) or 0
+    )
+
+    assert run(["logs"]) == 0
+    assert calls[0]["command"] == ["podman", "logs", "--tail", "100", "web-app"]
