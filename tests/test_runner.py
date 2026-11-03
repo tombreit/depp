@@ -254,3 +254,24 @@ def test_ansible_runs_with_pipelining(tmp_path, monkeypatch):
     )
 
     assert captured["pipelining"] == "True"
+
+
+def test_own_output_is_flushed_before_ansible_starts(tmp_path, monkeypatch):
+    playbook = tmp_path / "playbook.yml"
+    playbook.write_text("---\n- hosts: all\n  tasks: []\n")
+    events = []
+    monkeypatch.setattr(sys.stdout, "flush", lambda: events.append("flush"))
+
+    def fake_run(command, **kwargs):
+        events.append("ansible")
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+
+    runner.run_ansible_playbook(
+        playbook_path=playbook,
+        inventory={"all": {"hosts": {"example.com": {}}}},
+        extra_vars={},
+    )
+
+    assert events[-2:] == ["flush", "ansible"]

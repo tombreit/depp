@@ -146,6 +146,9 @@ def run_ansible_playbook(
                 "False" if host_key_policy == "insecure" else "True"
             )
         env["ANSIBLE_NOCOWS"] = "1"
+        # depp's own lines (the summary) are buffered when stdout is a pipe,
+        # as in CI; flush them so they stay above Ansible's output.
+        sys.stdout.flush()
         # Run modules over the existing SSH session instead of copying each
         # one to a temp file first: one round-trip less per task. Safe for
         # become on Debian, whose sudoers does not set requiretty.

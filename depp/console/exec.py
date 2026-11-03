@@ -115,6 +115,7 @@ def run_exec(
     else:
         allocate_tty = tty
 
+    sys.stdout.flush()  # keep depp's own output above the command's
     result = subprocess.run(
         build_exec_command(
             fqdn=fqdn,
