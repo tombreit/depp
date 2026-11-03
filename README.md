@@ -979,15 +979,14 @@ A GitHub Actions job (secrets go through `env`, never into the script text):
 deploy:
   runs-on: ubuntu-24.04          # has podman, rsync and pipx
   concurrency: deploy-myapp
-  env:
-    DEPP_SSH_KEY: ${{ runner.temp }}/depp-key
-    DEPP_ACTOR: ${{ github.actor }} (run ${{ github.run_id }})
-    XDG_STATE_HOME: ${{ runner.temp }}/state
   steps:
     - uses: actions/checkout@v4
-    - run: pipx install "git+https://github.com/tombreit/depp.git@v26.9.12"
+    - run: pipx install "git+https://github.com/tombreit/depp.git@<release tag>"
     - name: Deploy
       env:
+        DEPP_SSH_KEY: ${{ runner.temp }}/depp-key
+        DEPP_ACTOR: ${{ github.actor }} (run ${{ github.run_id }})
+        XDG_STATE_HOME: ${{ runner.temp }}/state
         SSH_KEY: ${{ secrets.DEPP_SSH_KEY }}
         KNOWN_HOSTS: ${{ vars.DEPP_KNOWN_HOSTS }}
         DOTENV: ${{ secrets.DEPP_DOTENV }}
