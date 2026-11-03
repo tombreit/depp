@@ -23,6 +23,7 @@ gives it as an option instead.
 """
 
 import argparse
+import datetime
 import getpass
 import os
 import shlex
@@ -31,11 +32,13 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 import uuid
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
 
+from depp import journal
 from depp.ansible_common.inventory import (
     CONNECTION_MODES,
     DEFAULT_ACME_CERTIFICATE_AUTHORITY,
@@ -45,7 +48,7 @@ from depp.ansible_common.inventory import (
     build_provisioning_inventory,
     build_restore_inventory,
 )
-from depp.ansible_common.runner import Unsafe, run_ansible_playbook
+from depp.ansible_common.runner import Unsafe, log_runs_to, run_ansible_playbook
 from depp.ansible_common.ssh import (
     HOST_KEY_POLICIES,
     depp_ssh_key,
@@ -209,6 +212,12 @@ def load_project(args: argparse.Namespace) -> tuple[Path, DeppConfig, str, str]:
         if notice not in _PRINTED_DEPRECATIONS:
             _PRINTED_DEPRECATIONS.add(notice)
             print(f"Warning: {notice}", file=sys.stderr)
+    # For the journal line main() writes once the command is done.
+    args.journal = {
+        "toml": str(toml_path),
+        "app": config.app.name,
+        "fqdn": config.host.fqdn,
+    }
     return toml_path, config, config.host.fqdn, config.app.name
 
 
@@ -523,6 +532,7 @@ def run_deployment(args: argparse.Namespace) -> int:
         return 1
 
     app_version = deployment_version(commit_hash, git_dirty)
+    args.journal_version = app_version
 
     inventory = build_inventory_or_exit(build_inventory, config, args.connection)
     try:
@@ -1540,8 +1550,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main() -> None:
+    started = datetime.datetime.now(datetime.UTC)
+    clock = time.monotonic()
+    args = None
+    run_log = None
     try:
         args = parse_args()
+        if getattr(args, "command", None):
+            run_log = journal.run_log_path(args.command, started)
+            log_runs_to(run_log)
         exit_code = args.handler(args)
     except ConfirmationUnavailableError as error:
         print(f"Error: {error}", file=sys.stderr)
@@ -1549,4 +1566,26 @@ def main() -> None:
     except KeyboardInterrupt:
         print("Interrupted.", file=sys.stderr)
         exit_code = EXIT_INTERRUPTED
+    except SystemExit as error:
+        # Helpers exit after printing their error; usage errors and --help
+        # (no args yet) are not commands and leave no journal line.
+        if args is None:
+            raise
+        exit_code = error.code if isinstance(error.code, int) else EXIT_ERROR
+
+    if getattr(args, "command", None):
+        journal.append(
+            {
+                "time": started.isoformat(timespec="seconds"),
+                "duration_s": round(time.monotonic() - clock, 1),
+                "command": args.command,
+                "argv": sys.argv[1:],
+                **getattr(args, "journal", {}),
+                "version": getattr(args, "journal_version", None),
+                "exit": exit_code,
+                "log": str(run_log) if run_log and run_log.exists() else None,
+                "actor": release_actor(),
+                "depp": _read_version(),
+            }
+        )
     sys.exit(exit_code)

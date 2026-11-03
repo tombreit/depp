@@ -894,6 +894,32 @@ switches to Ansible's own task output, `-vv` adds its connection debugging
 (Ansible's `-vvv`). Colour follows Ansible's settings (`NO_COLOR`,
 `ANSIBLE_FORCE_COLOR`).
 
+### Journal
+
+depp keeps a local record of what you did with it, owner-only, under
+`$XDG_STATE_HOME/depp` (default `~/.local/state/depp`):
+
+```txt
+~/.local/state/depp/
+  journal.jsonl                        # one JSON line per depp command
+  runs/2026-11-03T101503Z-deploy.log   # that command's full Ansible log
+```
+
+A journal line names the command and its arguments, the app, host and
+version, how long it took, its exit status, who ran it (`$DEPP_ACTOR` or
+`user@host`) and the run log. The run log has every task's complete result,
+which the one-line output leaves out. The newest 100 run logs are kept.
+
+```bash
+tail -n 5 ~/.local/state/depp/journal.jsonl | jq -c '{time, command, app, version, exit}'
+```
+
+The arguments of `depp exec` are recorded like a shell history records them.
+A journal that cannot be written only prints a warning. On a CI runner, whose
+home disappears after the job, set `XDG_STATE_HOME` to a directory in the
+workspace and keep `depp/runs/` as a job artifact; the release history on the
+host (see [Releases](#releases)) records every deploy either way.
+
 ### Automation and exit status
 
 `provision`, `deploy`, `rollback`, `restart`, `restore`, and `reset` ask for

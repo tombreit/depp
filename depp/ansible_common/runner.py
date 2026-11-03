@@ -29,6 +29,17 @@ _ANSIBLE_CONFIG_PATH = Path(__file__).resolve().parent / "ansible.cfg"
 _CALLBACK_DIR = Path(__file__).resolve().parent.parent / "ansible_callback"
 
 
+# The file Ansible logs the running depp command to, if any; set once by the
+# CLI through log_runs_to() (see depp/journal.py).
+_run_log: Path | None = None
+
+
+def log_runs_to(path: Path | None) -> None:
+    """Have every following playbook run append its full log to ``path``."""
+    global _run_log
+    _run_log = path
+
+
 class Unsafe(str):
     """A string Ansible passes on verbatim instead of rendering it.
 
@@ -149,6 +160,8 @@ def run_ansible_playbook(
                 "False" if host_key_policy == "insecure" else "True"
             )
         env["ANSIBLE_NOCOWS"] = "1"
+        if _run_log is not None:
+            env["ANSIBLE_LOG_PATH"] = str(_run_log)
         if not verbose:
             env["ANSIBLE_CALLBACK_PLUGINS"] = str(_CALLBACK_DIR)
             env["ANSIBLE_STDOUT_CALLBACK"] = "depp"
