@@ -3,19 +3,20 @@
 depp — DEployment and Provisioning Python wrapper
 
 Usage:
-    depp provision [DEPP_TOML]          # provision host
-    depp provision [DEPP_TOML] --check  # dry-run (no changes)
-    depp deploy [DEPP_TOML]             # deploy
-    depp deploy [DEPP_TOML] --check     # dry-run (builds locally, no changes on remote)
-    depp backup [DEPP_TOML]             # pull volume contents to local backups/
-    depp restore [DEPP_TOML] PATH       # push a local backup back to the host
-    depp reset [DEPP_TOML]              # delete volume contents (backup taken first)
-    depp doctor [DEPP_TOML]             # validate project and target readiness
-    depp exec [DEPP_TOML] -- CMD        # run command in container (TTY if we have one)
-    depp exec [DEPP_TOML]               # interactive shell in container
-    depp exec [DEPP_TOML] --host        # interactive shell on host
+    depp provision [DEPLOY_TOML]          # provision host
+    depp provision [DEPLOY_TOML] --check  # dry-run (no changes)
+    depp deploy [DEPLOY_TOML]             # deploy
+    depp deploy [DEPLOY_TOML] --check     # dry-run (builds locally, host unchanged)
+    depp backup [DEPLOY_TOML]             # pull volume contents to local backups/
+    depp restore [DEPLOY_TOML] PATH       # push a local backup back to the host
+    depp reset [DEPLOY_TOML]              # delete volume contents (backup first)
+    depp doctor [DEPLOY_TOML]             # validate project and target readiness
+    depp exec [DEPLOY_TOML] -- CMD        # run command in container (TTY if any)
+    depp exec [DEPLOY_TOML]               # interactive shell in container
+    depp exec [DEPLOY_TOML] --host        # interactive shell on host
 
-DEPP_TOML defaults to ./deploy/depp.toml, then ./depp.toml.
+DEPLOY_TOML defaults to ./deploy/depp.toml, then ./depp.toml; -c DEPLOY_TOML
+gives it as an option instead.
 """
 
 import argparse
@@ -113,8 +114,17 @@ def build_inventory_or_exit(builder, *args):
 
 def resolve_toml_path(args: argparse.Namespace) -> Path:
     """The depp.toml to use: the given path, else the first default found."""
-    if args.toml_file is not None:
-        return args.toml_file.resolve()
+    option = getattr(args, "config", None)
+    if option is not None and args.toml_file is not None:
+        print(
+            "Error: give the configuration file once, either as DEPLOY_TOML "
+            "or with --config",
+            file=sys.stderr,
+        )
+        sys.exit(EXIT_USAGE)
+    given = option or args.toml_file
+    if given is not None:
+        return given.resolve()
     found = find_default_toml(Path.cwd())
     if found is None:
         print(
@@ -1097,6 +1107,14 @@ def _add_toml_arg(parser: argparse.ArgumentParser) -> None:
         ),
         metavar="DEPLOY_TOML",
     )
+    parser.add_argument(
+        "-c",
+        "--config",
+        type=Path,
+        default=None,
+        metavar="DEPLOY_TOML",
+        help="The same path as an option, the usual form in scripts and CI",
+    )
 
 
 def _add_common_args(
@@ -1123,6 +1141,7 @@ def _add_common_args(
     _add_host_key_policy_arg(parser)
     if yes:
         parser.add_argument(
+            "-y",
             "--yes",
             action="store_true",
             help="Skip confirmation (required for non-interactive execution)",

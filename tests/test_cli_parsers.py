@@ -254,3 +254,29 @@ def test_exec_without_double_dash_binds_first_word_to_toml():
     args = parse_args(["exec", "x.toml", "ls"])
     assert args.toml_file == Path("x.toml")
     assert args.exec_command == ["ls"]
+
+
+def test_config_option_and_short_yes():
+    args = parse_args(["deploy", "-c", "ci/depp.toml", "-y"])
+
+    assert args.config == Path("ci/depp.toml")
+    assert args.toml_file is None
+    assert args.yes is True
+    assert cli.resolve_toml_path(args) == Path("ci/depp.toml").resolve()
+
+
+def test_exec_accepts_config_before_the_command():
+    args = parse_args(["exec", "-c", "ci/depp.toml", "--", "ls", "-la"])
+
+    assert args.config == Path("ci/depp.toml")
+    assert args.exec_command == ["ls", "-la"]
+
+
+def test_config_given_twice_is_a_usage_error(capsys):
+    args = parse_args(["deploy", "a/depp.toml", "-c", "b/depp.toml"])
+
+    with pytest.raises(SystemExit) as exit_info:
+        cli.resolve_toml_path(args)
+
+    assert exit_info.value.code == cli.EXIT_USAGE
+    assert "once" in capsys.readouterr().err

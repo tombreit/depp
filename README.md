@@ -760,7 +760,10 @@ depp exec [DEPLOY_TOML] [options] [-- COMMAND ...]
 ```
 
 `DEPLOY_TOML` defaults to `./deploy/depp.toml`, then `./depp.toml`; without
-either, depp exits with status 1. Run `depp COMMAND --help` for
+either, depp exits with status 1. `-c`/`--config DEPLOY_TOML` gives the path
+as an option instead, the clearer form in scripts and CI
+(`depp deploy -c deploy/depp.toml -y`); give it one way or the other, not
+both. `-y` is short for `--yes`. Run `depp COMMAND --help` for
 command-specific options. `--host-key-policy` accepts `strict` (default),
 `accept-new`, or `insecure`.
 
