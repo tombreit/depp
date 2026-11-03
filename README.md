@@ -954,6 +954,55 @@ depp uses these process exit statuses:
 | `2` | Command-line usage error reported by argparse |
 | `130` | Interrupted with Ctrl-C |
 
+### CI/CD
+
+depp runs unattended the way it runs from a terminal:
+
+- `-y` answers the confirmation; nothing else prompts. Output is plain lines,
+  uncoloured unless `ANSIBLE_FORCE_COLOR=1` is set.
+- The exit status is `0` only when the new release serves. A release that
+  failed its health check and was rolled back exits `1`.
+- `DEPP_SSH_KEY` points at the key the job wrote from a secret. Put the host
+  key into `~/.ssh/known_hosts` from a CI variable — not `ssh-keyscan` during
+  the job, which trusts whoever answers, and not `--host-key-policy insecure`.
+- Write `deploy/.env` from a secret, mode `600`. It is gitignored, so the
+  working tree stays clean.
+- `DEPP_ACTOR` names the pipeline in the host's release history.
+- `XDG_STATE_HOME` in the job's temp directory, uploaded as an artifact, keeps
+  the run logs of the [journal](#journal).
+- depp takes no lock on the host: let the CI make sure only one job deploys an
+  app at a time (`concurrency` in GitHub Actions, `resource_group` in GitLab).
+
+A GitHub Actions job (secrets go through `env`, never into the script text):
+
+```yaml
+deploy:
+  runs-on: ubuntu-24.04          # has podman, rsync and pipx
+  concurrency: deploy-myapp
+  env:
+    DEPP_SSH_KEY: ${{ runner.temp }}/depp-key
+    DEPP_ACTOR: ${{ github.actor }} (run ${{ github.run_id }})
+    XDG_STATE_HOME: ${{ runner.temp }}/state
+  steps:
+    - uses: actions/checkout@v4
+    - run: pipx install "git+https://github.com/tombreit/depp.git@v26.9.12"
+    - name: Deploy
+      env:
+        SSH_KEY: ${{ secrets.DEPP_SSH_KEY }}
+        KNOWN_HOSTS: ${{ vars.DEPP_KNOWN_HOSTS }}
+        DOTENV: ${{ secrets.DEPP_DOTENV }}
+      run: |
+        install -m 600 /dev/null "$DEPP_SSH_KEY" && printf '%s\n' "$SSH_KEY" > "$DEPP_SSH_KEY"
+        install -d -m 700 ~/.ssh && printf '%s\n' "$KNOWN_HOSTS" >> ~/.ssh/known_hosts
+        install -m 600 /dev/null deploy/.env && printf '%s\n' "$DOTENV" > deploy/.env
+        depp deploy -c deploy/depp.toml -y
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: depp-run-logs
+        path: ${{ runner.temp }}/state/depp/runs
+```
+
 ## Upgrading from 0.0.1
 
 An app deployed with 0.0.1 keeps deploying with its `depp.toml`, `kube.yaml`
