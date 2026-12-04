@@ -6,7 +6,7 @@ Usage:
     depp provision [DEPP_TOML]          # provision host
     depp provision [DEPP_TOML] --check  # dry-run (no changes)
     depp deploy [DEPP_TOML]             # deploy
-    depp deploy [DEPP_TOML] --check     # dry-run (no changes on remote)
+    depp deploy [DEPP_TOML] --check     # dry-run (builds locally, no changes on remote)
     depp backup [DEPP_TOML]             # pull volume contents to local backups/
     depp restore [DEPP_TOML] PATH       # push a local backup back to the host
     depp reset [DEPP_TOML]              # delete volume contents (backup taken first)
@@ -1102,7 +1102,10 @@ def _add_common_args(
         parser.add_argument(
             "--check",
             action="store_true",
-            help="Run ansible-playbook in check mode (dry-run, no changes on remote)",
+            help=(
+                "Run ansible-playbook in check mode (dry-run, no changes on remote;"
+                " deploy still builds the image locally)"
+            ),
         )
     parser.add_argument(
         "-v",

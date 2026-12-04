@@ -213,8 +213,22 @@ def test_image_build_appends_project_build_args(build_extra_args, expected):
     assert rendered == expected
 
 
+def test_check_mode_builds_the_image_locally():
+    # `depp deploy --check` must fail on a broken build, so the local build
+    # (and the inspect that reads its result) ignore check mode.
+    playbook = Path(depp.__file__).parent / "ansible_deploy" / "deploy.yml"
+    tasks = yaml.safe_load(playbook.read_text())[0]["tasks"]
+    local = [task for block in tasks for task in block.get("block", [])]
+    for module in (
+        "containers.podman.podman_image",
+        "containers.podman.podman_image_info",
+    ):
+        (task,) = [task for task in local if module in task]
+        assert task["check_mode"] is False
+
+
 def test_check_mode_does_not_tag_the_unbuilt_image():
-    # Check mode builds and loads nothing; podman_tag fails on a missing
+    # Check mode loads nothing on the host; podman_tag fails on a missing
     # source image, so `depp deploy --check` must skip the tag.
     playbook = Path(depp.__file__).parent / "ansible_deploy" / "deploy.yml"
     tasks = yaml.safe_load(playbook.read_text())[0]["tasks"]

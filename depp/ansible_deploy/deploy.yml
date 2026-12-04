@@ -55,7 +55,11 @@
           ansible.builtin.debug:
             msg: "Deploying {{ image_tag }} to {{ inventory_hostname }}"
 
+        # The build runs in check mode too: it changes nothing on the host,
+        # and a failing Containerfile step (npm, pip, collectstatic, ...)
+        # should stop `depp deploy --check`, not the real deploy.
         - name: "Build local Podman Image: {{ image_tag }}"
+          check_mode: false
           containers.podman.podman_image:
             name: "{{ image_tag }}"
             path: "{{ local_repo_path }}"
@@ -74,6 +78,7 @@
                 (' ' ~ build_extra_args) if build_extra_args | default('') else '' }}
 
         - name: Inspect Podman image
+          check_mode: false
           containers.podman.podman_image_info:
             name: "{{ image_tag }}"
           register: podman_image_inspect

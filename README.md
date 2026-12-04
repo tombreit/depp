@@ -228,6 +228,10 @@ depp deploy -v
 
 Repeat step 5 for updates.
 
+`depp deploy --check` changes nothing on the host, but it builds the image
+locally: a failing step in the Containerfile stops the check, not the real
+deploy.
+
 Deployments require a valid Git HEAD and a clean working tree. Clean releases
 use the full commit SHA as their immutable image tag. `--yes` skips confirmation
 only; it does not bypass this provenance check. For deliberate local testing,
