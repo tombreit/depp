@@ -1,7 +1,7 @@
 # depp — robustness, speed & UX plan (living document)
 
-Status: **§3.1 fixes and quick wins merged to `main` (2026-12-05); §3.2–§3.6
-on `halloween-stage2`, awaiting review and a test on a real host (§8)** ·
+Status: **§3.1–§3.6 merged to `main` (2026-12-05); the test on a real host
+(§8) is still open** ·
 started 2026-11-03 · owner: Thomas Breitner
 Convention: each item has a checkbox, a *why*, a *what*, the files it touches and
 a **code budget** (rough added/removed lines, tests excluded). An item that
@@ -453,6 +453,7 @@ Kept here so the reasoning is not lost:
 | D9 | `depp rollback` target syntax | `--to VERSION` option, prefix match; a positional would clash with the optional `DEPLOY_TOML` |
 | D10 | Image retention vs. prune | release images labelled `depp.app=<app>`; prune spares the label, retention removes unkept tags |
 | D11 | Graceful stop (podman#19135) blocks the merge of `halloween-stage2`? | **No**: measured on the host test, fixed later if needed (2026-12-05) |
+| D12 | Merge `halloween-stage2` before the host test? | **Yes**: merged after review and green CI on 3.12–3.14; §8 runs before the next release (2026-12-05) |
 
 ## 5. Verified without a host
 
@@ -486,10 +487,12 @@ on a ~3 600-line base. §3.5 is the biggest piece (~240) and the most valuable.
 This file is kept up to date as items land: checkboxes ticked, decisions and
 measurements added, progress log appended per commit batch.
 
-## 8. Before merging `halloween-stage2`: test on a real host
+## 8. Test on a real host
 
-The branch is merged only after these pass on a disposable Debian 13 host
-with `examples/wagtail-postgres`. Measurements go into the progress log.
+`halloween-stage2` was merged to `main` before this test (decided
+2026-12-05). Run it on a disposable Debian 13 host with
+`examples/wagtail-postgres` before the next release; measurements go into the
+progress log.
 
 - [ ] **Baseline**, from `main`, before switching to the branch:
   `time depp deploy -y`, and the size of the transferred archive.
@@ -517,7 +520,7 @@ with `examples/wagtail-postgres`. Measurements go into the progress log.
 - [ ] **CI**: the same deploy from a CI job: no TTY, a fresh `$HOME`,
   `DEPP_SSH_KEY` and `DEPP_ACTOR`. The output is plain, and `history.log`
   shows the CI actor.
-- [ ] **Graceful stop (podman#19135)**, measured, not a merge blocker (D11): time a
+- [ ] **Graceful stop (podman#19135)**, measured, not a release blocker (D11): time a
   deploy with the in-pod Postgres and look in its log for "database system
   was not properly shut down". The result decides §3.8's graceful stop; a
   fix would change the unit, so it must be opt-in.
@@ -554,3 +557,5 @@ with `examples/wagtail-postgres`. Measurements go into the progress log.
   `restart` kept (decided 2026-12-05). §5 still open.
 - 2026-12-05 — the open host checks from §5 and §6 collected as a checklist
   in §8.
+- 2026-12-05 — `halloween-stage2` merged to `main` (D12) after a review and
+  green CI on 3.12–3.14; the host test (§8) is still open.
