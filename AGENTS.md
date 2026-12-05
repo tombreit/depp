@@ -24,9 +24,10 @@ involved: the image is transferred directly.
   config installed by `provision`. depp generates only the systemd unit and
   the Apache vhost, from Jinja2 templates pinned by expected renders in
   `tests/expected/`.
-- Several apps are deployed with depp already: config keys stay accepted
-  (deprecate, do not remove) and the generated unit must not change for a
-  project that uses no new option.
+- depp has few users, so breaking changes are allowed when UPGRADING.md
+  documents them and depp itself names the fix (an error or notice that says
+  what to change). A change to the generated unit or vhost stays deliberate:
+  update `tests/expected/` and note it in UPGRADING.md.
 
 ## Conventions
 
@@ -38,11 +39,45 @@ involved: the image is transferred directly.
   `ruff format --check .` and `ansible-lint` on each supported Python. See
   the Development section of the README for setup.
 
+## How we work
+
+The maintainer and the agent pair on depp feature by feature: plan, discuss,
+review, implement, drop the plan.
+
+- **Plan first.** Each feature or task starts as a living plan,
+  `PLANS/<slug>.md`: context, decisions with their reasons, steps with
+  checkboxes and a rough code budget, manual and CI/CD notes, verification.
+  It is the first commit on branch `<slug>`, cut from local `main`. Read
+  `PLANS/backlog.md` first; items the plan takes over move into it. Discuss
+  the plan before writing code; for an open design question, look at how
+  comparable tools (Kamal, flyctl, Compose) solve it and recommend one way.
+- **Lean.** The smallest change that does the job, readable and boring; no
+  speculative options or config keys. A step that outgrows its budget is
+  discussed again, not merged.
+- **By hand and in CI/CD.** Every change works interactively and unattended:
+  `-y`, a meaningful exit status, no prompts, secrets from env or files, no
+  reliance on a persistent `$HOME`.
+- **Commits.** Small, grouped by purpose, one-line messages that say why.
+  Tests, README and UPGRADING.md go in the commit of the change.
+- **Merge review.** Before merging: `/code-review` on `main...<branch>`,
+  `tox` green, README and UPGRADING.md updated, no open plan items. Fix what
+  the review finds on the branch.
+- **Drop the plan.** Leftovers worth keeping (open items, decisions with
+  their why, pitfalls, ideas) move to `PLANS/backlog.md`; the last commit
+  deletes the plan file. Git history keeps it; shipped behaviour is
+  documented in README, AGENTS.md and UPGRADING.md.
+- **Skills.** `/code-review` for the merge review, `/simplify` to check that
+  a change is lean, `/security-review` for changes that touch secrets or
+  provisioning.
+
 ## Git and GitHub
 
-- Agents work in the local repository only: branches, commits, and merges
-  too. Start a branch from the current local `main` and merge it back by
-  fast-forward, so history stays one straight line.
+- Agents work in the local repository only: branches and commits. Start a
+  branch from the current local `main`. After the merge review, stop and say
+  the command; the maintainer runs the fast-forward
+  (`git switch main && git merge --ff-only <branch>`), so history stays one
+  straight line and `main` has a manual gate. The next branch starts from
+  `main` once that merge is done.
 - The maintainer does everything on GitHub: pushing, opening and merging
   pull requests, and commenting on or closing issues. Agents do not push or
   use `gh` to change anything there; reading (issues, PRs, CI results) is
