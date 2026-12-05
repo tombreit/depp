@@ -52,10 +52,6 @@ the plan that follows up.
   `resource_group`. If humans and CI both deploy: a `mkdir` lock dir with
   owner info, removed in `always`, taken over with a warning when older than
   30 min (no unlock command). ~+15 YAML.
-- **Vhost safety.** `provision` writes the vhost before `apachectl
-  configtest`; a failing test leaves the broken file on disk, and the next
-  Apache restart (a reboot) fails for every site on the host. `template
-  backup: true` and restore it when the test fails. ~+15 YAML.
 - **Post-deploy command** (`[deploy] post_command`, e.g. migrations) via
   `podman exec` after the health gate. Needs its own design: migrations are
   not reversible, so it interacts with auto-rollback.

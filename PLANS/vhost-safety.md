@@ -1,0 +1,83 @@
+# Vhost safety: a rejected Apache config is rolled back
+
+Status: **plan, for review** · started 2026-12-05 · branch `vhost-safety`
+
+## Context
+
+`provision` writes three things under `/etc/apache2`: the project's snippet
+(`depp/<fqdn>.vhost.conf`), the vhost (`sites-available/<fqdn>.conf`) and the
+`sites-enabled` link. Apache sees them only on reload, and the reload handler
+runs `apachectl configtest` first. When Apache rejects the new config, the
+run fails and Apache keeps serving the old config, but the rejected files
+stay on disk. The next restart (a reboot, an unattended upgrade) then fails
+for **every site on the host**.
+
+On a re-provision the failure usually comes earlier than the handler.
+`community.general.apache2_module` runs `apache2ctl -M`, which parses the
+whole config, so a broken snippet fails the "Ensure required Apache modules"
+task. Handlers never run, and the files stay where they are.
+
+## Decisions
+
+| Decision | Why |
+| --- | --- |
+| Back up, write, test, put back on failure: a `block` with `backup: true` on the snippet and the vhost, `apachectl configtest` as its last task, and a `rescue` that restores the backups, removes files this run created, and fails with Apache's message. | This is certbot's Apache plugin pattern: it saves a checkpoint, edits, runs configtest and reverts. Ansible's `validate:` cannot do it: it tests one file alone, and a vhost is only valid inside the whole config. |
+| The block covers snippet, vhost, modules and site link, in today's order. | `apache2_module` parses the live config. On a first provision the site is linked only after md and ssl are enabled, so their directives are never parsed too early. A host left broken by an older depp heals, because the files are rewritten before the module check. |
+| Modules stay enabled after a rollback. | Every depp host enables the same ones, and an enabled module does not break a config. |
+| The stale-snippet removal moves after the block. | Done first, a rollback would restore an old vhost that includes a file that is gone. |
+| `configtest` runs on every provision, inside the block. The two "Validate … before" handlers and the unused `Restart Apache` handler go. | One test, at the point where a failure can still be rolled back. `systemctl reload` runs `apachectl graceful`, which refuses a broken config on its own. |
+| The backups are removed in `always`. | The vhost backup holds the ACME EAB credential (0640, root). Leftover `…~` files are noise in `/etc/apache2`. |
+| A failure caused by another site on the host still fails the run. | This is today's behaviour too. Apache's message names the file, and putting back depp's own previous files is harmless. |
+
+## Steps
+
+Budget: provision.yml about +35/−15, tests about +20. No generated-file
+change, so `tests/expected/` stays as it is.
+
+- [ ] `provision.yml`:
+  - [ ] wrap snippet, vhost, modules and site link in a block, adding
+    `backup: true` and `register` to the snippet and the vhost, and
+    `register` to the link;
+  - [ ] add `apachectl configtest` as the block's last task;
+  - [ ] in `rescue`: copy each `backup_file` back with `remote_src`; remove
+    each dest that changed and has no backup; fail with "Apache rejected
+    the new config: <its error>. The previous config is back in place;
+    Apache was not reloaded.";
+  - [ ] in `always`: remove the backup files;
+  - [ ] move the stale-snippet removal after the block;
+  - [ ] drop the validate handlers and `Restart Apache`.
+- [ ] Test in `tests/test_playbooks.py`: the tasks that write under
+  `/etc/apache2` sit in a block that has a rescue; the snippet and the vhost
+  use `backup: true`; the block's last task is `apachectl configtest`.
+- [ ] README "provision": a rejected config is put back on disk too, so the
+  next restart still works. Same in the `vhost.conf` section ("checked by
+  `apachectl configtest` … before the reload").
+- [ ] UPGRADING.md, Unreleased, Worth knowing: provision rolls the Apache
+  files back when Apache rejects them, and runs configtest on every run.
+- [ ] Backlog: remove "Vhost safety" from Ideas (this commit).
+
+## By hand and in CI/CD
+
+Nothing new to pass. A rejected config exits non-zero. Apache's error (file
+and line) and the rollback note are in the log. `--check` cannot run
+configtest, as before.
+
+## Verification
+
+- `tox`.
+- By hand, in a disposable Debian 13 container (podman, root inside, apache2
+  and python3 installed), running `provision.yml` from the Apache section
+  with `--start-at-task` and the podman connection:
+  - [ ] first run, valid snippet: files written, configtest passes, no `…~`
+    left;
+  - [ ] re-run with a broken snippet: Apache's error names the snippet line,
+    and the snippet and vhost are byte-identical to before;
+    `apachectl configtest` passes;
+  - [ ] first run with a broken snippet: vhost, snippet and link are gone
+    again;
+  - [ ] re-run without a snippet: the stale snippet is removed after the
+    test passes.
+
+## Leftovers for the backlog (when this plan is dropped)
+
+- (none yet)
