@@ -35,6 +35,9 @@ the plan that follows up.
 - [ ] **Provision** with `ANSIBLE_PIPELINING` and `become`.
 - [ ] **CI**: the same deploy from a CI job (no TTY, fresh `$HOME`,
   `DEPP_SSH_KEY`, `DEPP_ACTOR`): plain output, CI actor in `history.log`.
+- [ ] **Config dir**: deploy `examples/wagtail-postgres` from its `depp/`
+  end to end; the config-dir work checked it with `doctor` only. Then
+  migrate the deployed apps (depp's errors name each move).
 - [ ] **Graceful stop** (podman#19135): `podman kube down` may stop
   containers without a grace period, SIGKILLing an in-pod database. Time a
   deploy with the in-pod Postgres and look for "database system was not
@@ -42,6 +45,9 @@ the plan that follows up.
 
 ## Ideas
 
+- **Instances sharing a `kube.yaml`** (staging and production), like Kamal's
+  destinations. Today each instance is its own config dir
+  (`depp/staging/`, `project_root = "../.."`) with its own copy.
 - **Deploy lock.** CI first: README already documents `concurrency` /
   `resource_group`. If humans and CI both deploy: a `mkdir` lock dir with
   owner info, removed in `always`, taken over with a warning when older than
@@ -91,6 +97,10 @@ the plan that follows up.
 | Journal in `$XDG_STATE_HOME/depp/` | XDG names this case; depp already uses XDG for its operator config | 2026-11-03 |
 | `depp rollback --to VERSION`, prefix match | An option reads clearer than a second positional | 2026-11-03 |
 | Release images carry the label `depp.app`; prune spares it, retention removes unkept tags | A constant label keeps the build cache; retention stays per app | 2026-11-03 |
+| The config dir is the directory of `depp.toml`; its files sit next to it, wherever it is | One rule instead of one keyed on a directory name | 2026-12-05 |
+| `-c CONFIG_DIR` is the only way to name a config; no positional, no `DEPP_CONFIG` env var; without `-c`, `./depp/` only | Kamal, flyctl and Compose each use one flag and one default spot; the positional clashed with `restore` and `exec` | 2026-12-05 |
+| `[app] project_root` is required and never the config dir | A config dir that is the build context ships its `.env` and `backups/` in the image | 2026-12-05 |
+| Old layouts stop with an error naming the move; no fallback | Few users; one lookup path in the code | 2026-12-05 |
 
 ## Pitfalls
 
@@ -110,3 +120,6 @@ the plan that follows up.
   decide on the target, then delegate (`deploy.yml`, image transfer).
 - Task names are templated for skipped tasks too, so a name may only use
   variables defined on every path, `--check` included.
+- `exec` without `--` takes its first word as the command, so a leftover
+  0.0.1 `depp exec deploy/depp.toml` runs that path and fails; with `--`,
+  words before it are a usage error (they were dropped silently).
