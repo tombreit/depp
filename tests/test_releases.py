@@ -232,7 +232,8 @@ def rollback_check(tmp_path, monkeypatch, capfd, names, rollback_to=""):
         },
         check_mode=True,
     )
-    return rc, capfd.readouterr().out
+    captured = capfd.readouterr()
+    return rc, captured.out + captured.err
 
 
 RELEASES = ["20260101T000001Z-aaa1", "20260101T000002Z-bbb2", "20260101T000003Z-ccc3"]
@@ -266,6 +267,15 @@ def test_rollback_needs_an_earlier_release(tmp_path, monkeypatch, capfd):
 
     assert rc != 0
     assert "No earlier release is recorded" in out
+
+
+def test_rollback_without_a_releases_directory(tmp_path, monkeypatch, capfd):
+    # An app last deployed by an older depp has no releases/ yet.
+    rc, out = rollback_check(tmp_path, monkeypatch, capfd, [])
+
+    assert rc != 0
+    assert "No earlier release is recorded" in out
+    assert "WARNING" not in out
 
 
 def failed_deploy_check(tmp_path, capfd, names, auto_rollback=True):

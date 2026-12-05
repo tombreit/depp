@@ -31,11 +31,19 @@
         name: "{{ pod_name }}"
       register: pod_status
 
+    # No releases/ yet (an app last deployed by an older depp): nothing to
+    # find, and find would warn about the missing path.
+    - name: Check for recorded releases
+      ansible.builtin.stat:
+        path: "{{ remote_config_dir }}/releases"
+      register: releases_dir
+
     - name: Find recorded releases
       ansible.builtin.find:
         paths: "{{ remote_config_dir }}/releases"
         file_type: directory
       register: recorded_releases
+      when: releases_dir.stat.isdir | default(false)
 
     - name: Check for a release history
       ansible.builtin.stat:
@@ -66,7 +74,7 @@
 
     - name: Releases, newest first; the first one runs
       ansible.builtin.debug:
-        msg: "{{ recorded_releases.files | map(attribute='path') | map('basename') | sort | reverse | list or ['none recorded'] }}"
+        msg: "{{ (recorded_releases.files | default([])) | map(attribute='path') | map('basename') | sort | reverse | list or ['none recorded'] }}"
 
     - name: History, last 10 lines
       ansible.builtin.debug:

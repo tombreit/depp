@@ -24,17 +24,25 @@
     systemd_user_dir: "{{ ansible_facts['env']['HOME'] }}/.config/systemd/user"
     rollback_to: ""
     # <UTC time>-<version>, oldest first; the last one is what runs now.
-    release_names: "{{ recorded_releases.files | map(attribute='path') | map('basename') | sort }}"
+    release_names: "{{ (recorded_releases.files | default([])) | map(attribute='path') | map('basename') | sort }}"
     earlier_names: "{{ release_names[:-1] }}"
     matching_names: "{{ earlier_names | select('search', '^[^-]+-' ~ (rollback_to | regex_escape)) | list }}"
     target_name: "{{ (matching_names if rollback_to else earlier_names) | last | default('') }}"
 
   tasks:
+    # No releases/ yet (an app last deployed by an older depp): nothing to
+    # find, and find would warn about the missing path.
+    - name: Check for recorded releases
+      ansible.builtin.stat:
+        path: "{{ remote_config_dir }}/releases"
+      register: releases_dir
+
     - name: Find recorded releases
       ansible.builtin.find:
         paths: "{{ remote_config_dir }}/releases"
         file_type: directory
       register: recorded_releases
+      when: releases_dir.stat.isdir | default(false)
 
     - name: Fail when there is no release to roll back to
       ansible.builtin.fail:
