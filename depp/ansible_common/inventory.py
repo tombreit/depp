@@ -17,7 +17,11 @@ from depp.layout import (
     display_path,
     resolve_deploy_dir,
 )
-from depp.validation import has_control_characters, is_valid_dns_name
+from depp.validation import (
+    MAX_DNS_LABEL_LENGTH,
+    has_control_characters,
+    is_valid_dns_name,
+)
 
 DEFAULT_ACME_CERTIFICATE_AUTHORITY = (
     "https://acme-staging-v02.api.letsencrypt.org/directory"
@@ -295,14 +299,19 @@ def parse_app_config(app_cfg: dict[str, Any]) -> dict[str, str]:
     name = app_cfg.get("name", "")
     if not isinstance(name, str) or not name:
         raise ValueError("'name' is required in [app] section of depp.toml.")
-    _validate_dns_name(name, "'name' in [app]", max_length=63, allow_dots=False)
+    _validate_dns_name(
+        name, "'name' in [app]", max_length=MAX_DNS_LABEL_LENGTH, allow_dots=False
+    )
     result: dict[str, str] = {"name": name}
     image_name = app_cfg.get("image_name")
     if "image_name" in app_cfg:
         if not isinstance(image_name, str) or not image_name:
             raise ValueError("'image_name' in [app] must be a non-empty string")
         _validate_dns_name(
-            image_name, "'image_name' in [app]", max_length=63, allow_dots=False
+            image_name,
+            "'image_name' in [app]",
+            max_length=MAX_DNS_LABEL_LENGTH,
+            allow_dots=False,
         )
         result["image_name"] = image_name
     containerfile = app_cfg.get("containerfile")
