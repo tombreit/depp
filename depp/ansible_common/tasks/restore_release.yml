@@ -41,9 +41,11 @@
     state: absent
   when: not release_configmap.stat.exists
 
-- name: Tag the release image as latest
+- name: "Tag the release image as latest: {{ release_image }}"
+  vars:
+    release_image: "localhost/{{ image_name }}:{{ restore_from | basename | regex_replace('^[^-]+-', '') }}"
   containers.podman.podman_tag:
-    image: "localhost/{{ image_name }}:{{ restore_from | basename | regex_replace('^[^-]+-', '') }}"
+    image: "{{ release_image }}"
     target_names:
       - "localhost/{{ image_name }}:latest"
   when: not ansible_check_mode

@@ -22,7 +22,7 @@
     release_dir: "{{ remote_config_dir }}/releases/{{ release_time | replace('-', '') | replace(':', '') }}-{{ release_version }}"
 
 # Owner-only: the snapshot holds the ConfigMap, i.e. the app's secrets.
-- name: Create the release directory
+- name: "Create the release directory {{ release_dir | default('') | basename }}"
   ansible.builtin.file:
     path: "{{ release_dir }}"
     state: directory
@@ -37,8 +37,10 @@
   loop:
     - "{{ remote_config_dir }}/kube.yaml"
     - "{{ systemd_user_dir }}/{{ app_name }}.service"
+  loop_control:
+    label: "{{ item | basename }}"
 
-- name: Check for a ConfigMap
+- name: "Check for a ConfigMap at {{ remote_config_dir ~ '/configmap.yaml' }}"
   ansible.builtin.stat:
     path: "{{ remote_config_dir }}/configmap.yaml"
   register: live_configmap
@@ -65,7 +67,7 @@
 
 # Never pruned: one line per deploy and rollback, by whom — the record that
 # survives a CI runner's throwaway home directory.
-- name: Append to the release history
+- name: "Append to the release history {{ remote_config_dir ~ '/history.log' }}"
   ansible.builtin.lineinfile:
     path: "{{ remote_config_dir }}/history.log"
     line: "{{ release_time }} {{ release_action }} {{ release_version }} by {{ release_actor }} (depp {{ depp_version }})"
@@ -73,7 +75,7 @@
     create: true
     mode: "0600"
 
-- name: Find recorded releases
+- name: "Find the recorded releases in {{ remote_config_dir ~ '/releases' }}"
   ansible.builtin.find:
     paths: "{{ remote_config_dir }}/releases"
     file_type: directory
@@ -101,6 +103,8 @@
         path: "{{ item }}"
         state: absent
       loop: "{{ releases[:-releases_kept] }}"
+      loop_control:
+        label: "{{ item | basename }}"
 
     # Clean-up must not fail a release that already serves; a tag that cannot
     # go now is tried again after the next release.
@@ -109,4 +113,6 @@
         name: "{{ image_repo }}{{ item }}"
         state: absent
       loop: "{{ image_tags | difference(kept_versions + ['latest']) }}"
+      loop_control:
+        label: "{{ image_repo ~ item }}"
       failed_when: false

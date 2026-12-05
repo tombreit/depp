@@ -34,7 +34,7 @@
     ansible_python_interpreter: auto_silent
 
   tasks:
-    - name: Gather pod info
+    - name: "Gather info on the pod {{ pod_name }}"
       containers.podman.podman_pod_info:
         name: "{{ pod_name }}"
       register: pod_info
@@ -51,7 +51,7 @@
         pod_info.pods | length == 0 or
         pod_info.pods[0].State | lower not in ['running', 'degraded']
 
-    - name: Gather info for all backup volumes
+    - name: Gather info on the volumes to back up
       containers.podman.podman_volume_info:
         name: "{{ item }}"
       register: vol_info_results
@@ -59,7 +59,7 @@
       loop_control:
         label: "{{ item }}"
 
-    - name: Synchronize each volume to local backup
+    - name: "Synchronize each volume to {{ backup_local_dest }}"
       ansible.posix.synchronize:
         src: "{{ item.volumes[0].Mountpoint }}/"
         dest: "{{ backup_local_dest }}/{{ item.item }}/"

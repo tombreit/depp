@@ -1,7 +1,7 @@
 """depp's compact Ansible screen output: one aligned line per task.
 
     ok          0.4s  Build local Podman image
-    changed     6.8s  Send the image archive to example.org:~/.cache/depp/app.tar
+    changed     6.8s  Synchronize the image archive to example.org:~/.cache/depp/app.tar
     ok          0.9s  Ensure the podman volumes exist
                       app-media, app-db
     FAILED     30.0s  Wait for the app to serve on http://127.0.0.1:8100/

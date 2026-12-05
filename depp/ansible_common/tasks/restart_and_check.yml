@@ -7,7 +7,7 @@
 #   host_loopback_port  — the 127.0.0.1 port Apache proxies to
 #   health_path, health_timeout — the [deploy] health gate settings
 
-- name: "Reload systemd and restart pod {{ app_name }}"
+- name: "Reload systemd and restart {{ app_name ~ '.service' }}"
   ansible.builtin.systemd_service:
     name: "{{ app_name }}"
     scope: user

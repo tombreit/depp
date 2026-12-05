@@ -904,8 +904,10 @@ written with `~`:
 
 ```txt
   changed     2.9s  Build local Podman Image: localhost/myapp:3f2a91c…
-  ok          0.3s  Inspect Podman image
-  changed     6.8s  Synchronize image archive to remote server
+  ok          0.3s  Look on the host for image 5d0e8a1c7b92
+  changed     6.8s  Synchronize the image archive to app.example.com:~/.cache/depp/myapp.tar
+  ok          0.9s  Ensure the podman volumes exist
+                    myapp-media, myapp-db
   FAILED     30.4s  Wait for the app to serve on http://127.0.0.1:8100/
                     Status code was -1 and not [200, 301, 302, 401, 403]: …
   14 ok · 6 changed · 2 skipped · 1 failed · 52.3s

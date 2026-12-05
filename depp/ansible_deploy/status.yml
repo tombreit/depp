@@ -19,33 +19,33 @@
   tasks:
     # The familiar `systemctl status` text, journal tail included; it exits
     # non-zero for a stopped unit, which is a state to show, not a failure.
-    - name: Query the systemd unit  # noqa: command-instead-of-module
+    - name: "Query the systemd unit {{ app_name ~ '.service' }}"  # noqa: command-instead-of-module
       ansible.builtin.command:
         argv: [systemctl, --user, status, --no-pager, --lines=10, "{{ app_name }}.service"]
       register: unit_status
       changed_when: false
       failed_when: false
 
-    - name: Query the pod
+    - name: "Query the pod {{ pod_name }}"
       containers.podman.podman_pod_info:
         name: "{{ pod_name }}"
       register: pod_status
 
     # No releases/ yet (an app last deployed by an older depp): nothing to
     # find, and find would warn about the missing path.
-    - name: Check for recorded releases
+    - name: "Check for recorded releases in {{ remote_config_dir ~ '/releases' }}"
       ansible.builtin.stat:
         path: "{{ remote_config_dir }}/releases"
       register: releases_dir
 
-    - name: Find recorded releases
+    - name: Find the recorded releases
       ansible.builtin.find:
         paths: "{{ remote_config_dir }}/releases"
         file_type: directory
       register: recorded_releases
       when: releases_dir.stat.isdir | default(false)
 
-    - name: Check for a release history
+    - name: "Check for a release history at {{ remote_config_dir ~ '/history.log' }}"
       ansible.builtin.stat:
         path: "{{ remote_config_dir }}/history.log"
       register: history_file

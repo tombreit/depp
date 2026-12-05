@@ -32,12 +32,12 @@
   tasks:
     # No releases/ yet (an app last deployed by an older depp): nothing to
     # find, and find would warn about the missing path.
-    - name: Check for recorded releases
+    - name: "Check for recorded releases in {{ remote_config_dir ~ '/releases' }}"
       ansible.builtin.stat:
         path: "{{ remote_config_dir }}/releases"
       register: releases_dir
 
-    - name: Find recorded releases
+    - name: Find the recorded releases
       ansible.builtin.find:
         paths: "{{ remote_config_dir }}/releases"
         file_type: directory

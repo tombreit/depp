@@ -113,7 +113,8 @@ def test_configmap_copy_suppresses_sensitive_output():
     configmap_task = next(
         task
         for task in remote_block
-        if task.get("name") == "Copy ConfigMap to remote config directory"
+        if task.get("name")
+        == "Copy the ConfigMap to {{ remote_config_dir ~ '/configmap.yaml' }}"
     )
 
     assert configmap_task["no_log"] is True

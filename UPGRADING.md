@@ -7,6 +7,13 @@ not listed here keeps working unchanged; the commit history has the rest.
 
 ### Worth knowing
 
+- Task lines now name what a task works on (`Ensure the release directory
+  exists: ~/config/myapp/releases`), list a loop's items below, and write the
+  host's home as `~`. Many task names changed: update anything that matches
+  depp's output or Ansible log by task name. `depp reset` now shows the
+  volume listing on screen; before, it only reached the `-v` output and the
+  run log.
+
 - `deploy/.env` values now reach the pod's ConfigMap exactly as written.
   Before, Ansible rendered them as templates: `{{ … }}` was evaluated and
   `{# … #}` dropped, so a generated secret containing `{#` arrived cut short.

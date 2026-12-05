@@ -85,14 +85,16 @@ def test_reset_lists_and_deletes_inside_the_user_namespace():
 def test_reset_deletes_only_while_the_pod_is_stopped():
     tasks = _tasks("reset.yml")
     names = [task.get("name") for task in tasks]
-    stop = tasks[names.index("Stop pod before deleting")]
+    stop = tasks[
+        names.index("Stop the pod before deleting: {{ app_name ~ '.service' }}")
+    ]
     restart = tasks[names.index("Restart the pod and wait until the app serves")]
 
     assert stop["ansible.builtin.systemd_service"]["state"] == "stopped"
     assert stop["when"] == restart["when"] == "do_delete | bool"
     assert restart["ansible.builtin.import_tasks"].endswith("restart_and_check.yml")
     assert (
-        names.index("Stop pod before deleting")
+        names.index("Stop the pod before deleting: {{ app_name ~ '.service' }}")
         < names.index("Delete all contents of each volume")
         < names.index("Restart the pod and wait until the app serves")
     )

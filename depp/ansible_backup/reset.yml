@@ -37,7 +37,7 @@
     do_delete: false
 
   tasks:
-    - name: Gather pod info
+    - name: "Gather info on the pod {{ pod_name }}"
       containers.podman.podman_pod_info:
         name: "{{ pod_name }}"
       register: pod_info
@@ -54,7 +54,7 @@
         pod_info.pods | length == 0 or
         pod_info.pods[0].State | lower not in ['running', 'degraded']
 
-    - name: Gather info for all backup volumes
+    - name: Gather info on the volumes to reset
       containers.podman.podman_volume_info:
         name: "{{ item }}"
       register: vol_info_results
@@ -115,7 +115,7 @@
 
     # A running app (a database above all) must not have its files deleted
     # underneath it; it would write half of them back or crash midway.
-    - name: Stop pod before deleting
+    - name: "Stop the pod before deleting: {{ app_name ~ '.service' }}"
       ansible.builtin.systemd_service:
         name: "{{ app_name }}"
         scope: user

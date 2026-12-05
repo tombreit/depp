@@ -246,6 +246,11 @@ def test_rollback_defaults_to_the_release_before_the_current_one(
 
     assert rc == 0, out
     assert "Rolling back from 20260101T000003Z-ccc3 to 20260101T000002Z-bbb2" in out
+    # Task names are templated for skipped tasks too: check mode skips the
+    # release recording, so a name must not need what that sets.
+    assert "template" not in out.lower()
+    assert "Create the release directory\n" in out
+    assert "Tag the release image as latest: localhost/app:bbb2" in out
 
 
 def test_rollback_to_a_version_prefix(tmp_path, monkeypatch, capfd):

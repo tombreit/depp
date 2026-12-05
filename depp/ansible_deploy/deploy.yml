@@ -96,7 +96,7 @@
     # An image built on an arm64 laptop only crash-loops on an amd64 host,
     # after the old pod is already gone. Catch that before any transfer, and
     # in check mode too: the build and the inspect run there as well.
-    - name: Check that the image architecture matches the host
+    - name: "Check that the image is built for the host's architecture: {{ host_arch }}"
       ansible.builtin.assert:
         that: image_arch == host_arch
         fail_msg: >-
@@ -119,7 +119,7 @@
     # editing only kube.yaml or .env, a retried CI job) there is nothing to
     # save, send or load. Read-only, so `deploy --check`, which builds the
     # image too, also tells whether the real deploy would transfer it.
-    - name: Look for this image on the host
+    - name: "Look on the host for image {{ image_id[:12] }}"
       containers.podman.podman_image_info:
         name: "{{ image_id }}"
       register: host_image
@@ -146,7 +146,7 @@
         - image_transfer_needed
         - not ansible_check_mode
       block:
-        - name: Save local image as a .tar-archive
+        - name: "Save the image to {{ local_image_archive_path }}"
           delegate_to: localhost
           become: false
           containers.podman.podman_save:
@@ -165,13 +165,13 @@
           ansible.builtin.debug:
             msg: "Image size: {{ podman_image_inspect.images[0].Size | human_readable }}, archive size: {{ image_archive_stat.stat.size | human_readable }}"
 
-        - name: Ensure remote archive directory exists
+        - name: "Ensure the archive directory exists: {{ remote_image_archive_dir }}"
           ansible.builtin.file:
             path: "{{ remote_image_archive_dir }}"
             state: directory
             mode: "0700"
 
-        - name: Synchronize image archive to remote server
+        - name: "Synchronize the image archive to {{ inventory_hostname ~ ':' ~ remote_image_archive_path }}"
           become: false
           ansible.posix.synchronize:
             src: "{{ local_image_archive_path }}"
@@ -194,7 +194,7 @@
 
     - name: "Remote host tasks on {{ inventory_hostname }}"
       block:
-        - name: Ensure directories exist
+        - name: Ensure the unit and config directories exist
           ansible.builtin.file:
             path: "{{ item }}"
             state: directory
@@ -205,13 +205,13 @@
 
         # Before the restart, so the rollback after a failed health gate (and
         # later status and rollback runs) find it even on the first deploy.
-        - name: Ensure the release directory exists
+        - name: "Ensure the release directory exists: {{ remote_config_dir ~ '/releases' }}"
           ansible.builtin.file:
             path: "{{ remote_config_dir }}/releases"
             state: directory
             mode: "0700"
 
-        - name: Ensure podman volumes exist
+        - name: Ensure the podman volumes exist
           containers.podman.podman_volume:
             name: "{{ item }}"
             state: present
@@ -219,19 +219,19 @@
 
         # 0640 like configmap.yaml: a manifest may embed its own ConfigMaps
         # (a CA bundle, a Caddyfile) and nothing outside the user needs it.
-        - name: Copy kube.yaml to remote config directory
+        - name: "Copy kube.yaml to {{ remote_config_dir ~ '/kube.yaml' }}"
           ansible.builtin.copy:
             src: "{{ local_kube_file }}"
             dest: "{{ remote_config_dir }}/kube.yaml"
             mode: "0640"
 
-        - name: "Generate systemd service file {{ systemd_service_filename }}"
+        - name: "Generate the systemd unit {{ systemd_user_dir ~ '/' ~ app_name ~ '.service' }}"
           ansible.builtin.template:
             src: "{{ systemd_service_filename }}"
             dest: "{{ systemd_user_dir }}/{{ app_name }}.service"
             mode: "0644"
 
-        - name: Copy ConfigMap to remote config directory
+        - name: "Copy the ConfigMap to {{ remote_config_dir ~ '/configmap.yaml' }}"
           ansible.builtin.copy:
             content: "{{ configmap_yaml }}"
             dest: "{{ remote_config_dir }}/configmap.yaml"
@@ -241,7 +241,7 @@
 
         # Without this, dropping deploy/.env would regenerate the service unit
         # without --configmap but leave the previous secrets on disk forever.
-        - name: Remove stale ConfigMap when the project no longer ships one
+        - name: "Remove the ConfigMap the project no longer ships: {{ remote_config_dir ~ '/configmap.yaml' }}"
           ansible.builtin.file:
             path: "{{ remote_config_dir }}/configmap.yaml"
             state: absent
@@ -251,7 +251,7 @@
         # under an earlier tag only. Check mode loads nothing on the host, so
         # there is no image to tag; podman_tag (containers.podman >= 1.21)
         # fails on a missing source image instead of skipping it.
-        - name: "Tag image as latest and {{ image_tag }}"
+        - name: "Tag image {{ image_id[:12] ~ ' as ' ~ image_tag ~ ' and latest' }}"
           containers.podman.podman_tag:
             image: "{{ image_id }}"
             target_names:
@@ -288,7 +288,7 @@
           when: not ansible_check_mode
 
       always:
-        - name: Clean up local image archive
+        - name: "Remove the local image archive {{ local_image_archive_path }}"
           delegate_to: localhost
           ansible.builtin.file:
             path: "{{ local_image_archive_path }}"
