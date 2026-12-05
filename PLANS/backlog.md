@@ -32,7 +32,10 @@ the plan that follows up.
   only their images keep a tag; other apps' images are untouched.
 - [ ] **Other commands**: `status`, `logs -f`, `restart`, `reset` (stops the
   pod, restarts through the health gate), `restore` (restarts through it).
-- [ ] **Provision** with `ANSIBLE_PIPELINING` and `become`.
+- [ ] **Provision** with `ANSIBLE_PIPELINING` and `become`; then with a
+  broken `vhost.conf`: the run fails with Apache's error, and the host's
+  vhost, snippet and site link are unchanged (so far checked in a Debian 13
+  container only).
 - [ ] **CI**: the same deploy from a CI job (no TTY, fresh `$HOME`,
   `DEPP_SSH_KEY`, `DEPP_ACTOR`): plain output, CI actor in `history.log`.
 - [ ] **Config dir**: deploy `examples/wagtail-postgres` from its `depp/`
@@ -68,7 +71,8 @@ the plan that follows up.
 - **Slimming.** The robustness work landed at about twice its budget
   (`depp/` +1060 net). Candidates if that is too much: `depp status` (~100
   lines), `depp restart` (~60), the summary boxes of the new commands,
-  comment density.
+  comment density. Vhost safety also landed at about three times its budget
+  (`provision.yml` +57 net, ~20 of them comments).
 - **Single binary** — dropped for now. Ansible needs a real interpreter
   (`sys.executable -m ansible playbook`) and module source files; a one-file
   bundle would unpack ~450 MB of collections per run, and podman, git, rsync
@@ -97,6 +101,8 @@ the plan that follows up.
 | `-c CONFIG_DIR` is the only way to name a config; no positional, no `DEPP_CONFIG` env var; without `-c`, `./depp/` only | Kamal, flyctl and Compose each use one flag and one default spot; the positional clashed with `restore` and `exec` | 2026-12-05 |
 | `[app] project_root` is required and never the config dir | A config dir that is the build context ships its `.env` and `backups/` in the image | 2026-12-05 |
 | Old layouts stop with an error naming the move; no fallback | Few users; one lookup path in the code | 2026-12-05 |
+| `provision` backs up depp's Apache files, writes, runs `apachectl configtest`, and puts them back on failure | A rejected file left on disk fails the next restart for every site; certbot's Apache plugin does the same; `validate:` tests one file alone | 2026-12-06 |
+| Apache modules via `a2enmod` + `creates:`, not `community.general.apache2_module` (an exception to "prefer modules") | The module parses the whole live config; `a2enmod` also enables dependencies and `.conf` files | 2026-12-06 |
 
 ## Pitfalls
 
@@ -116,6 +122,10 @@ the plan that follows up.
   decide on the target, then delegate (`deploy.yml`, image transfer).
 - Task names are templated for skipped tasks too, so a name may only use
   variables defined on every path, `--check` included.
+- `community.general.apache2_module` runs `apache2ctl -M`, which parses the
+  whole live Apache config: it fails on any broken site on the host.
+- `backup: true` (copy, template) copies only when the content changes: a
+  mode-only change reports changed without a `backup_file`.
 - `exec` without `--` takes its first word as the command, so a leftover
   0.0.1 `depp exec deploy/depp.toml` runs that path and fails; with `--`,
   words before it are a usage error (they were dropped silently).
