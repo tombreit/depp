@@ -781,7 +781,8 @@ of the namespace, which is the deploy user.
 
 Empties every PVC volume of the pod without deleting the volumes themselves.
 It takes a safety backup first (aborting if that fails), lists what it is
-about to delete with container-internal paths, and asks for confirmation. The
+about to delete with container-internal paths (the file count and the first
+20 paths of each volume), and asks for confirmation. The
 deletion runs under `podman unshare` like backup and restore, so files the
 container wrote as a non-root uid are removed too. The pod is stopped for the
 deletion, so no running process (a database above all) has its files removed

@@ -93,12 +93,20 @@
       loop_control:
         label: "{{ item.item }}"
 
+    # One path per line, and only the first few: a database volume holds
+    # thousands of files, and the count with the first paths identifies it.
     - name: Display volume contents as container-internal paths
       ansible.builtin.debug:
         msg: >-
+          {{ [header] + paths[:shown] | map('regex_replace', '^', '  ') | list
+             + (['  … and ' ~ (paths | length - shown) ~ ' more'] if paths | length > shown else []) }}
+      vars:
+        shown: 20
+        header: >-
           Volume '{{ item.item.item }}'
           (container path: {{ vol_dest_map[item.item.item] | default('unknown') }})
-          — {{ item.stdout_lines | length }} file(s):
+          — {{ paths | length }} file(s):
+        paths: >-
           {{ item.stdout_lines
              | map('replace',
                    item.item.volumes[0].Mountpoint,

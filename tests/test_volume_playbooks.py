@@ -79,7 +79,8 @@ def test_reset_lists_and_deletes_inside_the_user_namespace():
         for task in tasks
         if task.get("name") == "Display volume contents as container-internal paths"
     )
-    assert "item.stdout_lines" in display["ansible.builtin.debug"]["msg"]
+    assert "item.stdout_lines" in display["vars"]["paths"]
+    assert "paths[:shown]" in display["ansible.builtin.debug"]["msg"]
 
 
 def test_reset_deletes_only_while_the_pod_is_stopped():
