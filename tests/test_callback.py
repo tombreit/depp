@@ -121,6 +121,21 @@ LOOPS = """\
       ansible.builtin.debug:
         msg: "said {{ item }}"
       loop: [x, y]
+    - name: Show a variable per item
+      ansible.builtin.debug:
+        var: shown
+      vars:
+        shown: "value {{ vol }}"
+      loop: [x]
+      loop_control:
+        loop_var: vol
+        index_var: position
+        extended: true
+    - name: Show a list named results
+      ansible.builtin.debug:
+        var: results
+      vars:
+        results: [first, second]
     - name: "Look in {{ ansible_facts.env.HOME ~ '/sub' }}"
       ansible.builtin.debug:
         msg: "{{ ansible_facts.env.HOME }}"
@@ -153,6 +168,8 @@ def test_loop_items_follow_the_task_line(tmp_path, capfd):
     assert details("Secret items") == []
     assert details("Skipped items") == ["kept"]
     assert details("Say per item") == ["said x", "said y"]
+    assert details("Show a variable per item") == ["value x"]
+    assert details("Show a list named results") == ["first", "second"]
     assert "hunter2" not in out
 
 

@@ -236,9 +236,14 @@ def _debug_lines(result: dict) -> list[str]:
 
     A looped debug task shows the message of each item it did not skip.
     """
-    if isinstance(result.get("results"), list):
+    items = result.get("results")
+    # Every item of a loop carries ansible_loop_var; `debug: var=results`
+    # printing a variable that happens to be a list does not.
+    if isinstance(items, list) and all(
+        isinstance(item, dict) and "ansible_loop_var" in item for item in items
+    ):
         lines = []
-        for item in result["results"]:
+        for item in items:
             if not item.get("skipped"):
                 lines += _debug_lines(item)
         return lines
@@ -246,9 +251,10 @@ def _debug_lines(result: dict) -> list[str]:
         value = result["msg"]
     else:
         shown = {k: v for k, v in result.items() if not k.startswith("_")}
-        shown.pop("changed", None)
-        shown.pop("failed", None)
-        for key in ("item", "ansible_loop_var", "ansible_index_var"):
+        # Loop bookkeeping, also under the names loop_control gave it.
+        loop_keys = ("ansible_loop_var", "ansible_index_var", "ansible_loop")
+        named = [result.get(key) for key in loop_keys[:2]]
+        for key in ("changed", "failed", *loop_keys, *named):
             shown.pop(key, None)
         value = next(iter(shown.values())) if len(shown) == 1 else shown
     if isinstance(value, list):
