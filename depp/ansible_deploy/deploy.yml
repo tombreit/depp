@@ -132,11 +132,19 @@
         - ansible_connection != "local"
         - host_image.images | length > 0
 
+    # Decided here, on the target. Save and Stat below are delegated to
+    # localhost, and a delegated task reads ansible_connection from localhost
+    # ("local", since depp leaves it unset for SSH): a condition on it would
+    # skip them while the rest of the block runs.
+    - name: Decide whether the image must be transferred
+      ansible.builtin.set_fact:
+        image_transfer_needed: >-
+          {{ ansible_connection != "local" and host_image.images | length == 0 }}
+
     - name: Save, transfer and load the image
       when:
-        - ansible_connection != "local"
+        - image_transfer_needed
         - not ansible_check_mode
-        - host_image.images | length == 0
       block:
         - name: Save local image as a .tar-archive
           delegate_to: localhost

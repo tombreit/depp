@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 import depp
 from depp.ansible_common.runner import (
@@ -23,7 +24,7 @@ from depp.ansible_common.runner import (
     ansible_env,
     run_ansible_playbook,
 )
-from tests.playbook_tasks import all_tasks
+from tests.playbook_tasks import PACKAGE, all_tasks
 
 PLAYBOOKS = sorted(Path(depp.__file__).parent.glob("ansible_*/*.yml"))
 BUNDLED_MODULE = "containers.podman.podman_image"
@@ -157,3 +158,35 @@ def test_pod_restarts_go_through_the_health_gate():
         for task in all_tasks(playbook):
             module = task.get("ansible.builtin.systemd_service", {})
             assert module.get("state") not in ("started", "restarted"), playbook
+
+
+def _conditions_and_delegation(node, when=(), delegated=False):
+    """Yield (task, conditions, delegated), with what its blocks pass down."""
+    if isinstance(node, list):
+        for item in node:
+            yield from _conditions_and_delegation(item, when, delegated)
+        return
+    own = node.get("when", [])
+    when = (*when, *([own] if isinstance(own, str) else own))
+    delegated = delegated or "delegate_to" in node
+    keys = ("tasks", "pre_tasks", "handlers", "block", "rescue", "always")
+    if any(key in node for key in ("tasks", "pre_tasks", "block")):
+        for key in keys:
+            yield from _conditions_and_delegation(node.get(key, []), when, delegated)
+    else:
+        yield node, when, delegated
+
+
+def test_delegated_tasks_do_not_depend_on_the_connection():
+    # A task delegated to localhost reads ansible_connection from localhost
+    # ("local"; depp leaves it unset for SSH). A condition on it skipped the
+    # image save in a real deploy while the rest of its block ran.
+    task_files = sorted((PACKAGE / "ansible_common" / "tasks").glob("*.yml"))
+    for path in [*PLAYBOOKS, *task_files]:
+        tasks = _conditions_and_delegation(yaml.safe_load(path.read_text()))
+        for task, when, delegated in tasks:
+            if delegated:
+                assert not any("ansible_connection" in str(c) for c in when), (
+                    path.name,
+                    task.get("name"),
+                )
