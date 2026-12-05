@@ -551,9 +551,10 @@ The rollback is itself recorded as the newest release, so running
    longer ships one)
 
 Apache is only reloaded after `apachectl configtest` passes. When it fails,
-the run stops with Apache's own error and puts the previous vhost, snippet and
-site link back on disk, so neither the running Apache nor its next restart
-sees the rejected config.
+the run stops with Apache's own error and puts depp's previous vhost, snippet
+and site link back on disk, so neither the running Apache nor its next
+restart sees what depp wrote. (A broken file of another site on the host
+fails the test too; Apache's error names it.)
 
 #### Customizing the Apache vhost (`depp/vhost.conf`)
 

@@ -21,19 +21,20 @@ task. Handlers never run, and the files stay where they are.
 
 | Decision | Why |
 | --- | --- |
-| Back up, write, test, put back on failure: a `block` with `backup: true` on the snippet and the vhost, `apachectl configtest` as its last task, and a `rescue` that restores the backups, removes files this run created, and fails with Apache's message. | This is certbot's Apache plugin pattern: it saves a checkpoint, edits, runs configtest and reverts. Ansible's `validate:` cannot do it: it tests one file alone, and a vhost is only valid inside the whole config. |
-| The block covers snippet, vhost and site link. The modules are enabled before it. | `apache2_module` parses the live config (`apache2ctl -M`). Run after the files, as planned, it failed first on a broken snippet, once per module, with Apache's message cut to one line. Worse, a template that needs a new module could never be provisioned onto an existing host: the module check would reject the new vhost before enabling the module. The cost: a host left broken by an older depp stops at the module task; UPGRADING.md names `a2dissite <fqdn>` (verified). |
+| Back up, write, test, put back on failure: a `block` with `backup: true` on the snippet and the vhost, `apachectl configtest` as its last task, and a `rescue` that restores the backups, removes files this run created, and fails with Apache's message. "Created" comes from a `stat` before the block (merge review): `backup: true` copies only when the content changes, so "changed without a backup" also means a mode change. | This is certbot's Apache plugin pattern: it saves a checkpoint, edits, runs configtest and reverts. Ansible's `validate:` cannot do it: it tests one file alone, and a vhost is only valid inside the whole config. |
+| The block covers snippet, vhost and site link. Modules are enabled before it with `a2enmod` + `creates:`, not `community.general.apache2_module`. | `apache2_module` runs `apache2ctl -M`, which parses the whole live config. After the files it failed first on a broken snippet (nine lines, Apache's message cut) and would deadlock a template that needs a new module; before them it stopped a provision that would fix a broken host. `a2enmod` parses nothing, and enables dependencies (ssl: `socache_shmcb`) and `.conf` files, so manual links are no option either. |
 | Modules stay enabled after a rollback. | Every depp host enables the same ones, and an enabled module does not break a config. |
 | The stale-snippet removal moves after the block. | Done first, a rollback would restore an old vhost that includes a file that is gone. |
 | `configtest` runs on every provision, inside the block. The two "Validate … before" handlers and the unused `Restart Apache` handler go. | One test, at the point where a failure can still be rolled back. `systemctl reload` runs `apachectl graceful`, which refuses a broken config on its own. |
-| The backups are removed in `always`. | The vhost backup holds the ACME EAB credential (0640, root). Leftover `…~` files are noise in `/etc/apache2`. |
+| The backups are removed after a passing test, or after they are put back; the restore is `no_log`. | The vhost backup holds the ACME EAB credential (0640, root). Not in `always` (merge review): a failed restore must leave the last good copy on the host. |
 | A failure caused by another site on the host still fails the run. | This is today's behaviour too. Apache's message names the file, and putting back depp's own previous files is harmless. |
 
 ## Steps
 
 Budget: provision.yml about +35/−15, tests about +20. No generated-file
 change, so `tests/expected/` stays as it is. Landed: provision.yml 336 → 379
-lines (+43 net, of which ~12 comment lines), test +24.
+lines (+43 net, of which ~12 comment lines), test +24. After the merge
+review fixes: 393 lines (+57 net, ~20 of them comments), test +26.
 
 - [x] `provision.yml`:
   - [x] wrap snippet, vhost and site link in a block (modules moved before
@@ -80,8 +81,10 @@ configtest, as before.
   - [x] re-run without a snippet: the stale snippet is removed after the
     test passes;
   - [x] unchanged re-run: 0 changed, no reload;
-  - [x] a host left broken by an older depp: provision stops at the module
-    task naming the file; after `a2dissite <fqdn>` it provisions cleanly.
+  - [x] a host left broken by an older depp heals on the next provision;
+  - [x] merge review: snippet and vhost with a drifted mode (0644) plus a
+    broken other site: configtest names the other site, depp's files keep
+    their content and are not deleted.
 
 ## Leftovers for the backlog (when this plan is dropped)
 

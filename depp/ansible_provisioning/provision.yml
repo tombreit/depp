@@ -225,12 +225,15 @@
         group: root
         mode: "0755"
 
-    # Before the files: apache2_module parses the live config (apache2ctl -M),
-    # which must not yet hold a vhost that needs one of these modules.
+    # a2enmod, not community.general.apache2_module: that module runs
+    # `apache2ctl -M`, which parses the whole live config. It would stop a
+    # provision that is about to fix a broken config, and reject a new vhost
+    # that needs a module it has not enabled yet. a2enmod also enables what a
+    # module depends on (ssl: socache_shmcb) and its .conf.
     - name: Ensure required Apache modules are enabled
-      community.general.apache2_module:
-        name: "{{ item }}"
-        state: present
+      ansible.builtin.command:
+        cmd: "a2enmod -q {{ item }}"
+        creates: "/etc/apache2/mods-enabled/{{ item }}.load"
       loop:
         - ssl
         - md
@@ -252,15 +255,25 @@
                         # it would bounce every ServerAlias onto the fqdn.
       notify: Reload Apache
 
+    - name: Note which of depp's Apache files exist before this run
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        get_checksum: false
+      loop:
+        - "{{ apache_extra_conf_path }}"
+        - "{{ apache_conf_path }}"
+        - "{{ apache_enabled_path }}"
+      register: apache_files_before
+
     # Apache reads these files only when it reloads or restarts. They are
     # tested together, and put back when the test fails: a rejected file left
     # on disk would fail the next restart (a reboot) for every site on the host.
     - name: Install the Apache config, put back when Apache rejects it
       vars:
-        apache_writes:
-          - "{{ snippet_install | default({}) }}"
-          - "{{ vhost_install | default({}) }}"
-          - "{{ site_link | default({}) }}"
+        # backup: true leaves a copy only when the content changes.
+        apache_backups: >-
+          {{ [snippet_install | default({}), vhost_install | default({})]
+             | selectattr('backup_file', 'defined') }}
       block:
         # Copied, not templated: the snippet is the operator's Apache config
         # and must reach the host byte for byte (a "{{" in an Apache comment
@@ -297,7 +310,6 @@
             src: "{{ apache_conf_path }}"
             dest: "{{ apache_enabled_path }}"
             state: link
-          register: site_link
           notify: Reload Apache
           when: not ansible_check_mode
 
@@ -309,6 +321,15 @@
             cmd: apachectl configtest
           changed_when: false
 
+        # The vhost's backup holds the ACME external account binding.
+        - name: Remove the backups of the Apache files
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: absent
+          loop: "{{ apache_backups | map(attribute='backup_file') }}"
+
+      # Stops at its first failure, so a backup that could not be put back
+      # stays on the host.
       rescue:
         - name: Put the previous Apache files back
           ansible.builtin.copy:
@@ -316,36 +337,29 @@
             dest: "{{ item.dest }}"
             remote_src: true
             mode: preserve
-          loop: "{{ apache_writes | selectattr('backup_file', 'defined') }}"
-          loop_control:
-            label: "{{ item.dest }}"
+          loop: "{{ apache_backups }}"
+          no_log: true  # Copies the vhost, which holds a CA credential.
 
         - name: Remove the Apache files this run created
           ansible.builtin.file:
-            path: "{{ item.dest }}"
+            path: "{{ item }}"
             state: absent
           loop: >-
-            {{ apache_writes | selectattr('changed', 'defined') | selectattr('changed')
-               | rejectattr('backup_file', 'defined') }}
-          loop_control:
-            label: "{{ item.dest }}"
+            {{ apache_files_before.results | rejectattr('stat.exists')
+               | map(attribute='item') }}
+
+        - name: Remove the backups of the Apache files
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: absent
+          loop: "{{ apache_backups | map(attribute='backup_file') }}"
 
         - name: Stop with the previous Apache config in place
           ansible.builtin.fail:
             msg: >-
               The new Apache config was not installed (the failed task above
-              says why). The previous config is back in place, and Apache was
-              not reloaded.
-
-      always:
-        # The vhost's backup holds the ACME external account binding.
-        - name: Remove the backups of the Apache files
-          ansible.builtin.file:
-            path: "{{ item.backup_file }}"
-            state: absent
-          loop: "{{ apache_writes | selectattr('backup_file', 'defined') }}"
-          loop_control:
-            label: "{{ item.backup_file }}"
+              says why). depp's previous Apache files are back in place, and
+              Apache was not reloaded.
 
     # After the test: a previous vhost put back would still include it. A
     # stale copy is dead config, but dead directives that were once live are

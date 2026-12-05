@@ -43,9 +43,9 @@ not listed here keeps working unchanged; the commit history has the rest.
 - `depp provision` puts the previous Apache vhost, snippet and site link back
   when `apachectl configtest` rejects the new ones. Before, they stayed on
   disk, and the next Apache restart failed for every site on the host. A host
-  left that way by an earlier depp stops the next provision at "Ensure
-  required Apache modules are enabled", naming the rejected file: run
-  `sudo a2dissite <fqdn>` on the host, then `depp provision` again.
+  left that way by an earlier depp heals on the next successful provision.
+  `apachectl configtest` now runs on every provision, so a broken file of
+  another site on the host stops it, with Apache's error naming that file.
 
 - Task lines now name what a task works on (`Ensure the release directory
   exists: ~/config/myapp/releases`), list a loop's items below, and write the

@@ -198,7 +198,11 @@ def test_apache_files_are_put_back_when_apache_rejects_them():
     # that backs them up, tests them and puts the previous ones back.
     provision = PACKAGE / "ansible_provisioning" / "provision.yml"
     play = yaml.safe_load(provision.read_text())[0]
-    (guarded,) = [task for task in play["tasks"] if "rescue" in task]
+    guarded = next(
+        task
+        for task in play["tasks"]
+        if any("ansible.builtin.template" in step for step in task.get("block", []))
+    )
     writers = (
         "ansible.builtin.copy",
         "ansible.builtin.template",
@@ -210,12 +214,15 @@ def test_apache_files_are_put_back_when_apache_rejects_them():
         "{{ apache_enabled_path }}",
     }
 
+    assert "rescue" in guarded
     for task in all_tasks(provision):
-        module = next((task[name] for name in writers if name in task), {})
-        if module.get("dest") in apache_files:
+        name = next((name for name in writers if name in task), None)
+        module = task.get(name, {})
+        target = module.get("dest", module.get("path"))
+        if target in apache_files and module.get("state") != "absent":
             assert task in guarded["block"], task["name"]
-            if "ansible.builtin.file" not in task:
+            if name != "ansible.builtin.file":
                 assert module["backup"] is True, task["name"]
-    assert guarded["block"][-1]["ansible.builtin.command"]["cmd"] == (
-        "apachectl configtest"
-    )
+                assert task["register"] in guarded["vars"]["apache_backups"]
+    configtest = [step.get("ansible.builtin.command", {}) for step in guarded["block"]]
+    assert {"cmd": "apachectl configtest"} in configtest
