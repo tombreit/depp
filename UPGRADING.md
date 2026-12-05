@@ -15,14 +15,19 @@ not listed here keeps working unchanged; the commit history has the rest.
     and add `project_root = ".."` to `[app]`. In `.containerignore` and
     `.gitignore`, `deploy` becomes `depp`.
   - `depp.toml` at the project root with the files in `deploy/` (0.0.1):
-    move `kube.yaml`, `.env` and `vhost.conf` next to `depp.toml`, or move
-    all four into `depp/` and add `project_root = ".."`.
+    `git mv deploy depp && git mv depp.toml depp/`, and add
+    `project_root = ".."`. Keeping `depp.toml` at the root would put `.env`
+    and `backups/` into the build context (see README, Project Layout).
   - A separate configuration repository with the files in
     `<project_root>/deploy/`: move those files next to `depp.toml`.
+  - Several configs side by side (`deploy/staging.toml`,
+    `deploy/production.toml`): the file is always named `depp.toml`, one
+    config dir per instance, e.g. `depp/staging/depp.toml` with
+    `project_root = "../.."`, each with its own `kube.yaml` and `.env`.
 
-  While the files are still in `<project_root>/deploy/`, depp stops with an
-  error that names the move; when the build context has no Containerfile,
-  the error suggests `project_root = ".."`.
+  While `kube.yaml` or `vhost.conf` is still in `<project_root>/deploy/`,
+  depp stops with an error that names the move; when the Containerfile is
+  one level above the config dir, the error suggests `project_root = ".."`.
 
 - **One way to name the config:** `-c`/`--config CONFIG_DIR`, which takes
   the config dir, not `depp.toml`. The positional `DEPLOY_TOML` is gone.

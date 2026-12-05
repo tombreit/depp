@@ -276,13 +276,23 @@ lives is up to you:
 | Config dir | `project_root` |
 | --- | --- |
 | `<project>/depp/` (the convention) | `".."` |
-| `<project>/` (`depp.toml` at the project root) | not needed |
+| `<project>/` (`depp.toml` at the project root, see below) | not needed |
 | elsewhere, e.g. a configuration repository | the project: absolute, or relative to the config dir |
 
 `project_root` is the container build context. It defaults to the config dir
 itself, since no directory name is special, so a config dir inside the
 project names its parent with `project_root = ".."`. When the build context
 has no Containerfile, depp's error says so.
+
+Prefer `depp/` over the project root: there, the config dir *is* the build
+context, so its `.env` and `backups/` must be kept out of the image
+(`/.env` and `/backups/` in `.containerignore`), and a `.env` at the project
+root is often the development one, which depp would ship as the production
+ConfigMap.
+
+One config dir is one deployed instance. A staging and a production
+deployment of the same project are two config dirs (`depp/staging/`,
+`depp/production/`, each with `project_root = "../.."`), named with `-c`.
 
 Keep the config dir out of the image with a `.containerignore` (a `COPY . .`
 would otherwise bake `.env` into a layer), and its secrets and backups out of

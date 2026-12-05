@@ -72,10 +72,48 @@ def test_files_left_in_project_deploy_dir_name_the_move(tmp_path, toml_dir):
 def test_missing_containerfile_in_the_config_dir_names_project_root(tmp_path):
     config_dir = tmp_path / "project" / "deploy"
     config_dir.mkdir(parents=True)
+    (config_dir.parent / "Containerfile").write_text("FROM scratch\n")
     config = DeppConfig.from_mapping(config_dir / "depp.toml", base_mapping())
 
     with pytest.raises(ValueError, match=r'set project_root = "\.\." in \[app\]'):
         resolve_containerfile(config.app.project_root, config)
+
+
+def test_missing_containerfile_at_the_project_root_has_no_hint(tmp_path):
+    """A root-level depp.toml: one level up is not the project."""
+    project = tmp_path / "project"
+    project.mkdir()
+    config = DeppConfig.from_mapping(project / "depp.toml", base_mapping())
+
+    with pytest.raises(ValueError, match=r"Containerfile not found: [^;]*$"):
+        resolve_containerfile(config.app.project_root, config)
+
+
+def test_vhost_conf_left_in_project_deploy_dir_names_the_move(tmp_path):
+    """Moving only kube.yaml would make the next provision drop the snippet."""
+    project = tmp_path / "project"
+    (project / "deploy").mkdir(parents=True)
+    (project / "deploy" / "vhost.conf").write_text("")
+    (project / "depp").mkdir()
+    (project / "depp" / "kube.yaml").write_text("")
+
+    with pytest.raises(ValueError, match="^vhost.conf must sit next to depp.toml"):
+        DeppConfig.from_mapping(
+            project / "depp" / "depp.toml", base_mapping(project_root="..")
+        )
+
+
+def test_a_symlinked_toml_keeps_its_config_dir(tmp_path):
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    (shared / "depp.toml").write_text("")
+    config_dir = tmp_path / "project" / "depp"
+    config_dir.mkdir(parents=True)
+    (config_dir / "depp.toml").symlink_to(shared / "depp.toml")
+
+    config = DeppConfig.from_mapping(config_dir / "depp.toml", base_mapping())
+
+    assert config.config_dir == config_dir.resolve()
 
 
 def test_missing_containerfile_elsewhere_has_no_hint(tmp_path):

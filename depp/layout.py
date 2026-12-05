@@ -30,15 +30,23 @@ VHOST_SNIPPET_FILENAME = "vhost.conf"
 
 
 def legacy_files_error(config_dir: Path, project_root: Path) -> str | None:
-    """Why the files must move, when they are still where older depp kept them."""
+    """Why the files must move, when they are still where older depp kept them.
+
+    A vhost.conf left behind would silently remove the installed snippet on
+    the next provision. A .env left behind needs no check here: a kube.yaml
+    that references the generated ConfigMap fails without it.
+    """
     legacy = project_root / DEPLOY_DIR_NAME
-    if (config_dir / KUBE_MANIFEST_FILENAME).is_file() or not (
-        legacy / KUBE_MANIFEST_FILENAME
-    ).is_file():
+    left = [
+        name
+        for name in (KUBE_MANIFEST_FILENAME, VHOST_SNIPPET_FILENAME)
+        if (legacy / name).is_file() and not (config_dir / name).is_file()
+    ]
+    if not left:
         return None
     return (
-        f"{KUBE_MANIFEST_FILENAME} must sit next to {TOML_FILENAME}, in {config_dir}; "
-        f"it is in {legacy}. Move {KUBE_MANIFEST_FILENAME}, {ENV_FILENAME} and "
+        f"{' and '.join(left)} must sit next to {TOML_FILENAME}, in {config_dir}; "
+        f"found in {legacy}. Move {KUBE_MANIFEST_FILENAME}, {ENV_FILENAME} and "
         f"{VHOST_SNIPPET_FILENAME} there (see UPGRADING.md)."
     )
 

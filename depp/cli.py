@@ -141,7 +141,16 @@ def resolve_toml_path(args: argparse.Namespace) -> Path:
                 f"{missing_default_hint(Path.cwd())}"
             )
         return default.resolve()
-    if config_dir.is_file():
+    if config_dir.is_file() or config_dir.suffix == ".toml":
+        if config_dir.name != TOML_FILENAME:
+            # deploy/staging.toml: its parent may hold another instance's
+            # depp.toml, so do not suggest it.
+            raise CommandError(
+                f"-c takes a config dir holding {TOML_FILENAME}, not {config_dir}: "
+                "each instance has a directory of its own, e.g. "
+                f"{config_dir.with_suffix('')}/{TOML_FILENAME}",
+                EXIT_USAGE,
+            )
         raise CommandError(
             f"-c takes the config dir, not a file: -c {config_dir.parent}", EXIT_USAGE
         )
@@ -491,10 +500,11 @@ def resolve_containerfile(project_root: Path, config: DeppConfig) -> Path:
         raise ValueError("'containerfile' in [app] must stay inside project_root")
     if not containerfile.is_file():
         hint = ""
-        if project_root == config.config_dir:
+        one_up = config.config_dir.parent / config.app.containerfile
+        if project_root == config.config_dir and one_up.is_file():
             hint = (
-                "; project_root, the build context, is the config dir. For a "
-                'config dir inside the project, set project_root = ".." in [app]'
+                f"; there is one in {config.config_dir.parent}: for a config dir "
+                'inside the project, set project_root = ".." in [app]'
             )
         raise ValueError(f"Containerfile not found: {containerfile}{hint}")
     return containerfile
@@ -1592,10 +1602,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     # `--` included, whatever argparse would make of them.
     if argv[:1] == ["exec"] and "--" in argv:
         separator = argv.index("--")
-        args = parser.parse_args(argv[:separator])
+        args, extra = parser.parse_known_args(argv[:separator])
+        # Words before `--` belong to no option: an old positional config
+        # path, which must not be dropped silently.
+        extra += args.exec_command
         args.exec_command = argv[separator + 1 :]
-        return args
-    return parser.parse_args(argv)
+    else:
+        args, extra = parser.parse_known_args(argv)
+    if extra:
+        hint = ""
+        if any(not word.startswith("-") for word in extra):
+            hint = " (the config dir is named with -c CONFIG_DIR)"
+        parser.error(f"unrecognized arguments: {' '.join(extra)}{hint}")
+    return args
 
 
 # ---------------------------------------------------------------------------

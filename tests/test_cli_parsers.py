@@ -229,9 +229,6 @@ def test_subcommand_registers_handler(command_args, handler):
 def test_config_dir_is_the_only_way_to_name_the_config():
     assert parse_args(["deploy"]).config is None
     assert parse_args(["deploy", "-c", "cfg"]).config == Path("cfg")
-    # No positional path any more.
-    with pytest.raises(SystemExit, match="2"):
-        parse_args(["deploy", "depp"])
 
 
 def test_restore_path_is_the_only_positional():
@@ -273,6 +270,41 @@ def test_config_given_a_file_names_its_directory(tmp_path):
         cli.resolve_toml_path(parse_args(["deploy", "-c", str(toml)]))
 
     assert error.value.code == cli.EXIT_USAGE
+
+
+def test_config_given_a_differently_named_toml_suggests_its_own_dir(tmp_path):
+    """deploy/ may hold another instance's depp.toml: never suggest it."""
+    staging = tmp_path / "deploy" / "staging.toml"
+    staging.parent.mkdir()
+    staging.write_text("")
+    (tmp_path / "deploy" / "depp.toml").write_text("")
+
+    with pytest.raises(cli.CommandError) as error:
+        cli.resolve_toml_path(parse_args(["deploy", "-c", str(staging)]))
+
+    assert f"{tmp_path / 'deploy' / 'staging'}/depp.toml" in str(error.value)
+    assert f"-c {tmp_path / 'deploy'}" not in str(error.value)
+    assert error.value.code == cli.EXIT_USAGE
+
+
+def test_config_given_a_toml_that_is_gone_names_its_directory():
+    """A CI job still passing -c deploy/depp.toml after the move."""
+    with pytest.raises(cli.CommandError, match="-c gone$"):
+        cli.resolve_toml_path(parse_args(["deploy", "-c", "gone/depp.toml"]))
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["deploy", "deploy/depp.toml"],
+        ["exec", "staging/depp.toml", "--", "python", "manage.py", "migrate"],
+    ],
+)
+def test_an_old_positional_config_is_a_usage_error(argv, capsys):
+    with pytest.raises(SystemExit, match="2"):
+        parse_args(argv)
+
+    assert "named with -c CONFIG_DIR" in capsys.readouterr().err
 
 
 def test_config_dir_without_a_toml(tmp_path):

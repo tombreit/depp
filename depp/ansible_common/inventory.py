@@ -112,7 +112,8 @@ class DeppConfig:
 
     @classmethod
     def from_mapping(cls, source_path: Path, data: dict[str, Any]) -> "DeppConfig":
-        source_path = source_path.resolve()
+        # The directory is the config dir, even when depp.toml is a symlink.
+        source_path = source_path.parent.resolve() / source_path.name
         if not isinstance(data, dict):
             raise ValueError("depp.toml root must be a table")
         _reject_unknown(data, {"app", "host", "acme", "deploy", "build"}, "depp.toml")
