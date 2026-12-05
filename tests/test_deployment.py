@@ -297,6 +297,11 @@ def test_transfer_is_skipped_when_the_host_has_the_image():
         for task in tasks
         if task.get("name") == "Save, transfer and load the image"
     ]
+    (decision,) = [
+        task["ansible.builtin.set_fact"]["image_transfer_needed"]
+        for task in tasks
+        if "image_transfer_needed" in task.get("ansible.builtin.set_fact", {})
+    ]
     modules = {key for task in transfer["block"] for key in task}
     (tag,) = [
         task["containers.podman.podman_tag"]
@@ -304,7 +309,8 @@ def test_transfer_is_skipped_when_the_host_has_the_image():
         if "containers.podman.podman_tag" in task
     ]
 
-    assert "host_image.images | length == 0" in transfer["when"]
+    assert "host_image.images | length == 0" in decision
+    assert "image_transfer_needed" in transfer["when"]
     assert {
         "containers.podman.podman_save",
         "ansible.posix.synchronize",
