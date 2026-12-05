@@ -246,6 +246,17 @@ def test_check_mode_checks_the_image_architecture():
     assert "when" not in guard
 
 
+def test_check_mode_looks_for_the_image_on_the_host():
+    # The lookup only reads, and check mode has a built image to look for,
+    # so `depp deploy --check` reports whether a transfer would be needed.
+    playbook = PACKAGE / "ansible_deploy" / "deploy.yml"
+    tasks = yaml.safe_load(playbook.read_text())[0]["tasks"]
+    (lookup,) = [task for task in tasks if task.get("register") == "host_image"]
+
+    assert lookup["containers.podman.podman_image_info"]
+    assert "ansible_check_mode" not in str(lookup.get("when", ""))
+
+
 def test_check_mode_does_not_tag_the_unbuilt_image():
     # Check mode loads nothing on the host; podman_tag fails on a missing
     # source image, so `depp deploy --check` must skip the tag.

@@ -117,21 +117,19 @@
     # Every commit gets a new tag, but a build whose result did not change
     # keeps its image ID. When the host already has that ID (a redeploy after
     # editing only kube.yaml or .env, a retried CI job) there is nothing to
-    # save, send or load.
+    # save, send or load. Read-only, so `deploy --check`, which builds the
+    # image too, also tells whether the real deploy would transfer it.
     - name: Look for this image on the host
       containers.podman.podman_image_info:
         name: "{{ image_id }}"
       register: host_image
-      when:
-        - ansible_connection != "local"
-        - not ansible_check_mode
+      when: ansible_connection != "local"
 
     - name: Report that the host already has this image
       ansible.builtin.debug:
         msg: "{{ inventory_hostname }} already has {{ image_id[:12] }}; skipping save, transfer and load"
       when:
         - ansible_connection != "local"
-        - not ansible_check_mode
         - host_image.images | length > 0
 
     - name: Save, transfer and load the image
