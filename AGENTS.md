@@ -17,9 +17,9 @@ involved: the image is transferred directly.
 - Control node: Python 3.12+, Ansible 14+.
 - Deployment runs entirely as a non-privileged user; only provisioning uses
   `become`.
-- The pod is defined by a developer-authored `kube.yaml` in the project's
-  deploy directory (`deploy/` next to `depp.toml` in the canonical layout,
-  `<project_root>/deploy/` for a root-level or external `depp.toml`; see
+- The pod is defined by a developer-authored `kube.yaml` in the config dir,
+  the directory holding `depp.toml` (`depp/` in the project by convention, or
+  anywhere, named with `-c`; `project_root` names the build context; see
   `depp/layout.py`). An optional `vhost.conf` there is root-parsed Apache
   config installed by `provision`. depp generates only the systemd unit and
   the Apache vhost, from Jinja2 templates pinned by expected renders in

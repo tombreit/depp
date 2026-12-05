@@ -91,6 +91,6 @@ def test_missing_containerfile_elsewhere_has_no_hint(tmp_path):
 
 def test_display_path_inside_and_outside_root(tmp_path):
     root = tmp_path / "project"
-    assert layout.display_path(root / "deploy" / ".env", root) == "deploy/.env"
-    outside = Path("/elsewhere/deploy/.env")
+    assert layout.display_path(root / "depp" / ".env", root) == "depp/.env"
+    outside = Path("/elsewhere/depp/.env")
     assert layout.display_path(outside, root) == str(outside)

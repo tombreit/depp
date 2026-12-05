@@ -1,4 +1,4 @@
-"""Tests for deploy/vhost.conf validation (depp/vhost.py)."""
+"""Tests for vhost.conf validation (depp/vhost.py)."""
 
 import pytest
 

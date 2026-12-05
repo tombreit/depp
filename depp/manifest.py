@@ -16,7 +16,7 @@ from depp.validation import (
 
 
 class ManifestError(ValueError):
-    """Raised when deploy/kube.yaml is malformed or unsupported."""
+    """Raised when the project's kube.yaml is malformed or unsupported."""
 
 
 @dataclass(frozen=True)
@@ -204,7 +204,7 @@ def validate_deploy_manifest(
     *,
     image_name: str,
     has_env_file: bool,
-    env_label: str = "deploy/.env",
+    env_label: str = ".env",
 ) -> ManifestInfo:
     """Validate depp-specific image and generated ConfigMap contracts.
 

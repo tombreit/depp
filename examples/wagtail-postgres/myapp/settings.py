@@ -1,7 +1,7 @@
 """Minimal, env-driven Django settings for the Wagtail + Postgres depp demo.
 
 Every value that varies between environments comes from the ConfigMap depp
-renders from deploy/.env, so the same image runs locally and in production.
+renders from depp/.env, so the same image runs locally and in production.
 """
 
 import os

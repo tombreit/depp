@@ -3,7 +3,7 @@
 #   2. the Pod itself
 #
 # depp ALSO passes a second ConfigMap ("wagtail-demo-config", rendered from
-# deploy/.env) via `--configmap`; containers receive those vars through envFrom.
+# depp/.env) via `--configmap`; containers receive those vars through envFrom.
 ---
 apiVersion: v1
 kind: ConfigMap

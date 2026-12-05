@@ -1,4 +1,4 @@
-"""Validation of the optional per-project Apache fragment (deploy/vhost.conf).
+"""Validation of the optional per-project Apache fragment (vhost.conf).
 
 The file is copied verbatim to the host and ``Include``d inside depp's
 ``<VirtualHost *:443>``, so Apache itself validates the directives (the

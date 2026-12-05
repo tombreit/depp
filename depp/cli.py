@@ -311,7 +311,7 @@ def require_confirmation_input(*, skip: bool) -> None:
 
 
 def apache_snippet_path(fqdn: str) -> str:
-    """Where provision.yml installs deploy/vhost.conf; mirrors its play vars."""
+    """Where provision.yml installs the project's vhost.conf; mirrors its play vars."""
     return f"/etc/apache2/depp/{fqdn}.vhost.conf"
 
 

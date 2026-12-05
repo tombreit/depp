@@ -239,7 +239,7 @@
           no_log: true
           when: configmap_yaml is defined
 
-        # Without this, dropping deploy/.env would regenerate the service unit
+        # Without this, dropping .env from the config dir would regenerate the service unit
         # without --configmap but leave the previous secrets on disk forever.
         - name: "Remove the ConfigMap the project no longer ships: {{ remote_config_dir ~ '/configmap.yaml' }}"
           ansible.builtin.file:

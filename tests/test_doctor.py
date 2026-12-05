@@ -191,8 +191,8 @@ def prepare_doctor(monkeypatch, tmp_path, *, checks=None, dirty=False):
         "validate_project_inputs",
         lambda _config: (
             tmp_path / "Containerfile",
-            tmp_path / "deploy/kube.yaml",
-            tmp_path / "deploy/.env",
+            tmp_path / "depp/kube.yaml",
+            tmp_path / "depp/.env",
             SimpleNamespace(pod_name="example"),
             None,
         ),
@@ -255,7 +255,7 @@ def test_doctor_rejects_dirty_tree_unless_allowed(tmp_path, monkeypatch):
 
 def test_doctor_rejects_permissive_env_file(tmp_path, monkeypatch):
     prepare_doctor(monkeypatch, tmp_path)
-    env_path = tmp_path / "deploy/.env"
+    env_path = tmp_path / "depp/.env"
     env_path.parent.mkdir()
     env_path.write_text("KEY=value\n")
     env_path.chmod(0o644)
@@ -264,7 +264,7 @@ def test_doctor_rejects_permissive_env_file(tmp_path, monkeypatch):
         "validate_project_inputs",
         lambda _config: (
             tmp_path / "Containerfile",
-            tmp_path / "deploy/kube.yaml",
+            tmp_path / "depp/kube.yaml",
             env_path,
             SimpleNamespace(pod_name="example"),
             "configmap",

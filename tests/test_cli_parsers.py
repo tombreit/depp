@@ -89,9 +89,9 @@ def test_parse_kube_manifest_no_pod(tmp_path):
 def test_project_root_relative(tmp_path):
     project = tmp_path / "project"
     project.mkdir()
-    deploy_dir = project / "deploy"
-    deploy_dir.mkdir()
-    toml_path = deploy_dir / "depp.toml"
+    config_dir = project / "depp"
+    config_dir.mkdir()
+    toml_path = config_dir / "depp.toml"
     toml_path.write_text("")
     config = DeppConfig.from_mapping(
         toml_path,

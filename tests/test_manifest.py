@@ -1,4 +1,4 @@
-"""Tests for strict deploy/kube.yaml validation."""
+"""Tests for strict kube.yaml validation."""
 
 from pathlib import Path
 
@@ -60,7 +60,7 @@ def test_valid_manifest_exposes_running_containers_and_pvcs(tmp_path):
 
 def test_wagtail_example_satisfies_deployment_contract():
     info = validate_deploy_manifest(
-        PROJECT_ROOT / "examples/wagtail-postgres/deploy/kube.yaml",
+        PROJECT_ROOT / "examples/wagtail-postgres/depp/kube.yaml",
         image_name="wagtail-demo",
         has_env_file=True,
     )
@@ -160,7 +160,7 @@ def test_deploy_manifest_requires_generated_configmap_reference(tmp_path):
 def test_deploy_manifest_rejects_generated_configmap_without_env_file(tmp_path):
     manifest = write_manifest(tmp_path)
 
-    with pytest.raises(ManifestError, match="deploy/.env does not exist"):
+    with pytest.raises(ManifestError, match=r"but \.env does not exist"):
         validate_deploy_manifest(manifest, image_name="example", has_env_file=False)
 
 

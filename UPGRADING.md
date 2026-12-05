@@ -31,6 +31,8 @@ not listed here keeps working unchanged; the commit history has the rest.
   run instead. CI scripts change `-c deploy/depp.toml` (or
   `depp deploy deploy/depp.toml`) to `-c depp`; a project that keeps
   `depp.toml` at its root runs with `-c .`.
+- The generated Apache vhost's comments no longer name `deploy/vhost.conf`:
+  the next `depp provision` rewrites the file. No directive changes.
 
 ### Worth knowing
 

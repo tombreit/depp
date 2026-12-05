@@ -4,9 +4,9 @@ A minimal, self-contained example you can deploy with [`depp`](../../README.md).
 It shows the full contract a project gives depp:
 
 - a **`Containerfile`** (the app image),
-- a **`deploy/kube.yaml`** pod manifest,
-- a **`deploy/depp.toml`**, and
-- a **`deploy/.env`** file for secrets.
+- a **`depp/kube.yaml`** pod manifest,
+- a **`depp/depp.toml`**, and
+- a **`depp/.env`** file for secrets.
 
 ## What's in the pod
 
@@ -24,7 +24,7 @@ Internet → Apache (host, TLS) → 127.0.0.1:8200 → Caddy :80 ─┬─ /stat
 - **app** is Wagtail on gunicorn `:8000`.
 - **db** is `postgres:18-alpine`; its data lives in the `wagtail-demo-pgdata` volume.
 
-`deploy/.env` is rendered by depp into the `wagtail-demo-config` ConfigMap and
+`depp/.env` is rendered by depp into the `wagtail-demo-config` ConfigMap and
 injected into the app and db containers via `envFrom` — no `.env` file is copied
 into a volume, and no `kubectl` is required.
 
@@ -35,14 +35,14 @@ cd examples/wagtail-postgres
 
 # 1. Secrets — copy the template and edit. Keep DATABASE_URL's password in sync
 #    with POSTGRES_PASSWORD.
-cp deploy/.env.example deploy/.env
-$EDITOR deploy/.env
+cp depp/.env.example depp/.env
+$EDITOR depp/.env
 
 # 2. depp reads the project's git HEAD for the deployed version, so commit first.
 #    (If this example already lives inside the depp git repo, you can skip this.)
 git init && git add -A && git commit -m "wagtail demo"
 
-# 3. Point deploy/depp.toml at a host you control (fqdn, contact_email), then:
+# 3. Point depp/depp.toml at a host you control (fqdn, contact_email), then:
 depp provision                  # one-time host setup (podman, user, Apache)
 depp deploy                     # build, transfer, run
 
@@ -63,8 +63,8 @@ re-run it after any deploy that adds migrations.
 
 ## Adapting this for your own app
 
-- Rename `wagtail-demo` everywhere (`deploy/depp.toml` `name`, the pod/volume/claim
-  names in `deploy/kube.yaml`, the `wagtail-demo-config` references).
+- Rename `wagtail-demo` everywhere (`depp/depp.toml` `name`, the pod/volume/claim
+  names in `depp/kube.yaml`, the `wagtail-demo-config` references).
 - Not using Python? Swap the `Containerfile` (add `containerfile = "Dockerfile"`
   to `[app]` if your build file isn't named `Containerfile`) and the app/db
   containers. Everything else — Caddy sidecar, ConfigMap injection, volumes — is

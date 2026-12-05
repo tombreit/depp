@@ -21,7 +21,7 @@ systemd service unit from a bundled template.
 - Project pod serves plain HTTP on `[app] listen_port` (default 80), directly
   or through a Caddy sidecar; host Apache terminates TLS
 - Per-project Apache directives (IP allow-lists, HSTS, WebSockets) via an
-  optional `deploy/vhost.conf`
+  optional `depp/vhost.conf`
 - Systemd integration via a generated service unit
 - Backup and restore of named podman volumes
 
@@ -77,13 +77,14 @@ reads as:
 
 ### 2. Create deployment files
 
-Everything depp needs lives in one `deploy/` directory, so depp does not creep
-into the project it ships:
+Everything depp needs lives in one directory, the config dir: by convention
+`depp/` inside the project, so depp does not creep into the project it ships:
 
 ```txt
 myproject/
   Containerfile
-  deploy/
+  .containerignore  # /depp: keeps .env out of the image
+  depp/
     depp.toml    # deployment configuration (this is what depp reads)
     kube.yaml    # pod definition (dev + production)
     .env         # optional secrets (gitignored)
@@ -149,7 +150,7 @@ rebuilds only the steps after its `ARG`, not the ones before.
 
 **Build args are not secret.** They stay readable in the image's history
 (`podman history --no-trunc`), and the image is copied to the host. Secrets
-belong in `deploy/.env`, which reaches the pod only at runtime, as a ConfigMap.
+belong in `depp/.env`, which reaches the pod only at runtime, as a ConfigMap.
 
 depp loads this file into one immutable validated configuration model before a
 command runs. Required tables, field types, paths, names, ports, health
@@ -169,8 +170,7 @@ refuses to create a second one (see
 names must be lowercase DNS labels.
 
 `caddy_host_port` is the 0.0.1 name of `loopback_port`. It is still accepted
-with a warning, so a `depp.toml` written for an already-deployed app keeps
-working unchanged; see [Upgrading from 0.0.1](#upgrading-from-001).
+with a warning; see [Upgrading](#upgrading).
 
 ### Serving additional hostnames
 
@@ -257,7 +257,7 @@ Internet → Apache (host, TLS) → 127.0.0.1:<loopback_port> → pod :<listen_p
 ```
 
 - **Apache**: Handles external traffic, TLS termination, and any per-project
-  access rules (on host). Project directives come from `deploy/vhost.conf`.
+  access rules (on host). Project directives come from `depp/vhost.conf`.
 - **Pod**: Serves plain HTTP on `listen_port`. An app that serves its own
   static files (a Go binary, Django with WhiteNoise) needs no sidecar; an app
   that wants a static-file server or several backends puts a Caddy container
@@ -298,7 +298,7 @@ git:
 /depp/backups/
 ```
 
-### `deploy/kube.yaml` (dev + production)
+### `kube.yaml` (dev + production)
 
 A standard Kubernetes Pod manifest. The same file is used locally (with
 `podman kube play --publish`) and in production (managed by the generated
@@ -324,7 +324,7 @@ spec:
       envFrom:
         # Injects every key from your .env file. The ConfigMap is named
         # "<image_name>-config" (image_name defaults to the app name) and is
-        # Generated from deploy/.env; reference it to receive the values.
+        # Generated from depp/.env; reference it to receive the values.
         - configMapRef:
             name: myapp-config
       volumeMounts:
@@ -374,7 +374,7 @@ Before invoking Ansible, depp validates the local deployment inputs:
   `hostPort` would bind on all interfaces and bypass it (and TLS).
 - A regular or init container must reference
   `localhost/<image_name>:latest`, the image built by depp.
-- When `deploy/.env` exists, a regular or init container must reference the
+- When `depp/.env` exists, a regular or init container must reference the
   generated `<image_name>-config` ConfigMap. Referencing that generated
   ConfigMap without an env file is also rejected.
 
@@ -388,7 +388,7 @@ added capability.
 
 ### HTTP probe requirement
 
-When `deploy/kube.yaml` defines a Kubernetes `httpGet` readiness or liveness
+When `depp/kube.yaml` defines a Kubernetes `httpGet` readiness or liveness
 probe, Podman translates that probe into a `curl` command executed inside the
 probed container. The container image must therefore include `curl`; otherwise
 every probe fails with `curl: not found`, and a liveness probe can repeatedly
@@ -543,7 +543,7 @@ The rollback is itself recorded as the newest release, so running
    different user is refused
 3. Enables systemd lingering
 4. Installs Apache, ensures it is running, and writes the vhost for `fqdn`
-5. Installs the project's `deploy/vhost.conf`, when present, to
+5. Installs the project's `depp/vhost.conf`, when present, to
    `/etc/apache2/depp/<fqdn>.vhost.conf` (and removes it when the project no
    longer ships one)
 
@@ -551,16 +551,16 @@ Apache is only reloaded after `apachectl configtest` passes, so a broken
 vhost or snippet fails the provisioning run with Apache's own error and leaves
 the running configuration untouched.
 
-#### Customizing the Apache vhost (`deploy/vhost.conf`)
+#### Customizing the Apache vhost (`depp/vhost.conf`)
 
 depp's vhost is deliberately generic: TLS via mod_md, an HTTPS redirect, a
 maintenance page during deploys, and a catch-all `ProxyPass` to the pod. What
-a project needs beyond that goes into `deploy/vhost.conf`, a plain Apache
+a project needs beyond that goes into `depp/vhost.conf`, a plain Apache
 fragment that `depp provision` installs verbatim and includes from inside the
 `<VirtualHost *:443>` block:
 
 ```apache
-# deploy/vhost.conf — spliced into <VirtualHost *:443> by depp
+# depp/vhost.conf — spliced into <VirtualHost *:443> by depp
 
 # Only trusted networks may reach the admin area.
 <LocationMatch "^/manage(/|$)">
@@ -631,7 +631,7 @@ refused the same way.
 
 Runs non-mutating deployment-readiness checks:
 
-- validates `depp.toml`, the Containerfile, `deploy/kube.yaml`, and `.env`;
+- validates `depp.toml`, the Containerfile, `depp/kube.yaml`, and `.env`;
 - checks Git HEAD and working-tree state;
 - checks required control-node executables, Ansible 14 or newer (and the
   Python it runs on), and every collection module used by the bundled
@@ -724,8 +724,8 @@ ownership does not. With `--connection local` the copy is a plain local
 `rsync` (no remote side), so there the volume has to be readable by the
 current user.
 
-Backups are saved next to `depp.toml` (so under `deploy/` in the canonical
-layout):
+Backups are saved in the config dir, next to `depp.toml` (so under `depp/`
+in the in-project layout):
 
 ```txt
 backups/
@@ -980,7 +980,7 @@ depp runs unattended the way it runs from a terminal:
 - `DEPP_SSH_KEY` points at the key the job wrote from a secret. Put the host
   key into `~/.ssh/known_hosts` from a CI variable — not `ssh-keyscan` during
   the job, which trusts whoever answers, and not `--host-key-policy insecure`.
-- Write `deploy/.env` from a secret, mode `600`. It is gitignored, so the
+- Write `depp/.env` from a secret, mode `600`. It is gitignored, so the
   working tree stays clean.
 - `DEPP_ACTOR` names the pipeline in the host's release history.
 - `XDG_STATE_HOME` in the job's temp directory, uploaded as an artifact, keeps
@@ -1008,7 +1008,7 @@ deploy:
       run: |
         install -m 600 /dev/null "$DEPP_SSH_KEY" && printf '%s\n' "$SSH_KEY" > "$DEPP_SSH_KEY"
         install -d -m 700 ~/.ssh && printf '%s\n' "$KNOWN_HOSTS" >> ~/.ssh/known_hosts
-        install -m 600 /dev/null deploy/.env && printf '%s\n' "$DOTENV" > deploy/.env
+        install -m 600 /dev/null depp/.env && printf '%s\n' "$DOTENV" > depp/.env
         depp deploy -c depp -y
     - uses: actions/upload-artifact@v4
       if: always()
@@ -1017,12 +1017,12 @@ deploy:
         path: ${{ runner.temp }}/state/depp/runs
 ```
 
-## Upgrading from 0.0.1
+## Upgrading
 
-An app deployed with 0.0.1 keeps deploying with its `depp.toml`, `kube.yaml`
-and `.env` untouched. [UPGRADING.md](UPGRADING.md) lists the few things that
-do need action: the one breaking change, the deprecated key, and what a
-re-provision changes on the host.
+[UPGRADING.md](UPGRADING.md) lists what an app deployed with an earlier depp
+needs, release by release. Where a change breaks an existing setup, depp
+stops with an error that names the fix: moving the deployment files into the
+config dir, for example.
 
 ## System Requirements
 
@@ -1051,8 +1051,8 @@ After deployment, files are placed as:
   myapp.service
 ~/.cache/depp/myapp.tar          # Last transferred image; rsync's delta basis
 ~/config/myapp/                  # App config
-  kube.yaml                      # Copied from deploy/kube.yaml
-  configmap.yaml                 # Rendered from deploy/.env, injected via --configmap
+  kube.yaml                      # Copied from depp/kube.yaml
+  configmap.yaml                 # Rendered from depp/.env, injected via --configmap
   history.log                    # One line per deploy, never pruned
   releases/<time>-<version>/     # The five newest releases (see Releases)
 podman volume (myapp-private)/   # A named volume declared in kube.yaml
@@ -1063,13 +1063,14 @@ Provisioning (as root) additionally writes:
 
 ```txt
 /etc/apache2/sites-available/<fqdn>.conf   # Generated vhost (enabled via sites-enabled)
-/etc/apache2/depp/<fqdn>.vhost.conf        # Copy of deploy/vhost.conf, when present
+/etc/apache2/depp/<fqdn>.vhost.conf        # Copy of depp/vhost.conf, when present
 /var/www/depp/maintenance.html             # Page served while the pod restarts
 ```
 
 ## Design Principles
 
-- **`kube.yaml` authored by developer**: Pod definition lives in the project repo
+- **`kube.yaml` authored by developer**: Pod definition lives in the config
+  dir, next to `depp.toml`
 - **Service unit generated by depp**: Single source of truth for the
   `podman kube play` invocation
 - **No registry**: Direct image transfer via rsync, delta against the last one

@@ -124,7 +124,7 @@ def test_no_include_without_snippet():
 
 
 def test_include_is_emitted_only_inside_the_https_vhost():
-    conf = render(vhost_extra_src="/project/deploy/vhost.conf")
+    conf = render(vhost_extra_src="/project/depp/vhost.conf")
     assert directives(conf, "Include") == [
         "Include /etc/apache2/depp/app.example.com.vhost.conf"
     ]
@@ -138,7 +138,7 @@ def test_include_is_emitted_only_inside_the_https_vhost():
 def test_include_follows_defaults_and_precedes_catch_all_proxypass():
     """A restated directive in the snippet must win (last wins), and a project
     ProxyPass must be matched before depp's catch-all (first wins)."""
-    body = vhost_443(render(vhost_extra_src="/project/deploy/vhost.conf"))
+    body = vhost_443(render(vhost_extra_src="/project/depp/vhost.conf"))
     include = body.index("Include ")
     assert include > body.index("RequestHeader unset X-Forwarded-Host")
     assert include > body.index("LogLevel ")

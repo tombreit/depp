@@ -1,6 +1,6 @@
 # Config dir: one directory per app instance, named one way
 
-Status: **2a, 2b done; 2c open** · started 2026-12-05 · branch `config-dir`
+Status: **2a–2c done; merge review open** · started 2026-12-05 · branch `config-dir`
 
 ## Context
 
@@ -85,7 +85,7 @@ Files: `depp/cli.py`, `depp/layout.py`.
 
 ### 2c. Renames and docs
 
-- [ ] Change `deploy/` to `depp/` in messages and docstrings:
+- [x] Change `deploy/` to `depp/` in messages and docstrings:
   - `cli.py`;
   - `manifest.py` (`env_label`);
   - `vhost.py`;
@@ -93,12 +93,12 @@ Files: `depp/cli.py`, `depp/layout.py`.
   - the comments in `apache-vhost.conf.j2`, which become "the project's
     vhost.conf". This changes a comment in the generated vhost, so update
     `tests/expected/apache-vhost*.conf` and note it in UPGRADING.md.
-- [ ] `git mv examples/wagtail-postgres/deploy examples/wagtail-postgres/depp`
+- [x] `git mv examples/wagtail-postgres/deploy examples/wagtail-postgres/depp`
   and add `project_root = ".."` to its toml. Its README and
   `tests/test_manifest.py` follow.
-- [ ] Move test fixtures from `deploy/depp.toml` to `depp/` with
+- [x] Move test fixtures from `deploy/depp.toml` to `depp/` with
   `project_root = ".."`.
-- [ ] README:
+- [x] README:
   - Quick Start step 2: the `depp/` directory, and `project_root = ".."` in
     the toml.
   - "Project Layout" becomes one short section: the one rule, the explicit
@@ -108,15 +108,18 @@ Files: `depp/cli.py`, `depp/layout.py`.
   - The CLI Reference, every `[DEPLOY_TOML]` usage line, and every
     `deploy/…` mention.
   - Design Principles: `kube.yaml` lives in the config dir.
-- [ ] UPGRADING.md, under **Breaking**, with the exact commands:
+- [x] UPGRADING.md, under **Breaking**, with the exact commands:
   - `git mv deploy depp`, and add `project_root = ".."`;
   - root-toml and config-repo layouts: move `kube.yaml`, `.env` and
     `vhost.conf` next to `depp.toml`;
   - `-c` takes the directory, and the positional argument is gone (CI
     scripts change `-c deploy/depp.toml` to `-c depp`);
   - the vhost comment change on the next provision.
-- [ ] AGENTS.md: rewrite the "kube.yaml in the project's deploy directory"
+- [x] AGENTS.md: rewrite the "kube.yaml in the project's deploy directory"
   constraint.
+- [x] Found on the way: the example's `COPY . .` had no `.containerignore`,
+  so its `.env` went into the image. It now ships one (`.git`, `/depp`), and
+  its `.gitignore` covers `/depp/backups/`.
 
 ## By hand and in CI/CD
 
@@ -131,14 +134,16 @@ Files: `depp/cli.py`, `depp/layout.py`.
 
 - `tox`.
 - By hand, with `examples/wagtail-postgres` and `--connection local`:
-  - [ ] `depp doctor` and `depp deploy --check` from the project root (the
-    default `./depp/`);
-  - [ ] the same with `-c /tmp/elsewhere/myapp`, an external config dir with
+  - [x] `depp doctor` from the project root (the default `./depp/`).
+    `deploy --check` was not run: it builds the whole Wagtail image, and
+    doctor goes through the same config loading, Containerfile and manifest
+    checks;
+  - [x] the same with `-c /tmp/elsewhere/myapp`, an external config dir with
     an absolute `project_root`;
-  - [ ] `-c depp/depp.toml`: error, naming `-c depp`;
-  - [ ] an old `deploy/` tree: error, naming `git mv deploy depp`;
-  - [ ] an old root-toml layout: the migration error;
-  - [ ] no TTY (`</dev/null | cat`) with `-y`: same results, plain output.
+  - [x] `-c depp/depp.toml`: error, naming `-c depp`;
+  - [x] an old `deploy/` tree: error, naming `git mv deploy depp`;
+  - [x] an old root-toml layout: the migration error;
+  - [x] no TTY (`</dev/null | cat`) with `-y`: same results, plain output.
 
 ## Leftovers for the backlog (when this plan is dropped)
 

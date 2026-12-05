@@ -16,7 +16,7 @@
 #   deploy_user_name — the resolved account name used by every task
 #   depp_ssh_key     — path to the dedicated depp SSH private key
 #   vhost_extra_src  — extra var set by the CLI only when the project ships
-#                      deploy/vhost.conf: its local path
+#                      vhost.conf in its config dir: its local path
 #
 
 - name: Prepare Host for Rootless Podman Deployment
@@ -42,7 +42,7 @@
     # Apache configuration
     apache_conf_path: "/etc/apache2/sites-available/{{ inventory_hostname }}.conf"
     apache_enabled_path: "/etc/apache2/sites-enabled/{{ inventory_hostname }}.conf"
-    # The project's deploy/vhost.conf, included from inside the :443 vhost.
+    # The project's vhost.conf, included from inside the :443 vhost.
     # Mirrored by apache_snippet_path() in depp/cli.py for the summary.
     apache_extra_dir: /etc/apache2/depp
     apache_extra_conf_path: "{{ apache_extra_dir }}/{{ inventory_hostname }}.vhost.conf"
@@ -273,13 +273,13 @@
         - proxy
         - proxy_http
         - proxy_http2   # Not used by depp's own ProxyPass, which speaks plain
-                        # http/1.1 to the loopback port. Kept enabled so that a
-                        # deploy/vhost.conf may proxy an h2c:// backend, and so
+                        # http/1.1 to the loopback port. Kept enabled so that
+                        # the project's vhost.conf may proxy an h2c:// backend, and so
                         # hosts provisioned earlier do not differ from new ones.
         - headers
         - proxy_wstunnel # WebSockets: a `ws://` ProxyPass target, or
                         # `upgrade=websocket` on an http:// target (Apache ≥
-                        # 2.4.47), both from deploy/vhost.conf — depp's own
+                        # 2.4.47), both from the project's vhost.conf — depp's own
                         # catch-all ProxyPass does not upgrade connections.
         - rewrite       # Required: the :80 vhost redirects to HTTPS with a
                         # RewriteRule so the *requested* hostname is preserved.

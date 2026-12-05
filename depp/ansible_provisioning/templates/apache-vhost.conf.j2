@@ -1,5 +1,5 @@
 # Managed by depp: rewritten on every `depp provision`. Project-specific
-# directives belong in deploy/vhost.conf, which depp installs to
+# directives belong in the project's vhost.conf, which depp installs to
 # {{ apache_extra_conf_path }} and includes below.
 Define DEPP_FQDN {{ inventory_hostname }}
 Define DEPP_APP {{ app_name }}
@@ -106,7 +106,7 @@ Define DEPP_BACKEND http://127.0.0.1:{{ host_loopback_port }}
     CustomLog ${APACHE_LOG_DIR}/{{ inventory_hostname }}_access.log combined
 {% if vhost_extra_src is defined %}
 
-    # Project directives from deploy/vhost.conf, installed verbatim by depp.
+    # Project directives from the project's vhost.conf, installed verbatim by depp.
     # Placed after depp's defaults (a restated directive such as LogLevel,
     # Protocols or a RequestHeader wins) and before the catch-all ProxyPass
     # (a more specific ProxyPass here takes precedence).
