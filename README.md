@@ -896,8 +896,11 @@ production target.
 ### Output
 
 depp prints one line per Ansible task: its status, how long it took and its
-name. Messages (sizes, listings) and failures (the error and the last lines of
-stderr) follow indented below; a summary line ends each playbook:
+name, which names what the task works on. Messages (sizes, listings), the
+items of a loop (marked "(changed)" when only some of them changed) and
+failures (the error and the last lines of stderr) follow indented below; a
+summary line ends each playbook. Paths in the host's home directory are
+written with `~`:
 
 ```txt
   changed     2.9s  Build local Podman Image: localhost/myapp:3f2a91c…

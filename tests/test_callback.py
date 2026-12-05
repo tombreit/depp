@@ -1,6 +1,7 @@
 """depp's compact stdout callback, driven through the runner by real Ansible."""
 
 import re
+from pathlib import Path
 
 from depp.ansible_common import runner
 
@@ -35,9 +36,9 @@ LOCALHOST = {
 }
 
 
-def run(tmp_path, capfd, verbose=0):
+def run(tmp_path, capfd, verbose=0, playbook_text=PLAYBOOK):
     playbook = tmp_path / "playbook.yml"
-    playbook.write_text(PLAYBOOK)
+    playbook.write_text(playbook_text)
     rc = runner.run_ansible_playbook(
         playbook_path=playbook, inventory=LOCALHOST, extra_vars={}, verbose=verbose
     )
@@ -84,3 +85,76 @@ def test_verbose_shows_ansibles_own_output(tmp_path, capfd):
 
     assert "TASK [Say something]" in out
     assert "PLAY RECAP" in out
+
+
+LOOPS = """\
+- hosts: all
+  gather_facts: true
+  gather_subset: [min]
+  tasks:
+    - name: Short items
+      ansible.builtin.command: "true"
+      changed_when: false
+      loop: [one, two]
+    - name: Long items
+      ansible.builtin.command: "true"
+      changed_when: item != "a"
+      loop:
+        - "{{ 'a' }}"
+        - "{{ 'b' * 70 }}"
+    - name: Labelled items
+      ansible.builtin.command: "true"
+      changed_when: false
+      loop: [{name: first, secret: x}]
+      loop_control:
+        label: "{{ item.name }}"
+    - name: Secret items
+      ansible.builtin.command: "echo {{ item }}"
+      loop: [hunter2]
+      no_log: true
+    - name: Skipped items
+      ansible.builtin.command: "true"
+      changed_when: false
+      loop: [kept, dropped]
+      when: item == "kept"
+    - name: Say per item
+      ansible.builtin.debug:
+        msg: "said {{ item }}"
+      loop: [x, y]
+    - name: "Look in {{ ansible_facts.env.HOME ~ '/sub' }}"
+      ansible.builtin.debug:
+        msg: "{{ ansible_facts.env.HOME }}"
+"""
+
+
+def test_loop_items_follow_the_task_line(tmp_path, capfd):
+    rc, out = run(tmp_path, capfd, playbook_text=LOOPS)
+    lines = out.splitlines()
+
+    assert rc == 0
+
+    def details(name):
+        index = next(i for i, line in enumerate(lines) if line.endswith(f"  {name}"))
+        following = []
+        for line in lines[index + 1 :]:
+            if not line.startswith(" " * 20):
+                break
+            following.append(line.strip())
+        return following
+
+    assert details("Short items") == ["one, two"]
+    # Too long for one line; only some changed, and those are marked.
+    assert details("Long items") == ["a", "b" * 70 + " (changed)"]
+    assert details("Labelled items") == ["first"]
+    assert details("Secret items") == []
+    assert details("Skipped items") == ["kept"]
+    assert details("Say per item") == ["said x", "said y"]
+    assert "hunter2" not in out
+
+
+def test_task_names_write_the_home_directory_as_tilde(tmp_path, capfd):
+    _rc, out = run(tmp_path, capfd, playbook_text=LOOPS)
+
+    assert "  Look in ~/sub" in out
+    # Only the names: a message still shows the full path.
+    assert str(Path.home()) in out

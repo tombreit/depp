@@ -1,7 +1,9 @@
 """depp's compact Ansible screen output: one aligned line per task.
 
     ok          0.4s  Build local Podman image
-    changed     6.8s  Synchronize image archive to remote server
+    changed     6.8s  Send the image archive to example.org:~/.cache/depp/app.tar
+    ok          0.9s  Ensure the podman volumes exist
+                      app-media, app-db
     FAILED     30.0s  Wait for the app to serve on http://127.0.0.1:8100/
                       Status code was -1 and not [200, ...]: Connection refused
     13 ok · 5 changed · 2 skipped · 0 failed · 52.3s
@@ -11,11 +13,16 @@ terminal, the running task is shown on a line that is rewritten when it ends;
 anywhere else (CI) only finished lines are printed. Every result also goes in
 full to the Ansible log when ``ANSIBLE_LOG_PATH`` is set, so the short screen
 output loses nothing for later diagnosis.
+
+A loop task lists its items below its line, so a name like "Ensure the podman
+volumes exist" still says which. The host's home directory is written as ``~``
+in task names, so the paths they name stay short.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
 
@@ -37,6 +44,8 @@ DEBUG_ACTIONS = ("debug", "ansible.builtin.debug", "ansible.legacy.debug")
 FAILURE_TAIL = 20
 # Width of the status and duration columns, so details line up with names.
 INDENT = " " * 20
+# Loop items share one detail line while they fit in this many characters.
+ITEMS_WIDTH = 60
 CLEAR_LINE = "\r\033[K"
 
 
@@ -53,13 +62,18 @@ class CallbackModule(CallbackBase):
         self._task_started = time.monotonic()
         self._run_started = time.monotonic()
         self._item_failures: list[str] = []
+        # (label, changed) of each item of the running loop task.
+        self._items: list[tuple[str, bool]] = []
+        # Each host's home directory, from its facts.
+        self._homes: dict[str, str] = {}
 
     # -- task start ---------------------------------------------------------
 
     def v2_playbook_on_task_start(self, task, is_conditional):
-        self._task_name = task.get_name().strip()
+        self._task_name = self._shorten_home(task.get_name().strip())
         self._task_started = time.monotonic()
         self._item_failures = []
+        self._items = []
         self._show_running()
 
     def v2_playbook_on_handler_task_start(self, task):
@@ -78,12 +92,15 @@ class CallbackModule(CallbackBase):
             return
         self._log(result)
         self._warnings(result)
+        self._remember_home(result)
         if result.result.get("changed", False):
             self._line("changed", C.COLOR_CHANGED)
         else:
             self._line("ok", C.COLOR_OK)
         if result.task.action in DEBUG_ACTIONS:
             self._details(_debug_lines(result.result))
+        else:
+            self._details(_item_lines(self._items))
 
     def v2_runner_on_skipped(self, result):
         self._clear_running()
@@ -105,6 +122,14 @@ class CallbackModule(CallbackBase):
         self._log(result)
         self._line("UNREACH", C.COLOR_UNREACHABLE)
         self._details(_failure_lines(result.result))
+
+    def v2_runner_item_on_ok(self, result):
+        # Shown with the task's own line once the whole loop has finished.
+        # An item of a no_log task is censored, its label included.
+        if result.result.get("_ansible_no_log"):
+            return
+        label = str(self._get_item_label(result.result))
+        self._items.append((label, bool(result.result.get("changed", False))))
 
     def v2_runner_item_on_failed(self, result):
         # Shown with the task's own line once the whole loop has finished.
@@ -165,20 +190,66 @@ class CallbackModule(CallbackBase):
         result.result.pop("exception", None)
         self._handle_warnings(result.result)
 
+    def _remember_home(self, result) -> None:
+        """Note the host's home directory from the facts gathered on it."""
+        facts = result.result.get("ansible_facts") or {}
+        home = (facts.get("ansible_env") or {}).get("HOME")
+        if home and home != "/":
+            self._homes[result.host.get_name()] = home
+
+    def _shorten_home(self, name: str) -> str:
+        """Write the host's home directory as ``~`` in a task name.
+
+        Only while the play runs on one host, or on hosts that share a home:
+        otherwise ``~`` would not say whose.
+        """
+        homes = set(self._homes.values())
+        if len(homes) != 1:
+            return name
+        (home,) = homes
+        return re.sub(rf"(?<![\w.~/-]){re.escape(home)}(?![\w.-])", "~", name)
+
     def _log(self, result) -> None:
         """The full result, for the log file only (if one is configured)."""
         dump = self._dump_results(result.result, keep_invocation=True)
         self._display.display(f"{self._task_name}: {dump}", log_only=True)
 
 
+def _item_lines(items: list[tuple[str, bool]]) -> list[str]:
+    """The items of a loop: on one line while they fit, else one per line.
+
+    When only some items changed, those are marked.
+    """
+    if not items:
+        return []
+    some_changed = len({changed for _label, changed in items}) > 1
+    labels = [
+        f"{label} (changed)" if some_changed and changed else label
+        for label, changed in items
+    ]
+    joined = ", ".join(labels)
+    return [joined] if len(joined) <= ITEMS_WIDTH else labels
+
+
 def _debug_lines(result: dict) -> list[str]:
-    """What a debug task meant to show: its msg, or the variable it printed."""
+    """What a debug task meant to show: its msg, or the variable it printed.
+
+    A looped debug task shows the message of each item it did not skip.
+    """
+    if isinstance(result.get("results"), list):
+        lines = []
+        for item in result["results"]:
+            if not item.get("skipped"):
+                lines += _debug_lines(item)
+        return lines
     if "msg" in result:
         value = result["msg"]
     else:
         shown = {k: v for k, v in result.items() if not k.startswith("_")}
         shown.pop("changed", None)
         shown.pop("failed", None)
+        for key in ("item", "ansible_loop_var", "ansible_index_var"):
+            shown.pop(key, None)
         value = next(iter(shown.values())) if len(shown) == 1 else shown
     if isinstance(value, list):
         return [str(item) for item in value]
