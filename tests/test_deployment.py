@@ -227,6 +227,16 @@ def test_check_mode_builds_the_image_locally():
         assert task["check_mode"] is False
 
 
+def test_check_mode_checks_the_image_architecture():
+    # Check mode builds and inspects the image, so a wrong architecture
+    # stops `depp deploy --check` too.
+    playbook = Path(depp.__file__).parent / "ansible_deploy" / "deploy.yml"
+    tasks = yaml.safe_load(playbook.read_text())[0]["tasks"]
+    (guard,) = [task for task in tasks if "ansible.builtin.assert" in task]
+
+    assert "when" not in guard
+
+
 def test_check_mode_does_not_tag_the_unbuilt_image():
     # Check mode loads nothing on the host; podman_tag fails on a missing
     # source image, so `depp deploy --check` must skip the tag.

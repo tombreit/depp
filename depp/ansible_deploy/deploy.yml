@@ -110,7 +110,8 @@
           when: not ansible_check_mode
 
     # An image built on an arm64 laptop only crash-loops on an amd64 host,
-    # after the old pod is already gone. Catch that before any transfer.
+    # after the old pod is already gone. Catch that before any transfer, and
+    # in check mode too: the build and the inspect run there as well.
     - name: Check that the image architecture matches the host
       ansible.builtin.assert:
         that: image_arch == host_arch
@@ -124,7 +125,6 @@
         host_arch: >-
           {{ {'x86_64': 'amd64', 'aarch64': 'arm64', 'armv7l': 'arm'}
              .get(ansible_facts['architecture'], ansible_facts['architecture']) }}
-      when: not ansible_check_mode
 
     ###################################################################
     # Transfer image to remote host
