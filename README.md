@@ -1072,6 +1072,11 @@ Provisioning (as root) additionally writes:
 - **Standard formats**: Kubernetes Pod manifest, ConfigMap, and `.env`
 - **Ansible-backed**: Uses standard modules from the Ansible community package,
   not custom deployment scripts
+- **Health-gated**: A deploy succeeds only when the app serves; a release that
+  does not is rolled back
+- **Data included**: Volume backup, restore and reset are built in
+- **Small**: No proxy container next to Apache, and a codebase you can read in
+  an hour
 
 ## Development
 

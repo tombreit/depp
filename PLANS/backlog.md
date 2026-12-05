@@ -1,0 +1,112 @@
+# Backlog
+
+What finished plans left behind: open work, ideas for later, decisions worth
+keeping with their reasons, and pitfalls. A new plan starts here; items it
+takes over move into it. Behaviour that shipped is documented in README,
+AGENTS.md and UPGRADING.md, not here.
+
+## Open
+
+### Test on a real host
+
+Nothing from the robustness work (rsync delta, transfer skip, releases,
+rollback, `status`/`logs`/`restart`, pipelining) has run against a real
+Debian 13 host yet. Run this before the next release, on a disposable host
+with `examples/wagtail-postgres`; record the numbers in the release notes or
+the plan that follows up.
+
+- [ ] **Baseline**: `time depp deploy -y`, and the size of the transferred
+  archive.
+- [ ] **rsync delta**: deploy twice with only the app layer changed. For the
+  test, add `--stats` to the transfer's `rsync_opts` in `deploy.yml` and run
+  with `-vv`: "Matched data" should be far larger than "Literal data", and
+  `podman load` should skip layers already in storage.
+- [ ] **Transfer skipped**: deploy with only `.env` changed. The host already
+  has the image; save, transfer and load are skipped.
+- [ ] **Automatic rollback**: deploy a release whose health path fails. The
+  previous release serves again, depp exits 1, `history.log` records the
+  failure. With `--no-rollback` the failed release keeps running.
+- [ ] **`depp rollback`**: twice switches back and forth; `--to <prefix>`
+  picks an older release.
+- [ ] **Retention**: after six deploys, five release directories are left and
+  only their images keep a tag; other apps' images are untouched.
+- [ ] **Other commands**: `status`, `logs -f`, `restart`, `reset` (stops the
+  pod, restarts through the health gate), `restore` (restarts through it).
+- [ ] **Provision** with `ANSIBLE_PIPELINING` and `become`.
+- [ ] **CI**: the same deploy from a CI job (no TTY, fresh `$HOME`,
+  `DEPP_SSH_KEY`, `DEPP_ACTOR`): plain output, CI actor in `history.log`.
+- [ ] **Graceful stop** (podman#19135): `podman kube down` may stop
+  containers without a grace period, SIGKILLing an in-pod database. Time a
+  deploy with the in-pod Postgres and look for "database system was not
+  properly shut down" in its log. Decides "Graceful stop" below.
+
+## Ideas
+
+- **Deploy lock.** CI first: README already documents `concurrency` /
+  `resource_group`. If humans and CI both deploy: a `mkdir` lock dir with
+  owner info, removed in `always`, taken over with a warning when older than
+  30 min (no unlock command). ~+15 YAML.
+- **Vhost safety.** `provision` writes the vhost before `apachectl
+  configtest`; a failing test leaves the broken file on disk, and the next
+  Apache restart (a reboot) fails for every site on the host. `template
+  backup: true` and restore it when the test fails. ~+15 YAML.
+- **Post-deploy command** (`[deploy] post_command`, e.g. migrations) via
+  `podman exec` after the health gate. Needs its own design: migrations are
+  not reversible, so it interacts with auto-rollback.
+- **Graceful stop.** Depends on the measurement above. A fix changes the
+  generated unit, so it must be opt-in.
+- **Blue/green, opt-in, stateless pods only.** Not the default because two
+  pods at once corrupt a database on a shared PVC (the bundled example has
+  one), and it needs two loopback ports, an Apache balancer, per-colour pod
+  names (they come from the developer's `kube.yaml`) and colour-aware
+  `exec`/`backup`/`reset`.
+- **Reproducible layers**: `podman build --timestamp <commit time>`, so CI
+  rebuilds without cache keep image IDs and the transfer skip triggers.
+- **Show what the image prune removed** (`podman_prune` returns the IDs).
+- **Slimming.** The robustness work landed at about twice its budget
+  (`depp/` +1060 net). Candidates if that is too much: `depp status` (~100
+  lines), `depp restart` (~60), the summary boxes of the new commands,
+  comment density.
+- **Single binary** — dropped for now. Ansible needs a real interpreter
+  (`sys.executable -m ansible playbook`) and module source files; a one-file
+  bundle would unpack ~450 MB of collections per run, and podman, git, rsync
+  and ssh are still needed. If it comes back, by effort: document `uv tool
+  install` / `uvx --from git+…@<tag> depp`; a tag-triggered release workflow
+  with wheel and sdist; slim to `ansible-core` plus the four collections depp
+  uses (~31 MB); a PyApp launcher as a time-boxed experiment.
+- Not planned: `depp init` scaffolding, multi-host, secret-manager adapters.
+  Rejected: a local registry over an SSH tunnel, `skopeo`, `podman image
+  scp` — more moving parts for a smaller gain than rsync's delta.
+
+## Decisions
+
+| Decision | Why | Date |
+| --- | --- | --- |
+| Auto-rollback on a failed health gate is on by default; `deploy --no-rollback` keeps the failed release | In CI nobody watches a broken release; diagnosis is the exception | 2026-11-03 |
+| Rollback restores the release's ConfigMap too (full snapshot) | Exactly what ran before; README warns a secret rotated since comes back old | 2026-11-03 |
+| The journal records `depp exec` command lines | Like shell history; file 0600, dir 0700 | 2026-11-03 |
+| No blue/green by default | Shared-PVC databases; see Ideas | 2026-11-03 |
+| 5 releases kept, a constant | Prefer a constant over a config key | 2026-11-03 |
+| Own stdout callback, not `community.general.diy` | diy is Jinja in env vars, untestable, and has no task duration | 2026-11-03 |
+| Journal in `$XDG_STATE_HOME/depp/` | XDG names this case; depp already uses XDG for its operator config | 2026-11-03 |
+| `depp rollback --to VERSION`, prefix match | An option reads clearer than a second positional | 2026-11-03 |
+| Release images carry the label `depp.app`; prune spares it, retention removes unkept tags | A constant label keeps the build cache; retention stays per app | 2026-11-03 |
+
+## Pitfalls
+
+- `ansible.posix.synchronize` skips host-key checks unless `verify_host:
+  true` and `use_ssh_args: true` are set (a test walks all playbooks).
+- `print()` is block-buffered on a pipe: flush before Ansible runs, or CI
+  logs show depp's lines after Ansible's.
+- Ansible's stderr may start with a dependency warning (cryptography's DSA
+  deprecation): look for the `[ERROR]` line, not the first one.
+- An early `ARG VERSION`/`ARG COMMIT` busts every later build layer per
+  commit: declare them late (README says so).
+- Ansible loads every `.py` in a callback directory: the callback has its own
+  package, `depp/ansible_callback/`.
+- Shared task files live in `depp/ansible_common/tasks/`, outside the
+  `ansible_*/*.yml` glob that the tests syntax-check as playbooks.
+- A task delegated to localhost reads `ansible_connection` from localhost:
+  decide on the target, then delegate (`deploy.yml`, image transfer).
+- Task names are templated for skipped tasks too, so a name may only use
+  variables defined on every path, `--check` included.
