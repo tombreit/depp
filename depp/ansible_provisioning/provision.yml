@@ -225,43 +225,8 @@
         group: root
         mode: "0755"
 
-    # Copied, not templated: the snippet is the operator's Apache config and
-    # must reach the host byte for byte (a "{{" in an Apache comment must not
-    # be evaluated). Errors in it surface with the file and line number from
-    # `apachectl configtest` in the handler, before Apache is reloaded.
-    - name: "Install the project vhost snippet {{ apache_extra_conf_path }}"
-      ansible.builtin.copy:
-        src: "{{ vhost_extra_src }}"
-        dest: "{{ apache_extra_conf_path }}"
-        owner: root
-        group: root
-        mode: "0640"
-      when: vhost_extra_src is defined
-      notify: Reload Apache
-
-    # The vhost only includes the file when the project ships one, so a stale
-    # copy would be dead config — but a dead copy of what was once live
-    # directives is exactly what an operator would later misread.
-    - name: "Remove the vhost snippet the project no longer ships: {{ apache_extra_conf_path }}"
-      ansible.builtin.file:
-        path: "{{ apache_extra_conf_path }}"
-        state: absent
-      when: vhost_extra_src is not defined
-      notify: Reload Apache
-
-    # Renders the ACME external account binding (a CA credential) when one is
-    # configured, so the file must not be world-readable and must not be echoed
-    # into the Ansible log.
-    - name: "Generate the Apache vhost {{ apache_conf_path }}"
-      ansible.builtin.template:
-        src: "apache-vhost.conf.j2"
-        dest: "{{ apache_conf_path }}"
-        owner: root
-        group: root
-        mode: "0640"
-      no_log: true
-      notify: Reload Apache
-
+    # Before the files: apache2_module parses the live config (apache2ctl -M),
+    # which must not yet hold a vhost that needs one of these modules.
     - name: Ensure required Apache modules are enabled
       community.general.apache2_module:
         name: "{{ item }}"
@@ -287,13 +252,110 @@
                         # it would bounce every ServerAlias onto the fqdn.
       notify: Reload Apache
 
-    - name: "Enable the Apache site {{ apache_enabled_path }}"
+    # Apache reads these files only when it reloads or restarts. They are
+    # tested together, and put back when the test fails: a rejected file left
+    # on disk would fail the next restart (a reboot) for every site on the host.
+    - name: Install the Apache config, put back when Apache rejects it
+      vars:
+        apache_writes:
+          - "{{ snippet_install | default({}) }}"
+          - "{{ vhost_install | default({}) }}"
+          - "{{ site_link | default({}) }}"
+      block:
+        # Copied, not templated: the snippet is the operator's Apache config
+        # and must reach the host byte for byte (a "{{" in an Apache comment
+        # must not be evaluated).
+        - name: "Install the project vhost snippet {{ apache_extra_conf_path }}"
+          ansible.builtin.copy:
+            src: "{{ vhost_extra_src }}"
+            dest: "{{ apache_extra_conf_path }}"
+            owner: root
+            group: root
+            mode: "0640"
+            backup: true
+          register: snippet_install
+          when: vhost_extra_src is defined
+          notify: Reload Apache
+
+        # Renders the ACME external account binding (a CA credential) when one
+        # is configured, so the file must not be world-readable and must not be
+        # echoed into the Ansible log.
+        - name: "Generate the Apache vhost {{ apache_conf_path }}"
+          ansible.builtin.template:
+            src: "apache-vhost.conf.j2"
+            dest: "{{ apache_conf_path }}"
+            owner: root
+            group: root
+            mode: "0640"
+            backup: true
+          register: vhost_install
+          no_log: true
+          notify: Reload Apache
+
+        - name: "Enable the Apache site {{ apache_enabled_path }}"
+          ansible.builtin.file:
+            src: "{{ apache_conf_path }}"
+            dest: "{{ apache_enabled_path }}"
+            state: link
+          register: site_link
+          notify: Reload Apache
+          when: not ansible_check_mode
+
+        # Errors in the project's vhost.conf surface here with its file and
+        # line number. Runs on every provision: the reload handler below
+        # relies on it. --check cannot run it.
+        - name: Test the Apache configuration
+          ansible.builtin.command:
+            cmd: apachectl configtest
+          changed_when: false
+
+      rescue:
+        - name: Put the previous Apache files back
+          ansible.builtin.copy:
+            src: "{{ item.backup_file }}"
+            dest: "{{ item.dest }}"
+            remote_src: true
+            mode: preserve
+          loop: "{{ apache_writes | selectattr('backup_file', 'defined') }}"
+          loop_control:
+            label: "{{ item.dest }}"
+
+        - name: Remove the Apache files this run created
+          ansible.builtin.file:
+            path: "{{ item.dest }}"
+            state: absent
+          loop: >-
+            {{ apache_writes | selectattr('changed', 'defined') | selectattr('changed')
+               | rejectattr('backup_file', 'defined') }}
+          loop_control:
+            label: "{{ item.dest }}"
+
+        - name: Stop with the previous Apache config in place
+          ansible.builtin.fail:
+            msg: >-
+              The new Apache config was not installed (the failed task above
+              says why). The previous config is back in place, and Apache was
+              not reloaded.
+
+      always:
+        # The vhost's backup holds the ACME external account binding.
+        - name: Remove the backups of the Apache files
+          ansible.builtin.file:
+            path: "{{ item.backup_file }}"
+            state: absent
+          loop: "{{ apache_writes | selectattr('backup_file', 'defined') }}"
+          loop_control:
+            label: "{{ item.backup_file }}"
+
+    # After the test: a previous vhost put back would still include it. A
+    # stale copy is dead config, but dead directives that were once live are
+    # exactly what an operator would later misread.
+    - name: "Remove the vhost snippet the project no longer ships: {{ apache_extra_conf_path }}"
       ansible.builtin.file:
-        src: "{{ apache_conf_path }}"
-        dest: "{{ apache_enabled_path }}"
-        state: link
+        path: "{{ apache_extra_conf_path }}"
+        state: absent
+      when: vhost_extra_src is not defined
       notify: Reload Apache
-      when: not ansible_check_mode
 
     ###################################################################
     # Summary
@@ -311,26 +373,7 @@
           - "Podman: Installed"
 
   handlers:
-    - name: Validate Apache configuration before reload
-      ansible.builtin.command:
-        cmd: apachectl configtest
-      changed_when: false
-      listen: Reload Apache
-
     - name: Reload Apache
       ansible.builtin.service:
         name: apache2
         state: reloaded
-      listen: Reload Apache
-
-    - name: Validate Apache configuration before restart
-      ansible.builtin.command:
-        cmd: apachectl configtest
-      changed_when: false
-      listen: Restart Apache
-
-    - name: Restart Apache
-      ansible.builtin.service:
-        name: apache2
-        state: restarted
-      listen: Restart Apache

@@ -550,9 +550,10 @@ The rollback is itself recorded as the newest release, so running
    `/etc/apache2/depp/<fqdn>.vhost.conf` (and removes it when the project no
    longer ships one)
 
-Apache is only reloaded after `apachectl configtest` passes, so a broken
-vhost or snippet fails the provisioning run with Apache's own error and leaves
-the running configuration untouched.
+Apache is only reloaded after `apachectl configtest` passes. When it fails,
+the run stops with Apache's own error and puts the previous vhost, snippet and
+site link back on disk, so neither the running Apache nor its next restart
+sees the rejected config.
 
 #### Customizing the Apache vhost (`depp/vhost.conf`)
 
@@ -606,8 +607,9 @@ Things to know:
   answer ACME challenges; there is no hook for it on purpose.
 - **depp validates only what Apache would accept but cannot mean here:** the
   file must not open its own `<VirtualHost>` or `<MDomainSet>`. Everything
-  else is checked by `apachectl configtest` on the host, before the reload.
-  `--check` cannot run that test.
+  else is checked by `apachectl configtest` on the host, before the reload;
+  a rejected file is replaced by the previous one. `--check` cannot run that
+  test.
 - **`Require ip` sees the address Apache sees.** For a `server_alias` that an
   upstream proxy forwards here, that is the proxy's address, not the
   visitor's. depp does not configure `mod_remoteip`; add

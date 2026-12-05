@@ -190,3 +190,32 @@ def test_delegated_tasks_do_not_depend_on_the_connection():
                     path.name,
                     task.get("name"),
                 )
+
+
+def test_apache_files_are_put_back_when_apache_rejects_them():
+    # A rejected vhost left on disk fails the next Apache restart for every
+    # site on the host: depp's Apache files are written only inside the block
+    # that backs them up, tests them and puts the previous ones back.
+    provision = PACKAGE / "ansible_provisioning" / "provision.yml"
+    play = yaml.safe_load(provision.read_text())[0]
+    (guarded,) = [task for task in play["tasks"] if "rescue" in task]
+    writers = (
+        "ansible.builtin.copy",
+        "ansible.builtin.template",
+        "ansible.builtin.file",
+    )
+    apache_files = {
+        "{{ apache_extra_conf_path }}",
+        "{{ apache_conf_path }}",
+        "{{ apache_enabled_path }}",
+    }
+
+    for task in all_tasks(provision):
+        module = next((task[name] for name in writers if name in task), {})
+        if module.get("dest") in apache_files:
+            assert task in guarded["block"], task["name"]
+            if "ansible.builtin.file" not in task:
+                assert module["backup"] is True, task["name"]
+    assert guarded["block"][-1]["ansible.builtin.command"]["cmd"] == (
+        "apachectl configtest"
+    )
