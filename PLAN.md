@@ -1,7 +1,7 @@
 # depp — robustness, speed & UX plan (living document)
 
 Status: **§3.1 fixes and quick wins merged to `main` (2026-12-05); §3.2–§3.6
-on `halloween-stage2`, awaiting review and a test on a real host (§5)** ·
+on `halloween-stage2`, awaiting review and a test on a real host (§8)** ·
 started 2026-11-03 · owner: Thomas Breitner
 Convention: each item has a checkbox, a *why*, a *what*, the files it touches and
 a **code budget** (rough added/removed lines, tests excluded). An item that
@@ -127,7 +127,7 @@ Ranked by impact; each one points to the plan item that addresses it.
     period (podman issue #19135). If so, every deploy SIGKILLs an in-pod
     database — recoverable, but not graceful. Must be measured on a test host
     before deciding anything; a fix would change the unit, so it must be
-    opt-in. → §5
+    opt-in. → §8
 12. `cli.py` is 1339 lines. New commands must reuse `load_project`,
     `ssh_connection_string`, `print_summary`, `resolve_exec_container` and
     stay ≤ ~40 lines each; no split of the file is planned.
@@ -188,7 +188,7 @@ CLI review (asked explicitly):
 
 ### 3.2 Faster image transfer
 
-Measured baseline first (see §6): build, save, transfer and load times and
+Measured baseline first (see §8): build, save, transfer and load times and
 bytes on the wire for one real app.
 
 - [x] **rsync delta against the previous archive.** Keep the remote archive
@@ -420,7 +420,7 @@ Kept here so the reasoning is not lost:
   `podman exec` after the health gate. Interacts with auto-rollback
   (migrations are not reversible) — needs its own design.
 - **Blue/green for stateless pods** — opt-in only; see §3.5 for the cost.
-- **Graceful stop** — depends on the podman#19135 measurement (§5).
+- **Graceful stop** — depends on the podman#19135 measurement (§8).
 - `depp init` scaffolding, multi-host, secret-manager adapters: not planned.
 
 ### CI/CD checklist (applies to every item above) — README "CI/CD" section written
@@ -453,27 +453,15 @@ Kept here so the reasoning is not lost:
 | D9 | `depp rollback` target syntax | `--to VERSION` option, prefix match; a positional would clash with the optional `DEPLOY_TOML` |
 | D10 | Image retention vs. prune | release images labelled `depp.app=<app>`; prune spares the label, retention removes unkept tags |
 
-## 5. To verify on a test host before or while implementing
+## 5. Verified without a host
 
-Verified locally (no host needed): `--syntax-check` over several playbooks
-names a missing module clearly (doctor); `log_only=True` results reach
-`ANSIBLE_LOG_PATH` and not the screen (tests/test_callback.py); release
+Verified locally: `--syntax-check` over several playbooks names a missing
+module clearly (doctor); `log_only=True` results reach `ANSIBLE_LOG_PATH` and
+not the screen, in ansible-core 2.21 (tests/test_callback.py); release
 recording, retention, rollback selection and the failed-deploy rescue run
 under real Ansible against temp dirs and a fake podman (tests/test_releases.py);
-`depp status --connection local` end to end. **Not yet run against a real
-Debian host — everything below is still open:**
-
-- rsync delta really works on OCI archives: `rsync --stats` "Matched data"
-  vs. "Literal data" on a second deploy with only the app layer changed.
-- `podman load` skips layers already in storage (fast load).
-- Does `podman kube down` honour a stop timeout / `terminationGracePeriodSeconds`,
-  or kill immediately (podman#19135)? Time a deploy with an in-pod Postgres
-  and check its log for "database system was not properly shut down".
-- `ANSIBLE_PIPELINING` with `become` on Debian 13 (`provision`).
-- `ansible-playbook --syntax-check a.yml b.yml …` names a missing module
-  clearly enough for doctor's output.
-- `display(…, log_only=True)` writes to `ANSIBLE_LOG_PATH` only, in
-  ansible-core 2.21.
+`depp status` and `deploy --check` with `--connection local`, end to end.
+Nothing has run against a real Debian host yet: that is §8.
 
 ## 6. Verification (every phase)
 
@@ -483,15 +471,7 @@ Debian host — everything below is still open:**
   `localhost` (TTY off), journal entry contents and file modes, CLI parsing
   for `rollback`/`restart`/`status`/`logs`/`-c`/`-y`/`-vv`, runner env vars
   (pipelining, callback, log path), `IdentitiesOnly` only with an existing key.
-- Manual end-to-end on a disposable Debian 13 host with `examples/wagtail-postgres`:
-  1. baseline timings (`time depp deploy -y`, bytes sent) before any change;
-  2. after §3.1/§3.2: deploy twice, compare; deploy with only `.env` changed
-     → "transfer skipped";
-  3. deploy a release whose health path fails → auto-rollback, exit 1, site
-     serves the previous release; `depp rollback` twice toggles;
-  4. `depp status`, `depp logs -f`, `depp restart`, `depp reset`, `depp restore`;
-  5. same deploy from a CI job (no TTY, fresh `$HOME`, `DEPP_SSH_KEY`,
-     `DEPP_ACTOR`) → plain output, `history.log` shows the CI actor.
+- Manual end-to-end on a real host: §8.
 
 ## 7. Suggested order
 
@@ -504,6 +484,42 @@ on a ~3 600-line base. §3.5 is the biggest piece (~240) and the most valuable.
 
 This file is kept up to date as items land: checkboxes ticked, decisions and
 measurements added, progress log appended per commit batch.
+
+## 8. Before merging `halloween-stage2`: test on a real host
+
+The branch is merged only after these pass on a disposable Debian 13 host
+with `examples/wagtail-postgres`. Measurements go into the progress log.
+
+- [ ] **Baseline**, from `main`, before switching to the branch:
+  `time depp deploy -y`, and the size of the transferred archive.
+- [ ] **rsync delta**: on the branch, deploy twice with only the app layer
+  changed in between. For the test, add `--stats` to the transfer's
+  `rsync_opts` in `deploy.yml` and run with `-vv`, which shows rsync's
+  output: "Matched data" should be far larger than "Literal data". `podman
+  load` should skip layers already in storage. Compare the times with the
+  baseline.
+- [ ] **Transfer skipped**: deploy with only `.env` changed. The output says
+  the host already has the image; save, transfer and load are skipped.
+- [ ] **Automatic rollback**: deploy a release whose health path fails. The
+  previous release is back and serving, depp exits 1, and `history.log`
+  records the failure. With `--no-rollback` the failed release keeps running.
+- [ ] **`depp rollback`**: run it twice; it switches back and forth.
+  `--to <version prefix>` picks an older release.
+- [ ] **Retention**: after six deploys, five release directories are left,
+  and only their images keep a tag. Images of other apps on the host are
+  untouched.
+- [ ] **Other commands**: `depp status`, `depp logs -f`, `depp restart`,
+  `depp reset` (stops the pod, restarts it through the health check) and
+  `depp restore` (restarts through the health check).
+- [ ] **Provision**: `depp provision` works with `ANSIBLE_PIPELINING` and
+  `become` (already on `main`, not yet run against a host).
+- [ ] **CI**: the same deploy from a CI job: no TTY, a fresh `$HOME`,
+  `DEPP_SSH_KEY` and `DEPP_ACTOR`. The output is plain, and `history.log`
+  shows the CI actor.
+- [ ] **Graceful stop (podman#19135)**, measured, not a merge blocker: time a
+  deploy with the in-pod Postgres and look in its log for "database system
+  was not properly shut down". The result decides §3.8's graceful stop; a
+  fix would change the unit, so it must be opt-in.
 
 ## Progress log
 
@@ -535,3 +551,5 @@ measurements added, progress log appended per commit batch.
   (finding 0c). The rest cherry-picked onto `halloween-stage2`, keeping
   `main`'s `[build.args]`, `Unsafe` and check-mode build. `status` and
   `restart` kept (decided 2026-12-05). §5 still open.
+- 2026-12-05 — the open host checks from §5 and §6 collected as a checklist
+  in §8.
