@@ -37,3 +37,13 @@ involved: the image is transferred directly.
 - Run `tox` before finishing. It runs `pytest`, `ruff check .`,
   `ruff format --check .` and `ansible-lint` on each supported Python. See
   the Development section of the README for setup.
+
+## Git and GitHub
+
+- Agents work in the local repository only: branches, commits, and merges
+  too. Start a branch from the current local `main` and merge it back by
+  fast-forward, so history stays one straight line.
+- The maintainer does everything on GitHub: pushing, opening and merging
+  pull requests, and commenting on or closing issues. Agents do not push or
+  use `gh` to change anything there; reading (issues, PRs, CI results) is
+  fine. When work is ready, say what to push.
