@@ -13,9 +13,8 @@ from depp.layout import (
     ENV_FILENAME,
     KUBE_MANIFEST_FILENAME,
     VHOST_SNIPPET_FILENAME,
-    default_project_root,
     display_path,
-    resolve_deploy_dir,
+    legacy_files_error,
 )
 from depp.validation import (
     MAX_DNS_LABEL_LENGTH,
@@ -99,8 +98,9 @@ class BuildConfig:
 @dataclass(frozen=True)
 class DeppConfig:
     source_path: Path
-    # Where kube.yaml, .env and vhost.conf live; see depp.layout.
-    deploy_dir: Path
+    # The directory of depp.toml, where kube.yaml, .env and vhost.conf live;
+    # see depp.layout.
+    config_dir: Path
     app: AppConfig
     host: HostConfig
     acme: AcmeConfig
@@ -145,9 +145,10 @@ class DeppConfig:
             max_length=MAX_FQDN_LENGTH if user else MAX_FQDN_LENGTH_AS_USER,
         )
         app_values = parse_app_config(app_data)
+        config_dir = source_path.parent
         project_root_value = app_data.get("project_root")
         if project_root_value is None:
-            project_root = default_project_root(source_path)
+            project_root = config_dir
         else:
             if (
                 not isinstance(project_root_value, str)
@@ -156,11 +157,13 @@ class DeppConfig:
                 raise ValueError("'project_root' in [app] must be a non-empty path")
             project_root = Path(project_root_value)
             if not project_root.is_absolute():
-                project_root = source_path.parent / project_root
+                project_root = config_dir / project_root
             project_root = project_root.resolve()
         if not project_root.is_dir():
             raise ValueError(f"project_root does not exist: {project_root}")
-        deploy_dir = resolve_deploy_dir(source_path, project_root)
+        legacy_error = legacy_files_error(config_dir, project_root)
+        if legacy_error:
+            raise ValueError(legacy_error)
 
         image_name = app_values.get("image_name", app_values["name"])
         containerfile = app_values.get("containerfile", "Containerfile")
@@ -172,7 +175,7 @@ class DeppConfig:
 
         return cls(
             source_path=source_path,
-            deploy_dir=deploy_dir,
+            config_dir=config_dir,
             app=AppConfig(
                 name=app_values["name"],
                 project_root=project_root,
@@ -198,17 +201,17 @@ class DeppConfig:
 
     @property
     def kube_manifest(self) -> Path:
-        return self.deploy_dir / KUBE_MANIFEST_FILENAME
+        return self.config_dir / KUBE_MANIFEST_FILENAME
 
     @property
     def env_file(self) -> Path:
         """Optional; its presence decides whether depp renders a ConfigMap."""
-        return self.deploy_dir / ENV_FILENAME
+        return self.config_dir / ENV_FILENAME
 
     @property
     def vhost_snippet(self) -> Path:
         """Optional Apache directives installed by ``depp provision``."""
-        return self.deploy_dir / VHOST_SNIPPET_FILENAME
+        return self.config_dir / VHOST_SNIPPET_FILENAME
 
     def display(self, path: Path) -> str:
         """A path as the operator knows it: relative to the project when inside."""

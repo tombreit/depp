@@ -5,6 +5,25 @@ not listed here keeps working unchanged; the commit history has the rest.
 
 ## Unreleased
 
+### Breaking
+
+- **The config dir.** depp reads `kube.yaml`, `.env` and `vhost.conf` from
+  the directory of `depp.toml`, wherever it is, and `[app] project_root`
+  defaults to that directory (it was `..` for a `depp.toml` in `deploy/`).
+  Per layout:
+  - `deploy/depp.toml` (the canonical layout so far): `git mv deploy depp`,
+    and add `project_root = ".."` to `[app]`. In `.containerignore` and
+    `.gitignore`, `deploy` becomes `depp`.
+  - `depp.toml` at the project root with the files in `deploy/` (0.0.1):
+    move `kube.yaml`, `.env` and `vhost.conf` next to `depp.toml`, or move
+    all four into `depp/` and add `project_root = ".."`.
+  - A separate configuration repository with the files in
+    `<project_root>/deploy/`: move those files next to `depp.toml`.
+
+  While the files are still in `<project_root>/deploy/`, depp stops with an
+  error that names the move; when the build context has no Containerfile,
+  the error suggests `project_root = ".."`.
+
 ### Worth knowing
 
 - Task lines now name what a task works on (`Ensure the release directory

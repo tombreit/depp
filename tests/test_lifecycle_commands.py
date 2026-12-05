@@ -10,8 +10,7 @@ from depp.ansible_common.inventory import DeppConfig
 def project(tmp_path, monkeypatch):
     """A loaded project and a recorder for the playbook depp would run."""
     toml_path = tmp_path / "depp.toml"
-    (tmp_path / "deploy").mkdir()
-    (tmp_path / "deploy" / "kube.yaml").write_text(
+    (tmp_path / "kube.yaml").write_text(
         "apiVersion: v1\nkind: Pod\nmetadata: {name: web}\n"
         "spec: {containers: [{name: app, image: localhost/example:latest}]}\n"
     )

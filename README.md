@@ -90,9 +90,8 @@ myproject/
     vhost.conf   # optional Apache directives for this project
 ```
 
-Projects that keep `depp.toml` at the project root next to `deploy/`, or in a
-separate configuration repository, keep working; see
-[Project Layout](#project-layout).
+The directory may also be the project root, or live outside the project, in
+a configuration repository for example; see [Project Layout](#project-layout).
 
 ### 3. Create `depp.toml`
 
@@ -100,9 +99,9 @@ separate configuration repository, keep working; see
 [app]
 # Required project slug; also the default image name.
 name = "myapp"
-# Optional. Defaults to ".." when this file lives in deploy/, else to its own
-# directory. Relative to this file, or absolute.
-# project_root = ".."
+# The build context: relative to this file, or absolute. Defaults to this
+# file's directory, so a depp/ inside the project sets "..".
+project_root = ".."
 # image_name = "myapp"
 # containerfile = "Dockerfile"  # Defaults to Containerfile.
 # The port the pod serves plain HTTP on (the app itself or a Caddy sidecar).
@@ -268,29 +267,34 @@ Multiple apps per host via distinct users/ports.
 
 ## Project Layout
 
-depp reads one directory: the one that holds `kube.yaml`, the optional `.env`
-and the optional `vhost.conf`. Where that directory is follows from where
-`depp.toml` lives — the file names themselves are fixed:
+depp reads one directory, the **config dir**: the one that holds `depp.toml`.
+`kube.yaml`, the optional `.env` and `vhost.conf`, and local backups
+(`backups/`) live next to it. The file names are fixed; where the directory
+lives is up to you:
 
-| `depp.toml` location | `project_root` default | deploy files |
-| --- | --- | --- |
-| `<project>/deploy/depp.toml` (canonical) | `..` | next to `depp.toml` |
-| `<project>/depp.toml` (0.0.1 layout) | `.` | `<project>/deploy/` |
-| elsewhere, e.g. a config repo, with `project_root` set | — | `<project_root>/deploy/` |
+| Config dir | `project_root` |
+| --- | --- |
+| `<project>/depp/` (the convention) | `".."` |
+| `<project>/` (`depp.toml` at the project root) | not needed |
+| elsewhere, e.g. a configuration repository | the project: absolute, or relative to the config dir |
 
-The rule is keyed on the directory *name* `deploy`, not on the toml being
-inside the project, so a configuration repository does not suddenly have the
-files looked up next to its toml. Local backups always land in `backups/` next
-to `depp.toml` (`deploy/backups/` in the canonical layout; gitignore it, or
-`deploy/` as a whole, since it sits beside `.env`).
+`project_root` is the container build context. It defaults to the config dir
+itself, since no directory name is special, so a config dir inside the
+project names its parent with `project_root = ".."`. When the build context
+has no Containerfile, depp's error says so.
 
-`project_root` is the container build context. Keep `deploy/` out of the image
-with a `.containerignore` (a `COPY . .` would otherwise bake `.env` into a
-layer):
+Keep the config dir out of the image with a `.containerignore` (a `COPY . .`
+would otherwise bake `.env` into a layer), and its secrets and backups out of
+git:
 
 ```txt
+# .containerignore
 .git
-/deploy
+/depp
+
+# .gitignore
+/depp/.env
+/depp/backups/
 ```
 
 ### `deploy/kube.yaml` (dev + production)

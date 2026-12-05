@@ -1,6 +1,6 @@
 # Config dir: one directory per app instance, named one way
 
-Status: **plan, for review** · started 2026-12-05 · branch `config-dir`
+Status: **2a done; 2b, 2c open** · started 2026-12-05 · branch `config-dir`
 
 ## Context
 
@@ -36,22 +36,24 @@ Budget: about +60/−70 lines of non-test code. Tests and docs move a lot of
 
 Files: `depp/layout.py`, `depp/ansible_common/inventory.py`, `depp/cli.py`.
 
-- [ ] Remove `DEPLOY_DIR_NAME`, `is_deploy_dir_layout`,
+- [x] Remove `DEPLOY_DIR_NAME`, `is_deploy_dir_layout`,
   `default_project_root` and `resolve_deploy_dir` from `layout.py`.
-- [ ] Rename `DeppConfig.deploy_dir` to `config_dir` (`source_path.parent`).
+- [x] Rename `DeppConfig.deploy_dir` to `config_dir` (`source_path.parent`).
   `project_root` defaults to `config_dir`; an explicit value is relative to
   the config dir, as today.
-- [ ] Migration error in `DeppConfig.from_mapping`. When `kube.yaml` is not
+- [x] Migration error in `DeppConfig.from_mapping`. When `kube.yaml` is not
   in the config dir but `<project_root>/deploy/kube.yaml` exists, depp stops
   and names the move: put `kube.yaml`, `.env` and `vhost.conf` next to
   `depp.toml`. This catches the 0.0.1 root-toml layout and a separate
   config repo.
-- [ ] Build hint in `resolve_containerfile` (`cli.py`). When `project_root`
+- [x] Build hint in `resolve_containerfile` (`cli.py`). When `project_root`
   is the config dir and the Containerfile is missing, the error adds: set
   `project_root = ".."` in [app] when the config dir sits inside the
   project. This catches today's `deploy/` layout once it is run with
   `-c deploy`.
-- [ ] Rewrite `tests/test_layout.py` for: in-project `depp/` with `..`; a
+- [x] The example's `depp.toml`, README "Project Layout" and UPGRADING.md
+  (Breaking) follow; the test fixtures move their files next to the toml.
+- [x] Rewrite `tests/test_layout.py` for: in-project `depp/` with `..`; a
   toml at the project root; an external dir with an absolute
   `project_root`; the migration error; the hint.
 

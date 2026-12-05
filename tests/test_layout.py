@@ -2,8 +2,11 @@
 
 from pathlib import Path
 
+import pytest
+
 from depp import layout
 from depp.ansible_common.inventory import DeppConfig
+from depp.cli import resolve_containerfile
 
 
 def base_mapping(**app):
@@ -14,45 +17,32 @@ def base_mapping(**app):
     }
 
 
-def test_default_project_root_is_parent_for_deploy_dir_layout(tmp_path):
-    toml = tmp_path / "project" / "deploy" / "depp.toml"
-    toml.parent.mkdir(parents=True)
-
-    assert layout.default_project_root(toml) == (tmp_path / "project").resolve()
-
-
-def test_default_project_root_is_toml_dir_otherwise(tmp_path):
-    toml = tmp_path / "project" / "depp.toml"
-    toml.parent.mkdir(parents=True)
-
-    assert layout.default_project_root(toml) == (tmp_path / "project").resolve()
-
-
-def test_deploy_dir_is_toml_dir_in_deploy_layout(tmp_path):
+def test_in_project_config_dir_builds_the_parent(tmp_path):
     project = tmp_path / "project"
-    (project / "deploy").mkdir(parents=True)
-    config = DeppConfig.from_mapping(project / "deploy" / "depp.toml", base_mapping())
-
-    assert config.app.project_root == project.resolve()
-    assert config.deploy_dir == (project / "deploy").resolve()
-    assert config.kube_manifest == config.deploy_dir / "kube.yaml"
-    assert config.env_file == config.deploy_dir / ".env"
-    assert config.vhost_snippet == config.deploy_dir / "vhost.conf"
-
-
-def test_deploy_dir_is_project_root_deploy_for_root_toml(tmp_path):
-    """The 0.0.1 layout: depp.toml at the project root, files in deploy/."""
-    project = tmp_path / "project"
-    project.mkdir()
+    (project / "depp").mkdir(parents=True)
     config = DeppConfig.from_mapping(
-        project / "depp.toml", base_mapping(project_root=".")
+        project / "depp" / "depp.toml", base_mapping(project_root="..")
     )
 
-    assert config.deploy_dir == (project / "deploy").resolve()
+    assert config.app.project_root == project.resolve()
+    assert config.config_dir == (project / "depp").resolve()
+    assert config.kube_manifest == config.config_dir / "kube.yaml"
+    assert config.env_file == config.config_dir / ".env"
+    assert config.vhost_snippet == config.config_dir / "vhost.conf"
 
 
-def test_separate_config_repo_keeps_project_root_deploy(tmp_path):
-    """A toml outside the project still finds the files in the project."""
+def test_project_root_defaults_to_the_config_dir(tmp_path):
+    """No directory name is special: depp/ without project_root builds itself."""
+    config_dir = tmp_path / "project" / "depp"
+    config_dir.mkdir(parents=True)
+    config = DeppConfig.from_mapping(config_dir / "depp.toml", base_mapping())
+
+    assert config.app.project_root == config_dir.resolve()
+    assert config.config_dir == config_dir.resolve()
+
+
+def test_external_config_dir_keeps_its_files(tmp_path):
+    """A config dir outside the project has the files next to its toml."""
     src = tmp_path / "src" / "app"
     cfg = tmp_path / "cfg" / "app"
     src.mkdir(parents=True)
@@ -62,7 +52,41 @@ def test_separate_config_repo_keeps_project_root_deploy(tmp_path):
     )
 
     assert config.app.project_root == src.resolve()
-    assert config.deploy_dir == (src / "deploy").resolve()
+    assert config.kube_manifest == cfg.resolve() / "kube.yaml"
+
+
+@pytest.mark.parametrize("toml_dir", ["project", "cfg"])
+def test_files_left_in_project_deploy_dir_name_the_move(tmp_path, toml_dir):
+    """The 0.0.1 root toml and a separate config repo kept them in deploy/."""
+    project = tmp_path / "project"
+    (project / "deploy").mkdir(parents=True)
+    (project / "deploy" / "kube.yaml").write_text("")
+    (tmp_path / toml_dir).mkdir(exist_ok=True)
+
+    with pytest.raises(ValueError, match="Move kube.yaml, .env and vhost.conf there"):
+        DeppConfig.from_mapping(
+            tmp_path / toml_dir / "depp.toml", base_mapping(project_root=str(project))
+        )
+
+
+def test_missing_containerfile_in_the_config_dir_names_project_root(tmp_path):
+    config_dir = tmp_path / "project" / "deploy"
+    config_dir.mkdir(parents=True)
+    config = DeppConfig.from_mapping(config_dir / "depp.toml", base_mapping())
+
+    with pytest.raises(ValueError, match=r'set project_root = "\.\." in \[app\]'):
+        resolve_containerfile(config.app.project_root, config)
+
+
+def test_missing_containerfile_elsewhere_has_no_hint(tmp_path):
+    project = tmp_path / "project"
+    (project / "depp").mkdir(parents=True)
+    config = DeppConfig.from_mapping(
+        project / "depp" / "depp.toml", base_mapping(project_root="..")
+    )
+
+    with pytest.raises(ValueError, match=r"Containerfile not found: [^;]*$"):
+        resolve_containerfile(config.app.project_root, config)
 
 
 def test_find_default_toml_prefers_deploy_dir(tmp_path):

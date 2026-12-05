@@ -489,7 +489,13 @@ def resolve_containerfile(project_root: Path, config: DeppConfig) -> Path:
     if not containerfile.is_relative_to(project_root):
         raise ValueError("'containerfile' in [app] must stay inside project_root")
     if not containerfile.is_file():
-        raise ValueError(f"Containerfile not found: {containerfile}")
+        hint = ""
+        if project_root == config.config_dir:
+            hint = (
+                "; project_root, the build context, is the config dir. For a "
+                'config dir inside the project, set project_root = ".." in [app]'
+            )
+        raise ValueError(f"Containerfile not found: {containerfile}{hint}")
     return containerfile
 
 

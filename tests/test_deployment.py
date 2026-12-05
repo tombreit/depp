@@ -28,12 +28,13 @@ DEPLOY_MANIFEST = {
 }
 
 
-def write_project(project_root, env_contents):
-    deploy_dir = project_root / "deploy"
-    deploy_dir.mkdir(parents=True)
+def write_project(config_dir, project_root, env_contents):
+    """A project with a Containerfile, and kube.yaml and .env in its config dir."""
+    config_dir.mkdir(parents=True, exist_ok=True)
+    project_root.mkdir(parents=True, exist_ok=True)
     (project_root / "Containerfile").write_text("FROM scratch\n")
-    (deploy_dir / "kube.yaml").write_text(yaml.safe_dump(DEPLOY_MANIFEST))
-    (deploy_dir / ".env").write_text(env_contents)
+    (config_dir / "kube.yaml").write_text(yaml.safe_dump(DEPLOY_MANIFEST))
+    (config_dir / ".env").write_text(env_contents)
 
 
 def make_config(toml_path, data):
@@ -49,7 +50,7 @@ def test_deployment_routes_configmap_through_private_vars(
     tmp_path, monkeypatch, capsys
 ):
     project_root = tmp_path / "project"
-    write_project(project_root, "SECRET_KEY=do-not-expose\n")
+    write_project(tmp_path, project_root, "SECRET_KEY=do-not-expose\n")
 
     toml_path = tmp_path / "depp.toml"
     toml_data = {
@@ -99,9 +100,7 @@ def test_deployment_routes_configmap_through_private_vars(
     assert result == 0
     assert "configmap_yaml" not in captured["extra_vars"]
     assert captured["extra_vars"]["auto_rollback"] is True
-    assert captured["extra_vars"]["local_kube_file"] == str(
-        project_root / "deploy" / "kube.yaml"
-    )
+    assert captured["extra_vars"]["local_kube_file"] == str(tmp_path / "kube.yaml")
     assert "do-not-expose" in captured["private_vars"]["configmap_yaml"]
     # Rendered by Ansible otherwise: a secret containing {# would be cut.
     assert isinstance(captured["private_vars"]["configmap_yaml"], Unsafe)
@@ -115,7 +114,7 @@ def test_deployment_routes_configmap_through_private_vars(
 def test_deployment_passes_commit_and_image_version(tmp_path, monkeypatch, dirty):
     commit = "a" * 40
     project_root = tmp_path / "project"
-    write_project(project_root, "SECRET_KEY=irrelevant\n")
+    write_project(tmp_path, project_root, "SECRET_KEY=irrelevant\n")
 
     toml_path = tmp_path / "depp.toml"
     toml_data = {
@@ -357,7 +356,7 @@ def test_dirty_deployment_requires_explicit_override(tmp_path, monkeypatch, caps
 
 def test_invalid_env_fails_before_allocating_archive(tmp_path, monkeypatch, capsys):
     project_root = tmp_path / "project"
-    write_project(project_root, "INVALID LINE\n")
+    write_project(tmp_path, project_root, "INVALID LINE\n")
 
     toml_path = tmp_path / "depp.toml"
     toml_data = {
@@ -402,15 +401,14 @@ def test_invalid_env_fails_before_allocating_archive(tmp_path, monkeypatch, caps
     )
 
     assert result == 1
-    assert "deploy/.env" in capsys.readouterr().err
+    assert f"{tmp_path / '.env'}:1:" in capsys.readouterr().err
 
 
 def test_missing_containerfile_is_clean_deployment_error(tmp_path, monkeypatch, capsys):
     project_root = tmp_path / "project"
-    deploy_dir = project_root / "deploy"
-    deploy_dir.mkdir(parents=True)
-    (deploy_dir / "kube.yaml").write_text(yaml.safe_dump(DEPLOY_MANIFEST))
-    (deploy_dir / ".env").write_text("KEY=value\n")
+    project_root.mkdir()
+    (tmp_path / "kube.yaml").write_text(yaml.safe_dump(DEPLOY_MANIFEST))
+    (tmp_path / ".env").write_text("KEY=value\n")
     toml_path = tmp_path / "depp.toml"
     toml_data = {
         "app": {"name": "example", "project_root": str(project_root)},
@@ -452,13 +450,13 @@ def test_missing_containerfile_is_clean_deployment_error(tmp_path, monkeypatch, 
     assert "Containerfile not found" in capsys.readouterr().err
 
 
-def test_deploy_dir_layout_resolves_files_next_to_the_toml(
+def test_in_project_config_dir_resolves_files_next_to_the_toml(
     tmp_path, monkeypatch, capsys
 ):
-    """deploy/depp.toml with kube.yaml and .env beside it, no project_root."""
+    """depp/depp.toml with kube.yaml and .env beside it, project_root ".."."""
     project_root = tmp_path / "project"
-    write_project(project_root, "KEY=value\n")
-    toml_path = project_root / "deploy" / "depp.toml"
+    write_project(project_root / "depp", project_root, "KEY=value\n")
+    toml_path = project_root / "depp" / "depp.toml"
     captured = {}
 
     monkeypatch.setattr(
@@ -469,7 +467,7 @@ def test_deploy_dir_layout_resolves_files_next_to_the_toml(
             make_config(
                 toml_path,
                 {
-                    "app": {"name": "example"},
+                    "app": {"name": "example", "project_root": ".."},
                     "build": {
                         "args": {"SITE_URL": "https://example.org", "LIST": "a, b"}
                     },
@@ -509,10 +507,10 @@ def test_deploy_dir_layout_resolves_files_next_to_the_toml(
     assert result == 0
     assert captured["extra_vars"]["local_repo_path"] == str(project_root.resolve())
     assert captured["extra_vars"]["local_kube_file"] == str(
-        (project_root / "deploy" / "kube.yaml").resolve()
+        (project_root / "depp" / "kube.yaml").resolve()
     )
     out = capsys.readouterr().out
-    assert "Env file:   deploy/.env" in out
-    assert "Kube:       deploy/kube.yaml" in out
+    assert "Env file:   depp/.env" in out
+    assert "Kube:       depp/kube.yaml" in out
     # One per line, aligned with the other values: a value may hold commas.
     assert "Build args: SITE_URL=https://example.org\n              LIST=a, b\n" in out

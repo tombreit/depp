@@ -93,9 +93,8 @@ def test_provisioning_summary_names_the_explicit_user(tmp_path, monkeypatch, cap
 
 
 def write_snippet(tmp_path, contents):
-    deploy_dir = tmp_path / "deploy"
-    deploy_dir.mkdir(exist_ok=True)
-    snippet = deploy_dir / "vhost.conf"
+    """vhost.conf in the config dir, next to depp.toml."""
+    snippet = tmp_path / "vhost.conf"
     snippet.write_text(contents)
     return snippet
 
@@ -108,7 +107,7 @@ def test_provisioning_passes_snippet_path_as_extra_var(tmp_path, monkeypatch, ca
 
     assert captured["extra_vars"] == {"vhost_extra_src": str(snippet)}
     out = capsys.readouterr().out
-    assert "deploy/vhost.conf" in out
+    assert "Install Apache vhost snippet vhost.conf →" in out
     assert "/etc/apache2/depp/example.com.vhost.conf" in out
 
 

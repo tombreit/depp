@@ -1,29 +1,25 @@
 """Where depp looks for a project's deployment files.
 
-depp keeps everything it needs in one directory so it does not creep into the
-project it deploys. The canonical layout puts that directory, ``deploy/``,
-inside the project with ``depp.toml`` in it::
+The config dir is the directory that holds ``depp.toml``. ``kube.yaml``, the
+optional ``.env`` and ``vhost.conf``, and local backups live next to it,
+wherever it is: inside the project (``depp/`` by convention), at its root,
+or anywhere else on disk::
 
     myproject/
       Containerfile
-      deploy/
-        depp.toml      # project_root defaults to ".."
+      depp/
+        depp.toml      # project_root = ".."
         kube.yaml
         .env           # optional secrets
         vhost.conf     # optional Apache directives
 
-Two older layouts keep working unchanged: ``depp.toml`` at the project root
-next to a ``deploy/`` directory, and ``depp.toml`` in a separate configuration
-repository pointing at the project with ``project_root``. In both, the files
-live in ``<project_root>/deploy/``.
-
-The rule is keyed on the toml's directory *name*, not on whether it differs
-from ``project_root``, so a separate configuration repository does not
-suddenly have its own files looked up next to the toml.
+``[app] project_root``, the build context, defaults to the config dir
+itself: no directory name is special.
 """
 
 from pathlib import Path
 
+# Older depp's directory for these files; named by the errors that ask to move.
 DEPLOY_DIR_NAME = "deploy"
 TOML_FILENAME = "depp.toml"
 KUBE_MANIFEST_FILENAME = "kube.yaml"
@@ -31,25 +27,18 @@ ENV_FILENAME = ".env"
 VHOST_SNIPPET_FILENAME = "vhost.conf"
 
 
-def is_deploy_dir_layout(toml_path: Path) -> bool:
-    """True when depp.toml sits in a directory literally named ``deploy``."""
-    return toml_path.resolve().parent.name == DEPLOY_DIR_NAME
-
-
-def default_project_root(toml_path: Path) -> Path:
-    """The project root when ``[app] project_root`` is absent.
-
-    ``..`` for the deploy-dir layout, the toml's own directory otherwise.
-    """
-    toml_dir = toml_path.resolve().parent
-    return toml_dir.parent if is_deploy_dir_layout(toml_path) else toml_dir
-
-
-def resolve_deploy_dir(toml_path: Path, project_root: Path) -> Path:
-    """The directory holding kube.yaml, .env and vhost.conf."""
-    if is_deploy_dir_layout(toml_path):
-        return toml_path.resolve().parent
-    return project_root / DEPLOY_DIR_NAME
+def legacy_files_error(config_dir: Path, project_root: Path) -> str | None:
+    """Why the files must move, when they are still where older depp kept them."""
+    legacy = project_root / DEPLOY_DIR_NAME
+    if (config_dir / KUBE_MANIFEST_FILENAME).is_file() or not (
+        legacy / KUBE_MANIFEST_FILENAME
+    ).is_file():
+        return None
+    return (
+        f"{KUBE_MANIFEST_FILENAME} must sit next to {TOML_FILENAME}, in {config_dir}; "
+        f"it is in {legacy}. Move {KUBE_MANIFEST_FILENAME}, {ENV_FILENAME} and "
+        f"{VHOST_SNIPPET_FILENAME} there (see UPGRADING.md)."
+    )
 
 
 def find_default_toml(cwd: Path) -> Path | None:

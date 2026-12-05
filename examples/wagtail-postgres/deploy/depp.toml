@@ -1,6 +1,7 @@
 [app]
 name = "wagtail-demo"
-# project_root defaults to ".." because this file lives in deploy/.
+# The build context: the project, one level up from this config dir.
+project_root = ".."
 # image_name defaults to name ("wagtail-demo"); the kube.yaml and `depp exec`
 # both rely on that, so leave it unless you know why you're changing it.
 
