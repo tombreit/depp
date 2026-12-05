@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import platform
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -18,6 +19,8 @@ BUNDLED_PLAYBOOKS = sorted(Path(__file__).resolve().parent.glob("ansible_*/*.yml
 # A floor, not an exact match: depp uses stable collection APIs, so a newer
 # Ansible major should not make `depp doctor` report a hard failure.
 MINIMUM_ANSIBLE_MAJOR = 14
+# Lines of Ansible's output doctor shows under a failed check.
+OUTPUT_TAIL_LINES = 20
 
 
 @dataclass(frozen=True)
@@ -25,6 +28,8 @@ class DoctorCheck:
     name: str
     ok: bool
     detail: str
+    # What the check's command printed, shown under a failed check.
+    output: str = ""
 
 
 def control_node_checks(*, connection: str) -> list[DoctorCheck]:
@@ -43,7 +48,7 @@ def control_node_checks(*, connection: str) -> list[DoctorCheck]:
                 name="Ansible package",
                 ok=ansible_major >= MINIMUM_ANSIBLE_MAJOR,
                 detail=(
-                    ansible_version
+                    f"{ansible_version} on Python {platform.python_version()}"
                     if ansible_major >= MINIMUM_ANSIBLE_MAJOR
                     else f"{ansible_version}; needs {MINIMUM_ANSIBLE_MAJOR}.x or newer"
                 ),
@@ -80,7 +85,15 @@ def bundled_playbooks_check() -> DoctorCheck:
     if result.returncode == 0:
         return DoctorCheck("Bundled playbooks", True, "all modules available")
     # Python warnings (a deprecation in a dependency) can come first on stderr;
-    # the line worth showing is Ansible's own error.
-    lines = result.stderr.strip().splitlines() or ["syntax check failed"]
+    # the line worth showing is Ansible's own error. When Ansible crashes
+    # instead (a Python it does not support), there is no such line and the
+    # traceback ends with the exception.
+    lines = (result.stderr.strip() or result.stdout.strip()).splitlines()
+    lines = lines or ["syntax check failed"]
     errors = [line for line in lines if "ERROR" in line]
-    return DoctorCheck("Bundled playbooks", False, (errors or lines)[0])
+    return DoctorCheck(
+        "Bundled playbooks",
+        False,
+        errors[0] if errors else lines[-1].strip(),
+        output="\n".join(lines[-OUTPUT_TAIL_LINES:]),
+    )

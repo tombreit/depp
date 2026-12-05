@@ -628,8 +628,10 @@ Runs non-mutating deployment-readiness checks:
 
 - validates `depp.toml`, the Containerfile, `deploy/kube.yaml`, and `.env`;
 - checks Git HEAD and working-tree state;
-- checks required control-node executables, Ansible 14 or newer, and every collection
-  module used by the bundled playbooks;
+- checks required control-node executables, Ansible 14 or newer (and the
+  Python it runs on), and every collection module used by the bundled
+  playbooks; when Ansible fails, doctor shows its error and the end of its
+  output;
 - connects through the configured connection and host-key policy;
 - verifies target rsync, rootless Podman, and the user systemd manager.
 

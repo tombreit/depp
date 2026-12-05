@@ -132,6 +132,43 @@ def test_bundled_playbooks_check_skips_warnings_before_the_error(monkeypatch):
     assert check.detail.startswith("[ERROR]: couldn't resolve")
 
 
+def test_bundled_playbooks_check_shows_why_ansible_crashed(monkeypatch):
+    # Issue #4: Ansible 14 on Python 3.15 crashed at startup; doctor showed
+    # only "Traceback (most recent call last):".
+    stderr = (
+        "Traceback (most recent call last):\n"
+        '  File "/usr/lib/python3.15/site-packages/ansible/cli/__init__.py"\n'
+        "AttributeError: module 'dataclasses' has no attribute '_is_type'\n"
+    )
+
+    def fake_run(command, **kwargs):
+        return subprocess.CompletedProcess(command, 1, "", stderr)
+
+    monkeypatch.setattr(doctor.subprocess, "run", fake_run)
+
+    check = doctor.bundled_playbooks_check()
+
+    assert not check.ok
+    assert check.detail.startswith("AttributeError: module 'dataclasses'")
+    assert check.output.startswith("Traceback (most recent call last):")
+
+
+def test_ansible_package_check_names_the_python(monkeypatch):
+    monkeypatch.setattr(doctor, "version", lambda _name: "14.0.0")
+    monkeypatch.setattr(doctor.platform, "python_version", lambda: "3.15.0")
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(
+        doctor.subprocess,
+        "run",
+        lambda command, **_kwargs: subprocess.CompletedProcess(command, 0),
+    )
+
+    checks = doctor.control_node_checks(connection="local")
+
+    package = next(check for check in checks if check.name == "Ansible package")
+    assert package.detail == "14.0.0 on Python 3.15.0"
+
+
 def doctor_args(tmp_path, *, allow_dirty=False):
     return Namespace(
         toml_file=tmp_path / "depp.toml",
@@ -240,3 +277,22 @@ def test_doctor_rejects_permissive_env_file(tmp_path, monkeypatch):
     )
 
     assert cli.run_doctor(doctor_args(tmp_path)) == cli.EXIT_ERROR
+
+
+def test_doctor_prints_the_output_of_a_failed_check(tmp_path, monkeypatch, capsys):
+    prepare_doctor(
+        monkeypatch,
+        tmp_path,
+        checks=[
+            doctor.DoctorCheck(
+                "Bundled playbooks",
+                False,
+                "AttributeError: boom",
+                output="Traceback (most recent call last):\nAttributeError: boom",
+            )
+        ],
+    )
+
+    assert cli.run_doctor(doctor_args(tmp_path)) == cli.EXIT_ERROR
+    stderr = capsys.readouterr().err
+    assert "Bundled playbooks:\n  Traceback (most recent call last):" in stderr

@@ -1203,6 +1203,12 @@ def run_doctor(args: argparse.Namespace) -> int:
     ]
     print_summary("depp doctor", lines)
 
+    for check in checks:
+        if not check.ok and check.output:
+            print(f"\n{check.name}:", file=sys.stderr)
+            for line in check.output.splitlines():
+                print(f"  {line}", file=sys.stderr)
+
     if any(not check.ok for check in checks):
         print("Error: Control-node requirements are not satisfied.", file=sys.stderr)
         return EXIT_ERROR
