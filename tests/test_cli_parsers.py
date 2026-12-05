@@ -272,14 +272,13 @@ def test_exec_accepts_config_before_the_command():
     assert args.exec_command == ["ls", "-la"]
 
 
-def test_config_given_twice_is_a_usage_error(capsys):
+def test_config_given_twice_is_a_usage_error():
     args = parse_args(["deploy", "a/depp.toml", "-c", "b/depp.toml"])
 
-    with pytest.raises(SystemExit) as exit_info:
+    with pytest.raises(cli.CommandError, match="once") as error:
         cli.resolve_toml_path(args)
 
-    assert exit_info.value.code == cli.EXIT_USAGE
-    assert "once" in capsys.readouterr().err
+    assert error.value.code == cli.EXIT_USAGE
 
 
 @pytest.mark.parametrize(("flags", "level"), [([], 0), (["-v"], 1), (["-vv"], 2)])

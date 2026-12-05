@@ -107,13 +107,13 @@ def test_load_project_prints_deprecation_once(tmp_path, monkeypatch, capsys):
     assert err.count("caddy_host_port is deprecated") == 1
 
 
-def test_resolve_toml_path_errors_when_nothing_found(tmp_path, monkeypatch, capsys):
+def test_resolve_toml_path_errors_when_nothing_found(tmp_path, monkeypatch):
     monkeypatch.setattr(cli.Path, "cwd", classmethod(lambda _cls: tmp_path))
 
-    with pytest.raises(SystemExit, match=str(cli.EXIT_ERROR)):
+    with pytest.raises(cli.CommandError, match="deploy/depp.toml") as error:
         cli.resolve_toml_path(Namespace(toml_file=None))
 
-    assert "deploy/depp.toml" in capsys.readouterr().err
+    assert error.value.code == cli.EXIT_ERROR
 
 
 def test_resolve_toml_path_finds_deploy_dir_toml(tmp_path, monkeypatch):

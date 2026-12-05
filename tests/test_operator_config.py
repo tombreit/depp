@@ -2,7 +2,7 @@
 
 import pytest
 
-from depp.cli import load_operator_acme, operator_config_path
+from depp.cli import CommandError, load_operator_acme, operator_config_path
 
 FQDN = "myapp.example.com"
 PROD_CA = "https://acme-v02.api.letsencrypt.org/directory"
@@ -26,7 +26,7 @@ def test_missing_default_path_returns_empty():
 
 
 def test_missing_explicit_path_exits(tmp_path):
-    with pytest.raises(SystemExit):
+    with pytest.raises(CommandError, match="not found"):
         load_operator_acme(tmp_path / "nope.toml")
 
 
@@ -70,14 +70,14 @@ def test_default_path_used_when_present(tmp_path, monkeypatch):
 
 def test_unparsable_file_exits(tmp_path):
     path = write_config(tmp_path, "[unclosed\n")
-    with pytest.raises(SystemExit):
+    with pytest.raises(CommandError, match="failed to parse"):
         load_operator_acme(path)
 
 
 def test_non_table_acme_exits(tmp_path):
     path = write_config(tmp_path, 'acme = "invalid"\n')
 
-    with pytest.raises(SystemExit):
+    with pytest.raises(CommandError, match="must be a table"):
         load_operator_acme(path)
 
 

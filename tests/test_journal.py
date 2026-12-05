@@ -69,6 +69,16 @@ def test_failed_command_that_exits_is_recorded(monkeypatch):
     assert journal_lines()[0]["exit"] == cli.EXIT_ERROR
 
 
+def test_helper_error_is_printed_and_recorded(monkeypatch, capsys):
+    # Helpers raise CommandError; main() prints it and exits with its code.
+    def handler(_args):
+        raise cli.CommandError("give the configuration file once", cli.EXIT_USAGE)
+
+    assert run_main(monkeypatch, handler) == cli.EXIT_USAGE
+    assert "Error: give the configuration file once" in capsys.readouterr().err
+    assert journal_lines()[0]["exit"] == cli.EXIT_USAGE
+
+
 def test_unwritable_journal_only_warns(monkeypatch, tmp_path, capsys):
     blocker = tmp_path / "not-a-directory"
     blocker.write_text("")

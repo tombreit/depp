@@ -68,7 +68,19 @@ EXIT_USAGE = 2
 EXIT_INTERRUPTED = 130
 
 
-class ConfirmationUnavailableError(RuntimeError):
+class CommandError(Exception):
+    """A command cannot go on; main() prints the message and exits with code.
+
+    Helpers raise it instead of calling sys.exit(), so the exit status and the
+    "Error:" prefix are decided in one place.
+    """
+
+    def __init__(self, message: str, code: int = EXIT_ERROR):
+        super().__init__(message)
+        self.code = code
+
+
+class ConfirmationUnavailableError(CommandError):
     """Raised when a command needs confirmation but stdin cannot provide it."""
 
 
@@ -93,18 +105,16 @@ def load_toml_config(toml_path: Path) -> dict:
     """Load and parse the TOML configuration file.
 
     Raises:
-        SystemExit: If the file is missing or cannot be parsed.
+        CommandError: If the file is missing or cannot be parsed.
     """
     if not toml_path.exists():
-        print(f"Error: Configuration file not found: {toml_path}", file=sys.stderr)
-        sys.exit(EXIT_ERROR)
+        raise CommandError(f"Configuration file not found: {toml_path}")
 
     try:
         with toml_path.open("rb") as fh:
             return tomllib.load(fh)
     except Exception as e:
-        print(f"Error: Failed to parse TOML file: {e}", file=sys.stderr)
-        sys.exit(EXIT_ERROR)
+        raise CommandError(f"Failed to parse TOML file: {e}") from e
 
 
 def build_inventory_or_exit(builder, *args):
@@ -117,31 +127,26 @@ def build_inventory_or_exit(builder, *args):
     try:
         return builder(*args)
     except ValueError as e:
-        print(f"Error: {e}", file=sys.stderr)
-        sys.exit(EXIT_ERROR)
+        raise CommandError(str(e)) from e
 
 
 def resolve_toml_path(args: argparse.Namespace) -> Path:
     """The depp.toml to use: the given path, else the first default found."""
     option = getattr(args, "config", None)
     if option is not None and args.toml_file is not None:
-        print(
-            "Error: give the configuration file once, either as DEPLOY_TOML "
-            "or with --config",
-            file=sys.stderr,
+        raise CommandError(
+            "give the configuration file once, either as DEPLOY_TOML or with --config",
+            EXIT_USAGE,
         )
-        sys.exit(EXIT_USAGE)
     given = option or args.toml_file
     if given is not None:
         return given.resolve()
     found = find_default_toml(Path.cwd())
     if found is None:
-        print(
-            "Error: no configuration file given and none found at "
-            f"{DEPLOY_DIR_NAME}/{TOML_FILENAME} or {TOML_FILENAME}",
-            file=sys.stderr,
+        raise CommandError(
+            "no configuration file given and none found at "
+            f"{DEPLOY_DIR_NAME}/{TOML_FILENAME} or {TOML_FILENAME}"
         )
-        sys.exit(EXIT_ERROR)
     return found.resolve()
 
 
@@ -166,8 +171,7 @@ def load_operator_acme(path: Path | None) -> dict:
     cfg = (path or operator_config_path()).expanduser()
     if not cfg.is_file():
         if explicit:
-            print(f"Error: operator config not found: {cfg}", file=sys.stderr)
-            sys.exit(EXIT_ERROR)
+            raise CommandError(f"operator config not found: {cfg}")
         return {}
     if cfg.stat().st_mode & 0o077:
         print(
@@ -179,14 +183,10 @@ def load_operator_acme(path: Path | None) -> dict:
         with cfg.open("rb") as fh:
             data = tomllib.load(fh)
     except Exception as e:
-        print(f"Error: failed to parse operator config {cfg}: {e}", file=sys.stderr)
-        sys.exit(EXIT_ERROR)
+        raise CommandError(f"failed to parse operator config {cfg}: {e}") from e
     acme = data.get("acme", {})
     if not isinstance(acme, dict):
-        print(
-            f"Error: [acme] in operator config {cfg} must be a table", file=sys.stderr
-        )
-        sys.exit(EXIT_ERROR)
+        raise CommandError(f"[acme] in operator config {cfg} must be a table")
     return acme
 
 
@@ -207,8 +207,7 @@ def load_project(args: argparse.Namespace) -> tuple[Path, DeppConfig, str, str]:
     try:
         config = DeppConfig.from_mapping(toml_path, toml_data)
     except ValueError as error:
-        print(f"Error: {error}", file=sys.stderr)
-        sys.exit(EXIT_ERROR)
+        raise CommandError(str(error)) from error
     for notice in config.deprecations:
         if notice not in _PRINTED_DEPRECATIONS:
             _PRINTED_DEPRECATIONS.add(notice)
@@ -433,14 +432,11 @@ def get_git_info(project_root: Path) -> tuple[str, str]:
 
         return commit_hash, commit_message
     except FileNotFoundError:
-        print("Error: git executable not found.", file=sys.stderr)
-        sys.exit(EXIT_ERROR)
+        raise CommandError("git executable not found.") from None
     except subprocess.CalledProcessError:
-        print(
-            "Error: Could not determine git HEAD in project directory.",
-            file=sys.stderr,
-        )
-        sys.exit(EXIT_ERROR)
+        raise CommandError(
+            "Could not determine git HEAD in project directory."
+        ) from None
 
 
 def check_git_dirty(project_root: Path) -> bool:
@@ -778,8 +774,7 @@ def backup_volumes(toml_path: Path, config: DeppConfig) -> tuple[str, list[str]]
     try:
         pod_name, _containers, pvcs = parse_kube_manifest(config.kube_manifest)
     except ManifestError as error:
-        print(f"Error: {error}", file=sys.stderr)
-        sys.exit(EXIT_ERROR)
+        raise CommandError(str(error)) from error
     return pod_name, pvcs
 
 
@@ -789,12 +784,10 @@ def pvc_volumes_or_exit(
     """Resolve the pod name and PVC volumes, exiting when the pod declares none."""
     pod_name, volumes = backup_volumes(toml_path, config)
     if not volumes:
-        print(
-            "Error: No persistentVolumeClaims declared in "
-            f"{config.display(config.kube_manifest)} — nothing to {verb}.",
-            file=sys.stderr,
+        raise CommandError(
+            "No persistentVolumeClaims declared in "
+            f"{config.display(config.kube_manifest)} — nothing to {verb}."
         )
-        sys.exit(EXIT_ERROR)
     return pod_name, volumes
 
 
@@ -1072,18 +1065,15 @@ def resolve_exec_container(
     try:
         pod_name, containers, _pvcs = parse_kube_manifest(config.kube_manifest)
     except ManifestError as error:
-        print(f"Error: {error}", file=sys.stderr)
-        sys.exit(EXIT_ERROR)
+        raise CommandError(str(error)) from error
 
     if requested:
         if requested not in containers:
-            print(
-                f"Error: container '{requested}' not found in "
+            raise CommandError(
+                f"container '{requested}' not found in "
                 f"{config.display(config.kube_manifest)}. "
-                f"Available containers: {', '.join(containers)}",
-                file=sys.stderr,
+                f"Available containers: {', '.join(containers)}"
             )
-            sys.exit(EXIT_ERROR)
         return f"{pod_name}-{requested}"
 
     if len(containers) == 1:
@@ -1091,12 +1081,10 @@ def resolve_exec_container(
     if "app" in containers:
         return f"{pod_name}-app"
 
-    print(
-        "Error: the pod defines several containers and none is named 'app'; "
-        f"pick one with --container. Available: {', '.join(containers)}",
-        file=sys.stderr,
+    raise CommandError(
+        "the pod defines several containers and none is named 'app'; "
+        f"pick one with --container. Available: {', '.join(containers)}"
     )
-    sys.exit(EXIT_ERROR)
 
 
 def run_exec_command(args: argparse.Namespace) -> int:
@@ -1627,15 +1615,15 @@ def main() -> None:
             run_log = journal.run_log_path(args.command, started)
             log_runs_to(run_log)
         exit_code = args.handler(args)
-    except ConfirmationUnavailableError as error:
+    except CommandError as error:
         print(f"Error: {error}", file=sys.stderr)
-        exit_code = EXIT_ERROR
+        exit_code = error.code
     except KeyboardInterrupt:
         print("Interrupted.", file=sys.stderr)
         exit_code = EXIT_INTERRUPTED
     except SystemExit as error:
-        # Helpers exit after printing their error; usage errors and --help
-        # (no args yet) are not commands and leave no journal line.
+        # argparse exits on usage errors and --help (no args yet): not
+        # commands, so no journal line.
         if args is None:
             raise
         exit_code = error.code if isinstance(error.code, int) else EXIT_ERROR

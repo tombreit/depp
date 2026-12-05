@@ -110,14 +110,14 @@ def test_operator_acme_override_rejects_unknown_key(tmp_path):
         config.with_acme_overrides({"certificate_url": "https://example.com"})
 
 
-def test_load_project_reports_model_error(tmp_path, capsys):
+def test_load_project_reports_model_error(tmp_path):
     config_path = tmp_path / "depp.toml"
     config_path.write_text("[app]\nname = 'Invalid_Name'\nproject_root = '.'\n")
 
-    with pytest.raises(SystemExit, match=str(cli.EXIT_ERROR)):
+    with pytest.raises(cli.CommandError, match=r"\[host\] is required") as error:
         cli.load_project(Namespace(toml_file=config_path))
 
-    assert "Error:" in capsys.readouterr().err
+    assert error.value.code == cli.EXIT_ERROR
 
 
 def test_user_defaults_to_fqdn(tmp_path):

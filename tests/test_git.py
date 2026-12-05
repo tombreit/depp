@@ -24,16 +24,14 @@ def test_get_git_info_uses_full_commit_sha(tmp_path, monkeypatch):
     assert "--short" not in calls[0]
 
 
-def test_get_git_info_reports_missing_executable(tmp_path, monkeypatch, capsys):
+def test_get_git_info_reports_missing_executable(tmp_path, monkeypatch):
     def missing_git(*_args, **_kwargs):
         raise FileNotFoundError
 
     monkeypatch.setattr(cli.subprocess, "check_output", missing_git)
 
-    with pytest.raises(SystemExit, match="1"):
+    with pytest.raises(cli.CommandError, match="git executable not found"):
         cli.get_git_info(tmp_path)
-
-    assert "git executable not found" in capsys.readouterr().err
 
 
 def test_clean_deployment_version_is_full_commit():
