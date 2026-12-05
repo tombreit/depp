@@ -452,6 +452,7 @@ Kept here so the reasoning is not lost:
 | D8 | Journal location | `$XDG_STATE_HOME/depp/` |
 | D9 | `depp rollback` target syntax | `--to VERSION` option, prefix match; a positional would clash with the optional `DEPLOY_TOML` |
 | D10 | Image retention vs. prune | release images labelled `depp.app=<app>`; prune spares the label, retention removes unkept tags |
+| D11 | Graceful stop (podman#19135) blocks the merge of `halloween-stage2`? | **No**: measured on the host test, fixed later if needed (2026-12-05) |
 
 ## 5. Verified without a host
 
@@ -516,7 +517,7 @@ with `examples/wagtail-postgres`. Measurements go into the progress log.
 - [ ] **CI**: the same deploy from a CI job: no TTY, a fresh `$HOME`,
   `DEPP_SSH_KEY` and `DEPP_ACTOR`. The output is plain, and `history.log`
   shows the CI actor.
-- [ ] **Graceful stop (podman#19135)**, measured, not a merge blocker: time a
+- [ ] **Graceful stop (podman#19135)**, measured, not a merge blocker (D11): time a
   deploy with the in-pod Postgres and look in its log for "database system
   was not properly shut down". The result decides §3.8's graceful stop; a
   fix would change the unit, so it must be opt-in.
