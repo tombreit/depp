@@ -8,16 +8,16 @@ not listed here keeps working unchanged; the commit history has the rest.
 ### Breaking
 
 - **The config dir.** depp reads `kube.yaml`, `.env` and `vhost.conf` from
-  the directory of `depp.toml`, wherever it is, and `[app] project_root`
-  defaults to that directory (it was `..` for a `depp.toml` in `deploy/`).
-  Per layout:
+  the directory of `depp.toml`, wherever it is. `[app] project_root` is
+  required and must name another directory than the config dir (it defaulted
+  to `..` for a `depp.toml` in `deploy/`). Per layout:
   - `deploy/depp.toml` (the canonical layout so far): `git mv deploy depp`,
     and add `project_root = ".."` to `[app]`. In `.containerignore` and
     `.gitignore`, `deploy` becomes `depp`.
   - `depp.toml` at the project root with the files in `deploy/` (0.0.1):
     `git mv deploy depp && git mv depp.toml depp/`, and add
-    `project_root = ".."`. Keeping `depp.toml` at the root would put `.env`
-    and `backups/` into the build context (see README, Project Layout).
+    `project_root = ".."`. `depp.toml` can no longer sit at the root: its
+    `.env` and `backups/` would be in the build context.
   - A separate configuration repository with the files in
     `<project_root>/deploy/`: move those files next to `depp.toml`.
   - Several configs side by side (`deploy/staging.toml`,
@@ -25,17 +25,16 @@ not listed here keeps working unchanged; the commit history has the rest.
     config dir per instance, e.g. `depp/staging/depp.toml` with
     `project_root = "../.."`, each with its own `kube.yaml` and `.env`.
 
-  While `kube.yaml` or `vhost.conf` is still in `<project_root>/deploy/`,
-  depp stops with an error that names the move; when the Containerfile is
-  one level above the config dir, the error suggests `project_root = ".."`.
+  depp stops with an error that names the move while `project_root` is
+  missing or the config dir, and while `kube.yaml` or `vhost.conf` is still
+  in `<project_root>/deploy/`.
 
 - **One way to name the config:** `-c`/`--config CONFIG_DIR`, which takes
   the config dir, not `depp.toml`. The positional `DEPLOY_TOML` is gone.
   Without `-c`, depp reads `./depp/depp.toml` only; `./deploy/depp.toml` and
   `./depp.toml` are no longer found by themselves, and the error says what to
   run instead. CI scripts change `-c deploy/depp.toml` (or
-  `depp deploy deploy/depp.toml`) to `-c depp`; a project that keeps
-  `depp.toml` at its root runs with `-c .`.
+  `depp deploy deploy/depp.toml`) to `-c depp`.
 - The generated Apache vhost's comments no longer name `deploy/vhost.conf`:
   the next `depp provision` rewrites the file. No directive changes.
 

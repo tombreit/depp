@@ -8,7 +8,7 @@ from depp.ansible_common.inventory import DeppConfig
 
 def make_config(toml_path, data=None):
     merged = {
-        "app": {"name": "example", "project_root": "."},
+        "app": {"name": "example", "project_root": ".."},
         "host": {"fqdn": "example.com", "loopback_port": 8100},
         "acme": {"contact_email": "ops@example.com"},
         **(data or {}),
@@ -32,7 +32,8 @@ def provision_args(toml_path, **overrides):
 
 
 def prepare_provisioning(monkeypatch, tmp_path, data=None):
-    toml_path = tmp_path / "depp.toml"
+    toml_path = tmp_path / "depp" / "depp.toml"
+    toml_path.parent.mkdir(exist_ok=True)
     config = make_config(toml_path, data)
     captured = {}
 
@@ -94,7 +95,7 @@ def test_provisioning_summary_names_the_explicit_user(tmp_path, monkeypatch, cap
 
 def write_snippet(tmp_path, contents):
     """vhost.conf in the config dir, next to depp.toml."""
-    snippet = tmp_path / "vhost.conf"
+    snippet = tmp_path / "depp" / "vhost.conf"
     snippet.write_text(contents)
     return snippet
 
@@ -107,7 +108,7 @@ def test_provisioning_passes_snippet_path_as_extra_var(tmp_path, monkeypatch, ca
 
     assert captured["extra_vars"] == {"vhost_extra_src": str(snippet)}
     out = capsys.readouterr().out
-    assert "Install Apache vhost snippet vhost.conf →" in out
+    assert "Install Apache vhost snippet depp/vhost.conf →" in out
     assert "/etc/apache2/depp/example.com.vhost.conf" in out
 
 

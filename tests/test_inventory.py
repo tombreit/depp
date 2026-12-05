@@ -25,10 +25,10 @@ from depp.ansible_common.runner import Unsafe
 
 TOML = {
     "host": {"fqdn": "app.example.com", "loopback_port": 8300},
-    "app": {"name": "myapp", "project_root": "."},
+    "app": {"name": "myapp", "project_root": ".."},
     "acme": {"contact_email": "ops@example.com"},
 }
-SOURCE_PATH = Path(__file__).parents[1] / "depp.toml"
+SOURCE_PATH = Path(__file__).parent / "depp.toml"
 
 
 def config(data=TOML):

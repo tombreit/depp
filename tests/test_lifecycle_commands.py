@@ -9,15 +9,16 @@ from depp.ansible_common.inventory import DeppConfig
 @pytest.fixture
 def project(tmp_path, monkeypatch):
     """A loaded project and a recorder for the playbook depp would run."""
-    toml_path = tmp_path / "depp.toml"
-    (tmp_path / "kube.yaml").write_text(
+    toml_path = tmp_path / "depp" / "depp.toml"
+    toml_path.parent.mkdir()
+    (tmp_path / "depp" / "kube.yaml").write_text(
         "apiVersion: v1\nkind: Pod\nmetadata: {name: web}\n"
         "spec: {containers: [{name: app, image: localhost/example:latest}]}\n"
     )
     config = DeppConfig.from_mapping(
         toml_path,
         {
-            "app": {"name": "example"},
+            "app": {"name": "example", "project_root": ".."},
             "host": {"fqdn": "example.com", "loopback_port": 8100},
             "acme": {"contact_email": "ops@example.com"},
         },

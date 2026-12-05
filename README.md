@@ -91,8 +91,8 @@ myproject/
     vhost.conf   # optional Apache directives for this project
 ```
 
-The directory may also be the project root, or live outside the project, in
-a configuration repository for example; see [Project Layout](#project-layout).
+The directory may also live outside the project, in a configuration
+repository for example; see [Project Layout](#project-layout).
 
 ### 3. Create `depp.toml`
 
@@ -100,8 +100,8 @@ a configuration repository for example; see [Project Layout](#project-layout).
 [app]
 # Required project slug; also the default image name.
 name = "myapp"
-# The build context: relative to this file, or absolute. Defaults to this
-# file's directory, so a depp/ inside the project sets "..".
+# Required: the build context, relative to this file or absolute. A depp/
+# inside the project sets "..".
 project_root = ".."
 # image_name = "myapp"
 # containerfile = "Dockerfile"  # Defaults to Containerfile.
@@ -276,19 +276,12 @@ lives is up to you:
 | Config dir | `project_root` |
 | --- | --- |
 | `<project>/depp/` (the convention) | `".."` |
-| `<project>/` (`depp.toml` at the project root, see below) | not needed |
 | elsewhere, e.g. a configuration repository | the project: absolute, or relative to the config dir |
 
-`project_root` is the container build context. It defaults to the config dir
-itself, since no directory name is special, so a config dir inside the
-project names its parent with `project_root = ".."`. When the build context
-has no Containerfile, depp's error says so.
-
-Prefer `depp/` over the project root: there, the config dir *is* the build
-context, so its `.env` and `backups/` must be kept out of the image
-(`/.env` and `/backups/` in `.containerignore`), and a `.env` at the project
-root is often the development one, which depp would ship as the production
-ConfigMap.
+`project_root`, the container build context, is required: no directory name
+is special. It must not be the config dir itself, so `depp.toml` cannot sit
+at the project root: its `.env` and `backups/` would go into the image, and
+a `.env` there is often the development one.
 
 One config dir is one deployed instance. A staging and a production
 deployment of the same project are two config dirs (`depp/staging/`,

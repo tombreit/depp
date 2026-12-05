@@ -91,14 +91,15 @@ def test_main_maps_keyboard_interrupt_to_130(monkeypatch, capsys):
 
 
 def test_load_project_prints_deprecation_once(tmp_path, monkeypatch, capsys):
-    toml_path = tmp_path / "depp.toml"
+    toml_path = tmp_path / "depp" / "depp.toml"
+    toml_path.parent.mkdir()
     toml_path.write_text(
-        "[app]\nname = 'example'\nproject_root = '.'\n"
+        "[app]\nname = 'example'\nproject_root = '..'\n"
         "[host]\nfqdn = 'example.com'\ncaddy_host_port = 8100\n"
         "[acme]\ncontact_email = 'ops@example.com'\n"
     )
     monkeypatch.setattr(cli, "_PRINTED_DEPRECATIONS", set())
-    args = Namespace(config=tmp_path)
+    args = Namespace(config=toml_path.parent)
 
     _path, config, _fqdn, _app = cli.load_project(args)
     cli.load_project(args)
@@ -122,7 +123,7 @@ def test_resolve_toml_path_defaults_to_the_depp_dir(tmp_path, monkeypatch):
     ("existing", "hint"),
     [
         (None, "create depp/depp.toml, or name the config dir with -c"),
-        ("depp.toml", "run with -c ."),
+        ("depp.toml", "into depp/ and set project_root"),
         ("deploy/depp.toml", "run `git mv deploy depp` and add project_root"),
     ],
 )

@@ -8,11 +8,11 @@ from depp.cli import resolve_containerfile
 
 def config(tmp_path, containerfile="Containerfile"):
     return DeppConfig.from_mapping(
-        tmp_path / "depp.toml",
+        tmp_path / "depp" / "depp.toml",
         {
             "app": {
                 "name": "example",
-                "project_root": ".",
+                "project_root": "..",
                 "containerfile": containerfile,
             },
             "host": {"fqdn": "example.com", "loopback_port": 8100},

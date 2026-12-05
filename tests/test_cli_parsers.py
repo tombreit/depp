@@ -105,23 +105,11 @@ def test_project_root_relative(tmp_path):
 
 
 def test_project_root_absolute(tmp_path):
-    toml_path = tmp_path / "depp.toml"
+    toml_path = tmp_path / "depp" / "depp.toml"
     config = DeppConfig.from_mapping(
         toml_path,
         {
             "app": {"name": "example", "project_root": str(tmp_path)},
-            "host": {"fqdn": "example.com", "loopback_port": 8100},
-            "acme": {"contact_email": "ops@example.com"},
-        },
-    )
-    assert config.app.project_root == tmp_path.resolve()
-
-
-def test_project_root_defaults_from_layout(tmp_path):
-    config = DeppConfig.from_mapping(
-        tmp_path / "depp.toml",
-        {
-            "app": {"name": "example"},
             "host": {"fqdn": "example.com", "loopback_port": 8100},
             "acme": {"contact_email": "ops@example.com"},
         },

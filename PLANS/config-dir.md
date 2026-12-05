@@ -21,7 +21,7 @@ way to name a config.
 | Decision | Why |
 | --- | --- |
 | The config dir is the directory holding `depp.toml`. `kube.yaml`, `.env`, `vhost.conf` and local `backups/` always live there. | One rule instead of a name-keyed one. It works the same in the project, at its root, or anywhere on disk. |
-| `project_root` is explicit. It defaults to the config dir; an in-project `depp/` sets `project_root = ".."`. | No directory name is special. The build root is visible in the toml. |
+| `project_root` is required and must not be the config dir; an in-project `depp/` sets `project_root = ".."`. | No directory name is special, and the build root is visible in the toml. Merge review: a config dir that is the build context ships its `.env` and `backups/` in the image, so a toml at the project root is refused. |
 | `-c/--config CONFIG_DIR` is the only way to name a config, and it takes a directory. The positional `DEPLOY_TOML` is removed. | Kamal (`-c`), flyctl (`-c`) and Compose (`-f`) each use one flag and no positional. The positional clashed with `restore RESTORE_PATH` and `exec -- CMD`. |
 | Without `-c`, depp uses `./depp/` only: no parent-directory search, no `./depp.toml` fallback. | One default spot, like `fly.toml` in the current directory. |
 | Old layouts stop with an error that names the fix; there is no fallback. | Few users. One lookup path in the code from day one. UPGRADING.md documents every move. |

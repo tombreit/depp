@@ -321,7 +321,7 @@ def test_transfer_is_skipped_when_the_host_has_the_image():
 
 
 def test_dirty_deployment_requires_explicit_override(tmp_path, monkeypatch, capsys):
-    toml_path = tmp_path / "depp.toml"
+    toml_path = tmp_path / "depp" / "depp.toml"
     toml_data = {"app": {"name": "example", "project_root": str(tmp_path)}}
 
     monkeypatch.setattr(

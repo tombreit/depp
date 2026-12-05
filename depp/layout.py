@@ -2,8 +2,8 @@
 
 The config dir is the directory that holds ``depp.toml``. ``kube.yaml``, the
 optional ``.env`` and ``vhost.conf``, and local backups live next to it,
-wherever it is: inside the project (``depp/`` by convention), at its root,
-or anywhere else on disk::
+wherever it is: inside the project (``depp/`` by convention) or anywhere else
+on disk::
 
     myproject/
       Containerfile
@@ -13,8 +13,9 @@ or anywhere else on disk::
         .env           # optional secrets
         vhost.conf     # optional Apache directives
 
-``[app] project_root``, the build context, defaults to the config dir
-itself: no directory name is special.
+``[app] project_root``, the build context, is required: no directory name is
+special. It must not be the config dir itself, whose ``.env`` and backups
+would otherwise go into the image.
 """
 
 from pathlib import Path
@@ -27,6 +28,23 @@ TOML_FILENAME = "depp.toml"
 KUBE_MANIFEST_FILENAME = "kube.yaml"
 ENV_FILENAME = ".env"
 VHOST_SNIPPET_FILENAME = "vhost.conf"
+
+
+def project_root_error(config_dir: Path, project_root: Path | None) -> str | None:
+    """Why ``project_root`` will not do: missing, or the config dir itself."""
+    move = (
+        f"for a config dir inside the project, put {TOML_FILENAME}, "
+        f"{KUBE_MANIFEST_FILENAME} and {ENV_FILENAME} into {CONFIG_DIR_NAME}/ "
+        'and set project_root = ".." (see UPGRADING.md)'
+    )
+    if project_root is None:
+        return f"[app] project_root, the build context, is required; {move}"
+    if project_root == config_dir:
+        return (
+            "the config dir must not be the build context: its .env and backups "
+            f"would go into the image; {move}"
+        )
+    return None
 
 
 def legacy_files_error(config_dir: Path, project_root: Path) -> str | None:
@@ -60,7 +78,11 @@ def missing_default_hint(cwd: Path) -> str:
             "to [app] (see UPGRADING.md)"
         )
     if (cwd / TOML_FILENAME).is_file():
-        return f"for the {TOML_FILENAME} here, run with -c ."
+        return (
+            f"move {TOML_FILENAME}, {KUBE_MANIFEST_FILENAME}, {ENV_FILENAME} and "
+            f"{VHOST_SNIPPET_FILENAME} into {CONFIG_DIR_NAME}/ and set "
+            'project_root = ".." (see UPGRADING.md)'
+        )
     return f"create {CONFIG_DIR_NAME}/{TOML_FILENAME}, or name the config dir with -c"
 
 

@@ -160,9 +160,9 @@ def test_local_host_shell_uses_shell_environment(monkeypatch):
 def test_cli_forwards_local_connection_to_exec(tmp_path, monkeypatch):
     captured = {}
     config = DeppConfig.from_mapping(
-        tmp_path / "depp.toml",
+        tmp_path / "depp" / "depp.toml",
         {
-            "app": {"name": "example", "project_root": "."},
+            "app": {"name": "example", "project_root": ".."},
             "host": {"fqdn": "example.com", "loopback_port": 8100, "user": "ex"},
             "acme": {"contact_email": "ops@example.com"},
         },
@@ -170,7 +170,12 @@ def test_cli_forwards_local_connection_to_exec(tmp_path, monkeypatch):
     monkeypatch.setattr(
         cli,
         "load_project",
-        lambda _args: (tmp_path / "depp.toml", config, "example.com", "example"),
+        lambda _args: (
+            tmp_path / "depp" / "depp.toml",
+            config,
+            "example.com",
+            "example",
+        ),
     )
 
     def fake_run_exec(**kwargs):

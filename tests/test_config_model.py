@@ -8,7 +8,7 @@ from depp import cli
 from depp.ansible_common.inventory import DeppConfig
 
 
-def mapping(project_root="."):
+def mapping(project_root=".."):
     return {
         "app": {"name": "example", "project_root": project_root},
         "host": {
@@ -22,7 +22,7 @@ def mapping(project_root="."):
 
 
 def test_model_resolves_fields_and_defaults(tmp_path):
-    config = DeppConfig.from_mapping(tmp_path / "depp.toml", mapping())
+    config = DeppConfig.from_mapping(tmp_path / "depp" / "depp.toml", mapping())
 
     assert config.app.project_root == tmp_path
     assert config.app.image_name == "example"
@@ -38,7 +38,7 @@ def test_model_rejects_non_table_sections(tmp_path, section):
     data[section] = "invalid"
 
     with pytest.raises(ValueError, match=rf"\[{section}\].*table"):
-        DeppConfig.from_mapping(tmp_path / "depp.toml", data)
+        DeppConfig.from_mapping(tmp_path / "depp" / "depp.toml", data)
 
 
 @pytest.mark.parametrize(
@@ -57,7 +57,7 @@ def test_model_rejects_unknown_keys(tmp_path, section, key):
     target[key] = "value"
 
     with pytest.raises(ValueError, match=rf"unknown key.*{key}"):
-        DeppConfig.from_mapping(tmp_path / "depp.toml", data)
+        DeppConfig.from_mapping(tmp_path / "depp" / "depp.toml", data)
 
 
 @pytest.mark.parametrize(
@@ -73,7 +73,7 @@ def test_model_rejects_invalid_host_identity(tmp_path, field, value):
     data["host"][field] = value
 
     with pytest.raises(ValueError, match="DNS name"):
-        DeppConfig.from_mapping(tmp_path / "depp.toml", data)
+        DeppConfig.from_mapping(tmp_path / "depp" / "depp.toml", data)
 
 
 @pytest.mark.parametrize(
@@ -89,11 +89,11 @@ def test_model_rejects_invalid_acme_values(tmp_path, field, value, message):
     data["acme"][field] = value
 
     with pytest.raises(ValueError, match=message):
-        DeppConfig.from_mapping(tmp_path / "depp.toml", data)
+        DeppConfig.from_mapping(tmp_path / "depp" / "depp.toml", data)
 
 
 def test_operator_acme_override_returns_new_validated_model(tmp_path):
-    config = DeppConfig.from_mapping(tmp_path / "depp.toml", mapping())
+    config = DeppConfig.from_mapping(tmp_path / "depp" / "depp.toml", mapping())
 
     overridden = config.with_acme_overrides(
         {"certificate_authority": "https://ca.example.com/directory"}
@@ -104,15 +104,16 @@ def test_operator_acme_override_returns_new_validated_model(tmp_path):
 
 
 def test_operator_acme_override_rejects_unknown_key(tmp_path):
-    config = DeppConfig.from_mapping(tmp_path / "depp.toml", mapping())
+    config = DeppConfig.from_mapping(tmp_path / "depp" / "depp.toml", mapping())
 
     with pytest.raises(ValueError, match="unknown key"):
         config.with_acme_overrides({"certificate_url": "https://example.com"})
 
 
 def test_load_project_reports_model_error(tmp_path):
-    config_path = tmp_path / "depp.toml"
-    config_path.write_text("[app]\nname = 'Invalid_Name'\nproject_root = '.'\n")
+    config_path = tmp_path / "depp" / "depp.toml"
+    config_path.parent.mkdir()
+    config_path.write_text("[app]\nname = 'Invalid_Name'\nproject_root = '..'\n")
 
     with pytest.raises(cli.CommandError, match=r"\[host\] is required") as error:
         cli.load_project(Namespace(config=config_path.parent))
@@ -121,7 +122,7 @@ def test_load_project_reports_model_error(tmp_path):
 
 
 def test_user_defaults_to_fqdn(tmp_path):
-    config = DeppConfig.from_mapping(tmp_path / "depp.toml", mapping())
+    config = DeppConfig.from_mapping(tmp_path / "depp" / "depp.toml", mapping())
 
     assert config.host.user == "app.example.com"
 
@@ -131,7 +132,7 @@ def test_explicit_user_lifts_fqdn_length_cap(tmp_path):
     data["host"]["fqdn"] = "a-rather-long-hostname.department.example.org"
     data["host"]["user"] = "myapp"
 
-    config = DeppConfig.from_mapping(tmp_path / "depp.toml", data)
+    config = DeppConfig.from_mapping(tmp_path / "depp" / "depp.toml", data)
 
     assert config.host.user == "myapp"
     assert config.host.fqdn == "a-rather-long-hostname.department.example.org"
@@ -142,7 +143,7 @@ def test_long_fqdn_without_user_names_the_way_out(tmp_path):
     data["host"]["fqdn"] = "a-rather-long-hostname.department.example.org"
 
     with pytest.raises(ValueError, match=r"\[host\] user"):
-        DeppConfig.from_mapping(tmp_path / "depp.toml", data)
+        DeppConfig.from_mapping(tmp_path / "depp" / "depp.toml", data)
 
 
 @pytest.mark.parametrize("user", ["Surl", "1abc", "a" * 33, "a b", "", 42, "app.x"])
@@ -151,4 +152,4 @@ def test_user_rejects_invalid_linux_usernames(tmp_path, user):
     data["host"]["user"] = user
 
     with pytest.raises(ValueError, match="'user' in \\[host\\]"):
-        DeppConfig.from_mapping(tmp_path / "depp.toml", data)
+        DeppConfig.from_mapping(tmp_path / "depp" / "depp.toml", data)

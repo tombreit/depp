@@ -12,9 +12,9 @@ from depp.ansible_common.inventory import DeppConfig
 
 def make_config(tmp_path):
     return DeppConfig.from_mapping(
-        tmp_path / "depp.toml",
+        tmp_path / "depp" / "depp.toml",
         {
-            "app": {"name": "example", "project_root": "."},
+            "app": {"name": "example", "project_root": ".."},
             "host": {"fqdn": "example.com", "loopback_port": 8100},
             "acme": {"contact_email": "ops@example.com"},
         },

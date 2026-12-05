@@ -15,6 +15,7 @@ from depp.layout import (
     VHOST_SNIPPET_FILENAME,
     display_path,
     legacy_files_error,
+    project_root_error,
 )
 from depp.validation import (
     MAX_DNS_LABEL_LENGTH,
@@ -149,22 +150,17 @@ class DeppConfig:
         config_dir = source_path.parent
         project_root_value = app_data.get("project_root")
         if project_root_value is None:
-            project_root = config_dir
-        else:
-            if (
-                not isinstance(project_root_value, str)
-                or not project_root_value.strip()
-            ):
-                raise ValueError("'project_root' in [app] must be a non-empty path")
-            project_root = Path(project_root_value)
-            if not project_root.is_absolute():
-                project_root = config_dir / project_root
-            project_root = project_root.resolve()
+            raise ValueError(project_root_error(config_dir, None))
+        if not isinstance(project_root_value, str) or not project_root_value.strip():
+            raise ValueError("'project_root' in [app] must be a non-empty path")
+        project_root = (config_dir / project_root_value).resolve()
         if not project_root.is_dir():
             raise ValueError(f"project_root does not exist: {project_root}")
-        legacy_error = legacy_files_error(config_dir, project_root)
-        if legacy_error:
-            raise ValueError(legacy_error)
+        layout_error = project_root_error(
+            config_dir, project_root
+        ) or legacy_files_error(config_dir, project_root)
+        if layout_error:
+            raise ValueError(layout_error)
 
         image_name = app_values.get("image_name", app_values["name"])
         containerfile = app_values.get("containerfile", "Containerfile")
