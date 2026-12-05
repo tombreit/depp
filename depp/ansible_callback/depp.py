@@ -16,7 +16,7 @@ output loses nothing for later diagnosis.
 
 A loop task lists its items below its line, so a name like "Ensure the podman
 volumes exist" still says which. The host's home directory is written as ``~``
-in task names, so the paths they name stay short.
+in task names and loop items, so the paths they name stay short.
 """
 
 from __future__ import annotations
@@ -128,13 +128,13 @@ class CallbackModule(CallbackBase):
         # An item of a no_log task is censored, its label included.
         if result.result.get("_ansible_no_log"):
             return
-        label = str(self._get_item_label(result.result))
+        label = self._shorten_home(str(self._get_item_label(result.result)))
         self._items.append((label, bool(result.result.get("changed", False))))
 
     def v2_runner_item_on_failed(self, result):
         # Shown with the task's own line once the whole loop has finished.
         self._warnings(result)
-        label = self._get_item_label(result.result)
+        label = self._shorten_home(str(self._get_item_label(result.result)))
         lines = _failure_lines(result.result)
         self._item_failures.append(f"item {label}: {lines[0] if lines else 'failed'}")
 
@@ -198,7 +198,7 @@ class CallbackModule(CallbackBase):
             self._homes[result.host.get_name()] = home
 
     def _shorten_home(self, name: str) -> str:
-        """Write the host's home directory as ``~`` in a task name.
+        """Write the host's home directory as ``~`` in a task name or item.
 
         Only while the play runs on one host, or on hosts that share a home:
         otherwise ``~`` would not say whose.

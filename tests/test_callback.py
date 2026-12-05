@@ -124,6 +124,10 @@ LOOPS = """\
     - name: "Look in {{ ansible_facts.env.HOME ~ '/sub' }}"
       ansible.builtin.debug:
         msg: "{{ ansible_facts.env.HOME }}"
+    - name: Home items
+      ansible.builtin.command: "true"
+      changed_when: false
+      loop: ["{{ ansible_facts.env.HOME ~ '/a' }}"]
 """
 
 
@@ -152,9 +156,10 @@ def test_loop_items_follow_the_task_line(tmp_path, capfd):
     assert "hunter2" not in out
 
 
-def test_task_names_write_the_home_directory_as_tilde(tmp_path, capfd):
+def test_names_and_items_write_the_home_directory_as_tilde(tmp_path, capfd):
     _rc, out = run(tmp_path, capfd, playbook_text=LOOPS)
 
     assert "  Look in ~/sub" in out
+    assert " " * 20 + "~/a" in out
     # Only the names: a message still shows the full path.
     assert str(Path.home()) in out
