@@ -79,5 +79,8 @@ def bundled_playbooks_check() -> DoctorCheck:
     )
     if result.returncode == 0:
         return DoctorCheck("Bundled playbooks", True, "all modules available")
+    # Python warnings (a deprecation in a dependency) can come first on stderr;
+    # the line worth showing is Ansible's own error.
     lines = result.stderr.strip().splitlines() or ["syntax check failed"]
-    return DoctorCheck("Bundled playbooks", False, lines[0])
+    errors = [line for line in lines if "ERROR" in line]
+    return DoctorCheck("Bundled playbooks", False, (errors or lines)[0])

@@ -114,6 +114,24 @@ def test_bundled_playbooks_check_reports_the_first_error(tmp_path, monkeypatch):
     assert "no_such_module" in check.detail
 
 
+def test_bundled_playbooks_check_skips_warnings_before_the_error(monkeypatch):
+    stderr = (
+        "/site-packages/ansible/_ssh_agent.py:18: CryptographyDeprecationWarning: "
+        "DSA is deprecated\n"
+        "  from cryptography.hazmat.primitives.asymmetric.dsa import (\n"
+        "[ERROR]: couldn't resolve module/action 'containers.podman.nope'.\n"
+    )
+
+    def fake_run(command, **kwargs):
+        return subprocess.CompletedProcess(command, 4, "", stderr)
+
+    monkeypatch.setattr(doctor.subprocess, "run", fake_run)
+
+    check = doctor.bundled_playbooks_check()
+
+    assert check.detail.startswith("[ERROR]: couldn't resolve")
+
+
 def doctor_args(tmp_path, *, allow_dirty=False):
     return Namespace(
         toml_file=tmp_path / "depp.toml",
