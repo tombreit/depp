@@ -3,24 +3,24 @@
 depp — DEployment and Provisioning Python wrapper
 
 Usage:
-    depp provision [DEPLOY_TOML]          # provision host
-    depp provision [DEPLOY_TOML] --check  # dry-run (no changes)
-    depp deploy [DEPLOY_TOML]             # deploy
-    depp deploy [DEPLOY_TOML] --check     # dry-run (builds locally, host unchanged)
-    depp rollback [DEPLOY_TOML]           # put back the previous release
-    depp restart [DEPLOY_TOML]            # restart the pod behind the health gate
-    depp status [DEPLOY_TOML]             # unit, pod, releases and history
-    depp backup [DEPLOY_TOML]             # pull volume contents to local backups/
-    depp restore [DEPLOY_TOML] PATH       # push a local backup back to the host
-    depp reset [DEPLOY_TOML]              # delete volume contents (backup first)
-    depp doctor [DEPLOY_TOML]             # validate project and target readiness
-    depp exec [DEPLOY_TOML] -- CMD        # run command in container (TTY if any)
-    depp exec [DEPLOY_TOML]               # interactive shell in container
-    depp exec [DEPLOY_TOML] --host        # interactive shell on host
-    depp logs [DEPLOY_TOML] -f            # follow the app container's log
+    depp provision            # provision host
+    depp provision --check    # dry-run (no changes)
+    depp deploy               # deploy
+    depp deploy --check       # dry-run (builds locally, host unchanged)
+    depp rollback             # put back the previous release
+    depp restart              # restart the pod behind the health gate
+    depp status               # unit, pod, releases and history
+    depp backup               # pull volume contents to local backups/
+    depp restore PATH         # push a local backup back to the host
+    depp reset                # delete volume contents (backup first)
+    depp doctor               # validate project and target readiness
+    depp exec -- CMD          # run command in container (TTY if any)
+    depp exec                 # interactive shell in container
+    depp exec --host          # interactive shell on host
+    depp logs -f              # follow the app container's log
 
-DEPLOY_TOML defaults to ./deploy/depp.toml, then ./depp.toml; -c DEPLOY_TOML
-gives it as an option instead.
+Every command reads the config dir, the directory holding depp.toml:
+./depp/, or the one given with -c CONFIG_DIR.
 """
 
 import argparse
@@ -58,7 +58,7 @@ from depp.ansible_common.ssh import (
 )
 from depp.configmap import render_configmap
 from depp.doctor import DoctorCheck, control_node_checks
-from depp.layout import DEPLOY_DIR_NAME, TOML_FILENAME, find_default_toml
+from depp.layout import CONFIG_DIR_NAME, TOML_FILENAME, missing_default_hint
 from depp.manifest import ManifestError, parse_kube_manifest, validate_deploy_manifest
 from depp.vhost import VhostSnippetError, validate_vhost_snippet
 
@@ -131,23 +131,24 @@ def build_inventory_or_exit(builder, *args):
 
 
 def resolve_toml_path(args: argparse.Namespace) -> Path:
-    """The depp.toml to use: the given path, else the first default found."""
-    option = getattr(args, "config", None)
-    if option is not None and args.toml_file is not None:
+    """The depp.toml of the config dir given with -c, else of ./depp/."""
+    config_dir = getattr(args, "config", None)
+    if config_dir is None:
+        default = Path.cwd() / CONFIG_DIR_NAME / TOML_FILENAME
+        if not default.is_file():
+            raise CommandError(
+                f"no {CONFIG_DIR_NAME}/{TOML_FILENAME} in {Path.cwd()}; "
+                f"{missing_default_hint(Path.cwd())}"
+            )
+        return default.resolve()
+    if config_dir.is_file():
         raise CommandError(
-            "give the configuration file once, either as DEPLOY_TOML or with --config",
-            EXIT_USAGE,
+            f"-c takes the config dir, not a file: -c {config_dir.parent}", EXIT_USAGE
         )
-    given = option or args.toml_file
-    if given is not None:
-        return given.resolve()
-    found = find_default_toml(Path.cwd())
-    if found is None:
-        raise CommandError(
-            "no configuration file given and none found at "
-            f"{DEPLOY_DIR_NAME}/{TOML_FILENAME} or {TOML_FILENAME}"
-        )
-    return found.resolve()
+    toml_path = config_dir.resolve() / TOML_FILENAME
+    if not toml_path.is_file():
+        raise CommandError(f"no {TOML_FILENAME} in {config_dir.resolve()}")
+    return toml_path
 
 
 def operator_config_path() -> Path:
@@ -1249,25 +1250,17 @@ def _add_connection_arg(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def _add_toml_arg(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "toml_file",
-        type=Path,
-        nargs="?",
-        default=None,
-        help=(
-            "Path to the depp.toml configuration file "
-            f"(default: ./{DEPLOY_DIR_NAME}/{TOML_FILENAME}, then ./{TOML_FILENAME})"
-        ),
-        metavar="DEPLOY_TOML",
-    )
+def _add_config_arg(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "-c",
         "--config",
         type=Path,
         default=None,
-        metavar="DEPLOY_TOML",
-        help="The same path as an option, the usual form in scripts and CI",
+        metavar="CONFIG_DIR",
+        help=(
+            f"The config dir: the directory holding {TOML_FILENAME}, kube.yaml "
+            f"and .env (default: ./{CONFIG_DIR_NAME})"
+        ),
     )
 
 
@@ -1275,7 +1268,7 @@ def _add_common_args(
     parser: argparse.ArgumentParser, *, check: bool = False, yes: bool = False
 ) -> None:
     """Add the arguments shared by the subcommands."""
-    _add_toml_arg(parser)
+    _add_config_arg(parser)
     if check:
         parser.add_argument(
             "--check",
@@ -1385,7 +1378,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=Path,
         help=(
             "Path to the backup directory to restore from "
-            "(e.g. deploy/backups/host/2026-03-14T103045Z/)"
+            "(e.g. depp/backups/host/2026-03-14T103045Z/)"
         ),
         metavar="RESTORE_PATH",
     )
@@ -1514,7 +1507,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         allow_abbrev=False,
     )
-    _add_toml_arg(exec_parser)
+    _add_config_arg(exec_parser)
     exec_parser.add_argument(
         "--host",
         action="store_true",
@@ -1550,8 +1543,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     exec_parser.add_argument(
         "exec_command",
         nargs="*",
-        help="Command to execute; put -- before it (e.g. -- ls -la), always "
-        "when DEPLOY_TOML is omitted. Default: /bin/sh for interactive shell.",
+        help="Command to execute; put -- before it (e.g. -- ls -la). "
+        "Default: /bin/sh for interactive shell.",
         metavar="COMMAND",
     )
 
@@ -1566,7 +1559,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         allow_abbrev=False,
     )
-    _add_toml_arg(logs_parser)
+    _add_config_arg(logs_parser)
     logs_parser.add_argument(
         "-f", "--follow", action="store_true", help="Keep printing new lines"
     )
@@ -1595,8 +1588,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
     if argv is None:
         argv = sys.argv[1:]
-    # With DEPLOY_TOML optional, `depp exec -- ls` would otherwise bind `ls`
-    # to the toml positional. Everything after `--` is the command, full stop.
+    # Everything after `--` is the command, verbatim: options and a second
+    # `--` included, whatever argparse would make of them.
     if argv[:1] == ["exec"] and "--" in argv:
         separator = argv.index("--")
         args = parser.parse_args(argv[:separator])

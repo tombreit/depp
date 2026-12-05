@@ -203,11 +203,12 @@ Two things worth knowing:
 This one-time operation needs sudo on the remote host:
 
 ```bash
-depp provision            # reads ./deploy/depp.toml, then ./depp.toml
+depp provision            # reads ./depp/depp.toml; -c names another config dir
 depp provision --check
 ```
 
-Every command takes an explicit path instead (`depp provision path/to/depp.toml`).
+Every command takes `-c CONFIG_DIR` for a config dir elsewhere
+(`depp provision -c ~/configs/myapp`).
 
 SSH host keys are verified strictly by default. Before the first depp
 connection, connect with `ssh` and verify the host key through your normal
@@ -687,7 +688,7 @@ recorded releases (newest first, the first one runs; the others are
 `depp rollback` targets) and the last lines of the release history.
 
 ```bash
-depp status [DEPLOY_TOML]
+depp status
 ```
 
 ### `depp restart`
@@ -697,7 +698,7 @@ as a deploy; nothing is copied or built. For an app that hangs, or to start
 over after changing something on the host by hand.
 
 ```bash
-depp restart [DEPLOY_TOML] [-v] [--yes]
+depp restart [-v] [--yes]
 ```
 
 ### `depp backup`
@@ -747,7 +748,7 @@ The pod is stopped during the transfer and restarted afterwards, and depp waits
 until the app serves again, with the same health gate as a deploy.
 
 ```bash
-depp restore [DEPLOY_TOML] RESTORE_PATH [-v] [--yes]
+depp restore RESTORE_PATH [-v] [--yes]
 ```
 
 `RESTORE_PATH` is a local directory whose **subdirectory names must match the
@@ -794,7 +795,7 @@ underneath it, and is started again afterwards behind the deploy health gate:
 the application starts from the empty volumes.
 
 ```bash
-depp reset [DEPLOY_TOML] [-v] [--yes]
+depp reset [-v] [--yes]
 ```
 
 ### `depp exec`
@@ -807,8 +808,7 @@ the hood for container access.
 The target container is resolved from `kube.yaml`: the pod's only container,
 or the one named `app` when there are several. Pick a different one with
 `--container NAME` (the name as written in `kube.yaml`). Put `--` before the
-command; when `DEPLOY_TOML` is omitted that is what tells depp where the
-command starts.
+command: everything after it is passed on verbatim.
 
 ```bash
 depp exec                                    # interactive shell in container
@@ -817,7 +817,7 @@ depp exec --container worker -- ps ax
 depp exec --host                             # login shell on remote host
 depp exec --host -- systemctl --user status  # run command on host
 cat local-dump.sql | depp exec -- psql -U app appdb
-depp exec path/to/depp.toml -- ls            # explicit configuration file
+depp exec -c path/to/config -- ls            # another config dir
 ```
 
 A TTY is allocated whenever *both* stdin and stdout are terminals, on the SSH
@@ -855,24 +855,25 @@ depp logs --container caddy     # another container from kube.yaml
 ## CLI Reference
 
 ```bash
-depp provision [DEPLOY_TOML] [options]
-depp deploy [DEPLOY_TOML] [options]
-depp rollback [DEPLOY_TOML] [--to VERSION] [options]
-depp restart [DEPLOY_TOML] [options]
-depp status [DEPLOY_TOML] [options]
-depp backup [DEPLOY_TOML] [options]
-depp restore [DEPLOY_TOML] RESTORE_PATH [options]
-depp reset [DEPLOY_TOML] [options]
-depp doctor [DEPLOY_TOML] [options]
-depp exec [DEPLOY_TOML] [options] [-- COMMAND ...]
-depp logs [DEPLOY_TOML] [-f] [-n LINES] [--since TIME] [options]
+depp provision [options]
+depp deploy [options]
+depp rollback [--to VERSION] [options]
+depp restart [options]
+depp status [options]
+depp backup [options]
+depp restore RESTORE_PATH [options]
+depp reset [options]
+depp doctor [options]
+depp exec [options] [-- COMMAND ...]
+depp logs [-f] [-n LINES] [--since TIME] [options]
 ```
 
-`DEPLOY_TOML` defaults to `./deploy/depp.toml`, then `./depp.toml`; without
-either, depp exits with status 1. `-c`/`--config DEPLOY_TOML` gives the path
-as an option instead, the clearer form in scripts and CI
-(`depp deploy -c deploy/depp.toml -y`); give it one way or the other, not
-both. `-y` is short for `--yes`. Run `depp COMMAND --help` for
+Every command reads the [config dir](#project-layout), the directory that
+holds `depp.toml`: `./depp/`, or the one given with `-c`/`--config
+CONFIG_DIR` (`depp deploy -c ~/configs/myapp -y`). There is no other way to
+name it. `-c` takes the directory, not the file; without `-c` and without
+`./depp/depp.toml`, depp exits with status 1 and says what to do. `-y` is
+short for `--yes`. Run `depp COMMAND --help` for
 command-specific options. `--host-key-policy` accepts `strict` (default),
 `accept-new`, or `insecure`.
 
@@ -1008,7 +1009,7 @@ deploy:
         install -m 600 /dev/null "$DEPP_SSH_KEY" && printf '%s\n' "$SSH_KEY" > "$DEPP_SSH_KEY"
         install -d -m 700 ~/.ssh && printf '%s\n' "$KNOWN_HOSTS" >> ~/.ssh/known_hosts
         install -m 600 /dev/null deploy/.env && printf '%s\n' "$DOTENV" > deploy/.env
-        depp deploy -c deploy/depp.toml -y
+        depp deploy -c depp -y
     - uses: actions/upload-artifact@v4
       if: always()
       with:

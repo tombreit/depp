@@ -171,7 +171,7 @@ def test_ansible_package_check_names_the_python(monkeypatch):
 
 def doctor_args(tmp_path, *, allow_dirty=False):
     return Namespace(
-        toml_file=tmp_path / "depp.toml",
+        config=tmp_path,
         connection="ssh",
         host_key_policy="strict",
         verbose=False,

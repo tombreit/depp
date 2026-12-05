@@ -18,7 +18,7 @@ def make_config(toml_path, data=None):
 
 def provision_args(toml_path, **overrides):
     values = {
-        "toml_file": toml_path,
+        "config": toml_path.parent,
         "check": True,
         "yes": True,
         "verbose": False,

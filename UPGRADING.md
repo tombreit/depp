@@ -24,6 +24,14 @@ not listed here keeps working unchanged; the commit history has the rest.
   error that names the move; when the build context has no Containerfile,
   the error suggests `project_root = ".."`.
 
+- **One way to name the config:** `-c`/`--config CONFIG_DIR`, which takes
+  the config dir, not `depp.toml`. The positional `DEPLOY_TOML` is gone.
+  Without `-c`, depp reads `./depp/depp.toml` only; `./deploy/depp.toml` and
+  `./depp.toml` are no longer found by themselves, and the error says what to
+  run instead. CI scripts change `-c deploy/depp.toml` (or
+  `depp deploy deploy/depp.toml`) to `-c depp`; a project that keeps
+  `depp.toml` at its root runs with `-c .`.
+
 ### Worth knowing
 
 - Task lines now name what a task works on (`Ensure the release directory

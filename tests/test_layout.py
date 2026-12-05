@@ -89,21 +89,6 @@ def test_missing_containerfile_elsewhere_has_no_hint(tmp_path):
         resolve_containerfile(config.app.project_root, config)
 
 
-def test_find_default_toml_prefers_deploy_dir(tmp_path):
-    (tmp_path / "deploy").mkdir()
-    (tmp_path / "deploy" / "depp.toml").write_text("")
-    (tmp_path / "depp.toml").write_text("")
-
-    assert layout.find_default_toml(tmp_path) == tmp_path / "deploy" / "depp.toml"
-
-    (tmp_path / "deploy" / "depp.toml").unlink()
-    assert layout.find_default_toml(tmp_path) == tmp_path / "depp.toml"
-
-
-def test_find_default_toml_none(tmp_path):
-    assert layout.find_default_toml(tmp_path) is None
-
-
 def test_display_path_inside_and_outside_root(tmp_path):
     root = tmp_path / "project"
     assert layout.display_path(root / "deploy" / ".env", root) == "deploy/.env"

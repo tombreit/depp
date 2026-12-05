@@ -1,6 +1,6 @@
 # Config dir: one directory per app instance, named one way
 
-Status: **2a done; 2b, 2c open** · started 2026-12-05 · branch `config-dir`
+Status: **2a, 2b done; 2c open** · started 2026-12-05 · branch `config-dir`
 
 ## Context
 
@@ -61,24 +61,27 @@ Files: `depp/layout.py`, `depp/ansible_common/inventory.py`, `depp/cli.py`.
 
 Files: `depp/cli.py`, `depp/layout.py`.
 
-- [ ] `_add_toml_arg`: drop the positional `toml_file` and keep
-  `-c/--config CONFIG_DIR`. `restore RESTORE_PATH` and `exec -- CMD` lose
-  their special cases.
-- [ ] `resolve_toml_path`: `-c DIR` means `DIR/depp.toml`, which must exist.
+- [x] `_add_toml_arg`: drop the positional `toml_file` and keep
+  `-c/--config CONFIG_DIR`. `restore RESTORE_PATH` no longer competes with
+  an optional positional. `exec` keeps passing everything after `--`
+  verbatim; only its comment changed.
+- [x] `resolve_toml_path`: `-c DIR` means `DIR/depp.toml`, which must exist.
   A file given to `-c` is an error that names its directory.
-- [ ] Without `-c`, depp uses `./depp/depp.toml`. When that is missing, the
+- [x] Without `-c`, depp uses `./depp/depp.toml`. When that is missing, the
   error names the fix:
   - `./deploy/depp.toml` exists: `git mv deploy depp`, and add
     `project_root = ".."` to [app].
   - `./depp.toml` exists: run with `-c .`.
   - Neither: create `depp/depp.toml`, or name the config dir with `-c`.
-- [ ] Shrink `find_default_toml` to the single default.
-- [ ] Update the module docstring and help texts: usage lines, `exec`'s
+- [x] `find_default_toml` becomes `missing_default_hint` in `layout.py`.
+- [x] Update the module docstring and help texts: usage lines, `exec`'s
   "put -- before it", `restore`'s example path `depp/backups/…`.
-- [ ] The journal keeps its `"toml"` field unchanged.
-- [ ] Tests in `tests/test_cli_parsers.py` and `tests/test_cli_behavior.py`:
+- [x] The journal keeps its `"toml"` field unchanged.
+- [x] Tests in `tests/test_cli_parsers.py` and `tests/test_cli_behavior.py`:
   `-c DIR`, `-c FILE` refused, the default, and the three default-lookup
   errors.
+- [x] README usage lines, CLI Reference, `exec` and CI/CD; UPGRADING.md
+  (Breaking).
 
 ### 2c. Renames and docs
 

@@ -86,7 +86,7 @@ def test_deployment_routes_configmap_through_private_vars(
 
     result = cli.run_deployment(
         Namespace(
-            toml_file=toml_path,
+            config=toml_path.parent,
             check=True,
             yes=True,
             verbose=False,
@@ -149,7 +149,7 @@ def test_deployment_passes_commit_and_image_version(tmp_path, monkeypatch, dirty
 
     result = cli.run_deployment(
         Namespace(
-            toml_file=toml_path,
+            config=toml_path.parent,
             check=True,
             yes=True,
             verbose=False,
@@ -339,7 +339,7 @@ def test_dirty_deployment_requires_explicit_override(tmp_path, monkeypatch, caps
 
     result = cli.run_deployment(
         Namespace(
-            toml_file=toml_path,
+            config=toml_path.parent,
             check=False,
             yes=True,
             verbose=False,
@@ -389,7 +389,7 @@ def test_invalid_env_fails_before_allocating_archive(tmp_path, monkeypatch, caps
 
     result = cli.run_deployment(
         Namespace(
-            toml_file=toml_path,
+            config=toml_path.parent,
             check=False,
             yes=True,
             verbose=False,
@@ -435,7 +435,7 @@ def test_missing_containerfile_is_clean_deployment_error(tmp_path, monkeypatch, 
 
     result = cli.run_deployment(
         Namespace(
-            toml_file=toml_path,
+            config=toml_path.parent,
             check=True,
             yes=True,
             verbose=False,
@@ -493,7 +493,7 @@ def test_in_project_config_dir_resolves_files_next_to_the_toml(
 
     result = cli.run_deployment(
         Namespace(
-            toml_file=toml_path,
+            config=toml_path.parent,
             check=True,
             yes=True,
             verbose=False,

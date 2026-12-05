@@ -19,6 +19,8 @@ itself: no directory name is special.
 
 from pathlib import Path
 
+# Where depp looks for the config dir without -c: ./depp/.
+CONFIG_DIR_NAME = "depp"
 # Older depp's directory for these files; named by the errors that ask to move.
 DEPLOY_DIR_NAME = "deploy"
 TOML_FILENAME = "depp.toml"
@@ -41,12 +43,17 @@ def legacy_files_error(config_dir: Path, project_root: Path) -> str | None:
     )
 
 
-def find_default_toml(cwd: Path) -> Path | None:
-    """``./deploy/depp.toml``, then ``./depp.toml``; None when neither exists."""
-    for candidate in (cwd / DEPLOY_DIR_NAME / TOML_FILENAME, cwd / TOML_FILENAME):
-        if candidate.is_file():
-            return candidate
-    return None
+def missing_default_hint(cwd: Path) -> str:
+    """What to do when ``./depp/depp.toml`` does not exist."""
+    if (cwd / DEPLOY_DIR_NAME / TOML_FILENAME).is_file():
+        return (
+            f"{DEPLOY_DIR_NAME}/ is now {CONFIG_DIR_NAME}/: run `git mv "
+            f'{DEPLOY_DIR_NAME} {CONFIG_DIR_NAME}` and add project_root = ".." '
+            "to [app] (see UPGRADING.md)"
+        )
+    if (cwd / TOML_FILENAME).is_file():
+        return f"for the {TOML_FILENAME} here, run with -c ."
+    return f"create {CONFIG_DIR_NAME}/{TOML_FILENAME}, or name the config dir with -c"
 
 
 def display_path(path: Path, project_root: Path) -> str:

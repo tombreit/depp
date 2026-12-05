@@ -1,5 +1,6 @@
 """Tests for top-level CLI behavior and exit codes."""
 
+import re
 from argparse import Namespace
 
 import pytest
@@ -97,7 +98,7 @@ def test_load_project_prints_deprecation_once(tmp_path, monkeypatch, capsys):
         "[acme]\ncontact_email = 'ops@example.com'\n"
     )
     monkeypatch.setattr(cli, "_PRINTED_DEPRECATIONS", set())
-    args = Namespace(toml_file=toml_path)
+    args = Namespace(config=tmp_path)
 
     _path, config, _fqdn, _app = cli.load_project(args)
     cli.load_project(args)
@@ -107,23 +108,34 @@ def test_load_project_prints_deprecation_once(tmp_path, monkeypatch, capsys):
     assert err.count("caddy_host_port is deprecated") == 1
 
 
-def test_resolve_toml_path_errors_when_nothing_found(tmp_path, monkeypatch):
+def test_resolve_toml_path_defaults_to_the_depp_dir(tmp_path, monkeypatch):
+    (tmp_path / "depp").mkdir()
+    (tmp_path / "depp" / "depp.toml").write_text("")
     monkeypatch.setattr(cli.Path, "cwd", classmethod(lambda _cls: tmp_path))
 
-    with pytest.raises(cli.CommandError, match="deploy/depp.toml") as error:
-        cli.resolve_toml_path(Namespace(toml_file=None))
+    found = cli.resolve_toml_path(Namespace(config=None))
+
+    assert found == (tmp_path / "depp" / "depp.toml").resolve()
+
+
+@pytest.mark.parametrize(
+    ("existing", "hint"),
+    [
+        (None, "create depp/depp.toml, or name the config dir with -c"),
+        ("depp.toml", "run with -c ."),
+        ("deploy/depp.toml", "run `git mv deploy depp` and add project_root"),
+    ],
+)
+def test_missing_default_names_the_fix(tmp_path, monkeypatch, existing, hint):
+    if existing:
+        (tmp_path / existing).parent.mkdir(exist_ok=True)
+        (tmp_path / existing).write_text("")
+    monkeypatch.setattr(cli.Path, "cwd", classmethod(lambda _cls: tmp_path))
+
+    with pytest.raises(cli.CommandError, match=re.escape(hint)) as error:
+        cli.resolve_toml_path(Namespace(config=None))
 
     assert error.value.code == cli.EXIT_ERROR
-
-
-def test_resolve_toml_path_finds_deploy_dir_toml(tmp_path, monkeypatch):
-    (tmp_path / "deploy").mkdir()
-    (tmp_path / "deploy" / "depp.toml").write_text("")
-    monkeypatch.setattr(cli.Path, "cwd", classmethod(lambda _cls: tmp_path))
-
-    found = cli.resolve_toml_path(Namespace(toml_file=None))
-
-    assert found == (tmp_path / "deploy" / "depp.toml").resolve()
 
 
 def test_connection_string_without_user_is_the_operator_login(tmp_path, monkeypatch):

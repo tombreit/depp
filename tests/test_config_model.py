@@ -115,7 +115,7 @@ def test_load_project_reports_model_error(tmp_path):
     config_path.write_text("[app]\nname = 'Invalid_Name'\nproject_root = '.'\n")
 
     with pytest.raises(cli.CommandError, match=r"\[host\] is required") as error:
-        cli.load_project(Namespace(toml_file=config_path))
+        cli.load_project(Namespace(config=config_path.parent))
 
     assert error.value.code == cli.EXIT_ERROR
 

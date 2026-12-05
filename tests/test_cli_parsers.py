@@ -156,13 +156,13 @@ def test_project_root_nonexistent_exits(tmp_path):
 @pytest.mark.parametrize(
     "command_args",
     [
-        ["provision", "depp.toml"],
-        ["deploy", "depp.toml"],
-        ["backup", "depp.toml"],
-        ["restore", "depp.toml", "backup"],
-        ["reset", "depp.toml"],
-        ["doctor", "depp.toml"],
-        ["exec", "depp.toml"],
+        ["provision", "-c", "depp"],
+        ["deploy", "-c", "depp"],
+        ["backup", "-c", "depp"],
+        ["restore", "-c", "depp", "backup"],
+        ["reset", "-c", "depp"],
+        ["doctor", "-c", "depp"],
+        ["exec", "-c", "depp"],
     ],
 )
 def test_host_key_policy_defaults_to_strict(monkeypatch, command_args):
@@ -174,7 +174,7 @@ def test_host_key_policy_defaults_to_strict(monkeypatch, command_args):
 
 
 def test_connection_can_be_local():
-    assert parse_args(["deploy", "depp.toml", "--connection", "local"]).connection == (
+    assert parse_args(["deploy", "-c", "depp", "--connection", "local"]).connection == (
         "local"
     )
 
@@ -183,7 +183,7 @@ def test_host_key_policy_can_accept_new_hosts(monkeypatch):
     monkeypatch.setattr(
         sys,
         "argv",
-        ["depp", "deploy", "depp.toml", "--host-key-policy", "accept-new"],
+        ["depp", "deploy", "-c", "depp", "--host-key-policy", "accept-new"],
     )
 
     assert parse_args().host_key_policy == "accept-new"
@@ -193,7 +193,7 @@ def test_host_key_policy_rejects_unknown_value(monkeypatch):
     monkeypatch.setattr(
         sys,
         "argv",
-        ["depp", "deploy", "depp.toml", "--host-key-policy", "unknown"],
+        ["depp", "deploy", "-c", "depp", "--host-key-policy", "unknown"],
     )
 
     with pytest.raises(SystemExit, match="2"):
@@ -204,7 +204,7 @@ def test_deploy_allows_explicit_dirty_source(monkeypatch):
     monkeypatch.setattr(
         sys,
         "argv",
-        ["depp", "deploy", "depp.toml", "--allow-dirty"],
+        ["depp", "deploy", "-c", "depp", "--allow-dirty"],
     )
 
     assert parse_args().allow_dirty is True
@@ -213,72 +213,71 @@ def test_deploy_allows_explicit_dirty_source(monkeypatch):
 @pytest.mark.parametrize(
     ("command_args", "handler"),
     [
-        (["provision", "depp.toml"], cli.run_provisioning),
-        (["deploy", "depp.toml"], cli.run_deployment),
-        (["backup", "depp.toml"], cli.run_backup),
-        (["restore", "depp.toml", "backup"], cli.run_restore),
-        (["reset", "depp.toml"], cli.run_reset),
-        (["doctor", "depp.toml"], cli.run_doctor),
-        (["exec", "depp.toml"], cli.run_exec_command),
+        (["provision", "-c", "depp"], cli.run_provisioning),
+        (["deploy", "-c", "depp"], cli.run_deployment),
+        (["backup", "-c", "depp"], cli.run_backup),
+        (["restore", "-c", "depp", "backup"], cli.run_restore),
+        (["reset", "-c", "depp"], cli.run_reset),
+        (["doctor", "-c", "depp"], cli.run_doctor),
+        (["exec", "-c", "depp"], cli.run_exec_command),
     ],
 )
 def test_subcommand_registers_handler(command_args, handler):
     assert parse_args(command_args).handler is handler
 
 
-def test_config_path_is_optional():
-    assert parse_args(["deploy"]).toml_file is None
-    assert parse_args(["deploy", "x.toml"]).toml_file == Path("x.toml")
+def test_config_dir_is_the_only_way_to_name_the_config():
+    assert parse_args(["deploy"]).config is None
+    assert parse_args(["deploy", "-c", "cfg"]).config == Path("cfg")
+    # No positional path any more.
+    with pytest.raises(SystemExit, match="2"):
+        parse_args(["deploy", "depp"])
 
 
-def test_restore_path_without_toml():
+def test_restore_path_is_the_only_positional():
     args = parse_args(["restore", "backups/x"])
-    assert args.toml_file is None
+    assert args.config is None
     assert args.restore_path == Path("backups/x")
 
 
-def test_exec_double_dash_without_toml():
+def test_exec_double_dash():
     args = parse_args(["exec", "--", "ls", "-la"])
-    assert args.toml_file is None
     assert args.exec_command == ["ls", "-la"]
 
 
-def test_exec_double_dash_with_toml_and_options():
-    args = parse_args(["exec", "x.toml", "--host", "--", "systemctl", "--user"])
-    assert args.toml_file == Path("x.toml")
+def test_exec_double_dash_with_config_and_options():
+    args = parse_args(["exec", "-c", "cfg", "--host", "--", "systemctl", "--user"])
+    assert args.config == Path("cfg")
     assert args.host is True
     assert args.exec_command == ["systemctl", "--user"]
 
 
-def test_exec_without_double_dash_binds_first_word_to_toml():
-    args = parse_args(["exec", "x.toml", "ls"])
-    assert args.toml_file == Path("x.toml")
-    assert args.exec_command == ["ls"]
+def test_exec_without_double_dash_takes_the_words():
+    assert parse_args(["exec", "ls"]).exec_command == ["ls"]
 
 
-def test_config_option_and_short_yes():
-    args = parse_args(["deploy", "-c", "ci/depp.toml", "-y"])
+def test_config_dir_and_short_yes(tmp_path):
+    (tmp_path / "depp.toml").write_text("")
+    args = parse_args(["deploy", "-c", str(tmp_path), "-y"])
 
-    assert args.config == Path("ci/depp.toml")
-    assert args.toml_file is None
     assert args.yes is True
-    assert cli.resolve_toml_path(args) == Path("ci/depp.toml").resolve()
+    assert cli.resolve_toml_path(args) == tmp_path.resolve() / "depp.toml"
 
 
-def test_exec_accepts_config_before_the_command():
-    args = parse_args(["exec", "-c", "ci/depp.toml", "--", "ls", "-la"])
+def test_config_given_a_file_names_its_directory(tmp_path):
+    toml = tmp_path / "depp" / "depp.toml"
+    toml.parent.mkdir()
+    toml.write_text("")
 
-    assert args.config == Path("ci/depp.toml")
-    assert args.exec_command == ["ls", "-la"]
-
-
-def test_config_given_twice_is_a_usage_error():
-    args = parse_args(["deploy", "a/depp.toml", "-c", "b/depp.toml"])
-
-    with pytest.raises(cli.CommandError, match="once") as error:
-        cli.resolve_toml_path(args)
+    with pytest.raises(cli.CommandError, match=f"-c {tmp_path / 'depp'}$") as error:
+        cli.resolve_toml_path(parse_args(["deploy", "-c", str(toml)]))
 
     assert error.value.code == cli.EXIT_USAGE
+
+
+def test_config_dir_without_a_toml(tmp_path):
+    with pytest.raises(cli.CommandError, match="no depp.toml in"):
+        cli.resolve_toml_path(parse_args(["deploy", "-c", str(tmp_path)]))
 
 
 @pytest.mark.parametrize(("flags", "level"), [([], 0), (["-v"], 1), (["-vv"], 2)])
