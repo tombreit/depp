@@ -2,6 +2,7 @@
 
 import datetime
 import json
+import re
 import stat
 import subprocess
 import sys
@@ -10,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from depp import cli, journal
+from depp import cli, journal, log
 from depp.ansible_common import runner
 
 
@@ -92,6 +93,55 @@ def test_a_failed_command_names_its_run_log(monkeypatch, capsys):
     log_path = Path(captured.out.removeprefix("Run log: ").strip())
     assert "error boom" in log_path.read_text()
     assert journal_lines()[0]["log"] == str(log_path)
+
+
+def test_the_run_log_holds_depp_and_ansible_together(tmp_path):
+    # One file per command tells the whole story: depp's plain, timestamped
+    # lines first, then Ansible's full results, appended to the same path.
+    playbook = tmp_path / "playbook.yml"
+    playbook.write_text(
+        "---\n"
+        "- hosts: all\n"
+        "  gather_facts: false\n"
+        "  tasks:\n"
+        "    - name: Say something\n"
+        "      ansible.builtin.debug:\n"
+        "        msg: hello\n"
+    )
+    inventory = {
+        "all": {
+            "hosts": {
+                "localhost": {
+                    "ansible_connection": "local",
+                    "ansible_python_interpreter": "auto_silent",
+                }
+            }
+        }
+    }
+    run_log = journal.run_log_path("deploy", datetime.datetime.now(datetime.UTC))
+    log.start(run_log)
+    log.info("Deploying example@1.2.3 to example.com...")
+    runner.log_runs_to(run_log)
+    try:
+        rc = runner.run_ansible_playbook(
+            playbook_path=playbook, inventory=inventory, extra_vars={}
+        )
+    finally:
+        log.stop()
+
+    assert rc == 0
+    content = run_log.read_text()
+    lines = content.splitlines()
+    assert re.match(
+        r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z info "
+        r"Deploying example@1\.2\.3 to example\.com\.\.\.$",
+        lines[0],
+    )
+    # Ansible's side of the same file followed: the task's full result.
+    assert "Say something" in content
+    assert "hello" in content
+    # The log stays plain: no markers, no colour.
+    assert "✓" not in content and "\033[" not in content
 
 
 def test_unwritable_journal_only_warns(monkeypatch, tmp_path, capsys):

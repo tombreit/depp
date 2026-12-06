@@ -143,13 +143,13 @@ Files: `depp/cli.py` (64 sites).
 Files: `tests/test_journal.py`, `tests/test_cli_behavior.py`,
 `tests/test_doctor.py`, `tests/test_log.py`, `tests/test_callback.py`.
 
-- [ ] Run-log completeness: a playbook run's log holds depp's lines and
+- [x] Run-log completeness: a playbook run's log holds depp's lines and
   Ansible's lines together, depp's first, plain and timestamped (extend
   `test_journal.py`).
-- [ ] Spinner: animates only on a TTY and only past the delay; no frame ever
+- [x] Spinner: animates only on a TTY and only past the delay; no frame ever
   appears in the log or in piped output; the thread is gone before the summary
   line; a non-TTY run is byte-identical to today's plain output.
-- [ ] Update assertions that match exact console text (the deprecation
+- [x] Update assertions that match exact console text (the deprecation
   notice, doctor's failed check, the helper error) for the formatter-owned
   prefixes; the text itself must not change.
 
