@@ -66,7 +66,7 @@ these conventions are a few dozen hand-rolled lines.
 | `depp/journal.py` merges into `depp/log.py` (review): one module owns the console, the run log (name, rotation, depp's lines) and `journal.jsonl`; the runner reads `log.run_log()`, `log_runs_to` goes. | The run log was handled by three modules and set twice in `main()`; one owner removes the duplicated owner-only open and warning. |
 | Messages stay plain; each sink formats. Console: a level word and colour on a TTY only (respecting `NO_COLOR`, like the callback). File: Ansible's line format and local clock, `… p= u= n=depp LEVEL\| msg`; a summary or a multi-line error is one record, like Ansible's. | Friendly console, diagnosable file: depp's lines and Ansible's read and sort as one log, and `grep n=depp` shows depp's own. The console keeps today's `Error: …`/`Warning: …` text; call sites drop the literal prefixes. |
 | Every run that wrote a run log ends with `Run log: <path>` on stderr, whatever its exit status. | The user always learns where the whole story is; stderr keeps `depp exec … > file` clean. |
-| The file sink writes to the same run log `ANSIBLE_LOG_PATH` fills: the file is created owner-only at depp's first line — before the playbook subprocess appends to the same path — and flushed line by line, so both append chronologically; a command depp says nothing about leaves no empty file. | One file per command tells the whole story: depp's narrative interleaved with every Ansible task result. |
+| The file sink writes to the same run log `ANSIBLE_LOG_PATH` fills. depp creates it owner-only and exclusively when the command starts — a command started in the same second as another of its kind gets `-2` — and flushes line by line, so both append chronologically; `finish` removes a file nobody wrote to. | One file per command tells the whole story: depp's narrative interleaved with every Ansible task result. Exclusive creation means two runs never share a file, and the file is owner-only even when a playbook writes to it first. |
 | Best effort: a file-sink failure warns once and changes neither what the command did nor its exit status. | The journal's philosophy (2026-11-03); logging must never break a deploy. |
 | The summary boxes lose the `====` frames: a title line, then aligned key/value pairs. Only a success gets a marker (`+`, on a terminal); a plan or pre-flight notice — doctor's included, as its remote checks still follow — gets none. Banners stay tight, plain lines. | The backlog's slimming item lists the boxes as a candidate; the maintainer asked for them in this batch, in the style Kamal 2 and compose use. No caller had a failure verdict, so `x` went. |
 | Task lines carry `+`/`-`/`x` markers on a TTY (ok/changed, skipped/ignored, FAILED/unreachable) in the two-column left margin; the Ansible words stay. Pipes keep today's plain lines; the run log always gets the plain line (`log_only`), never markers or colour codes. | Kamal 2 and compose mark task lines; the margin keeps the status column's width, and CI output stays byte-identical to today. |
@@ -194,6 +194,9 @@ stays under ~170.
   is stated once and correctly.
 - [x] Tests: the pipe test passes under `pytest -s`; the stale `✓` check
   goes; the screen/log split of a task line is pinned.
+- [x] Run log names: created exclusively at the start, `-2` for a command
+  started in the same second as another of its kind; two runs never share a
+  file (found in review, already on main).
 
 ## By hand and in CI/CD
 
