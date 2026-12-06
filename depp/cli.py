@@ -1155,7 +1155,8 @@ def run_doctor(args: argparse.Namespace) -> int:
             for check in checks
         ],
     ]
-    log.summary("depp doctor", lines, ok=all(check.ok for check in checks))
+    # A pre-flight, not a verdict: the git and target checks still follow.
+    log.summary("depp doctor", lines)
 
     for check in checks:
         if not check.ok and check.output:
@@ -1583,8 +1584,9 @@ def main() -> None:
         exit_code = error.code
     except KeyboardInterrupt:
         if sys.stdout.isatty():
-            # The playbook's running-task line may still be on screen.
-            print("\r\033[K", end="", flush=True)
+            # End the running-task line, or the prompt, that Ctrl-C cut short:
+            # the interrupted task stays in view.
+            print()
         log.error("Interrupted.")
         exit_code = EXIT_INTERRUPTED
     except SystemExit as error:

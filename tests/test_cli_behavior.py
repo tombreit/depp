@@ -1,6 +1,8 @@
 """Tests for top-level CLI behavior and exit codes."""
 
+import io
 import re
+import sys
 from argparse import Namespace
 
 import pytest
@@ -88,6 +90,26 @@ def test_main_maps_keyboard_interrupt_to_130(monkeypatch, capsys):
         cli.main()
 
     assert "Interrupted" in capsys.readouterr().err
+
+
+def test_interrupt_ends_the_cut_short_line_on_a_terminal(monkeypatch, capsys):
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    def interrupted(_args):
+        raise KeyboardInterrupt
+
+    terminal = Terminal()
+    monkeypatch.setattr(cli, "parse_args", lambda: Namespace(handler=interrupted))
+    monkeypatch.setattr(sys, "stdout", terminal)
+
+    with pytest.raises(SystemExit):
+        cli.main()
+
+    # The running-task line (or prompt) ends, so the error starts its own.
+    assert terminal.getvalue() == "\n"
+    assert capsys.readouterr().err == "Error: Interrupted.\n"
 
 
 def test_load_project_prints_deprecation_once(tmp_path, monkeypatch, capsys):

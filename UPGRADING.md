@@ -47,8 +47,9 @@ not listed here keeps working unchanged; the commit history has the rest.
   lines (the banners, the summaries, the errors) are written to the run log
   under `$XDG_STATE_HOME/depp/runs/` as well, plain and in Ansible's line
   format, and every command that wrote one ends by printing its path on
-  stderr. `FORCE_COLOR` now colours Ansible's lines as well as depp's.
-  Update anything that parses depp's console output; exit statuses and the
+  stderr. `FORCE_COLOR` now colours Ansible's lines as well as depp's, and
+  every error line, `Interrupted.` included, starts with `Error:`. Update
+  anything that parses depp's console output; exit statuses and the
   journal's fields are unchanged.
 
 - `depp provision` puts the previous Apache vhost, snippet and site link back

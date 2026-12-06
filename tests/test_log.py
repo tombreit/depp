@@ -93,12 +93,6 @@ def test_summary_on_a_terminal_marks_and_colours(monkeypatch):
     assert "+ Deployment successful" in tty.text
     assert "\033[32m" in tty.text and "\033[0m" in tty.text
 
-    tty = FakeStream()
-    monkeypatch.setattr(sys, "stdout", tty)
-    log.summary("Deployment failed", ["Health: refused"], ok=False)
-    assert "x Deployment failed" in tty.text
-    assert "\033[31m" in tty.text
-
     # A plan or a pre-flight notice gets no marker, on a terminal too.
     tty = FakeStream()
     monkeypatch.setattr(sys, "stdout", tty)

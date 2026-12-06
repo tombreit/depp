@@ -128,19 +128,18 @@ def error(msg: str) -> None:
     _problem("Error", "ERROR", _RED, msg)
 
 
-def summary(title: str, lines: list[str], ok: bool | None = None) -> None:
+def summary(title: str, lines: list[str], ok: bool = False) -> None:
     """A result block: a title line, then the lines indented.
 
-    ``ok`` picks the marker and the colour — ``+`` for a success, ``x`` for
-    a failure, and no marker for a plan or a pre-flight notice. The marker
-    shows on a terminal only; the console block is preceded by a blank line.
-    The run log gets one plain record, the way Ansible writes a multi-line
-    message.
+    ``ok`` marks a success: ``+`` on a terminal, and green. A plan or a
+    pre-flight notice has no marker. The console block is preceded by a blank
+    line; the run log gets one plain record, the way Ansible writes a
+    multi-line message.
     """
-    marker, color = {True: ("+", _GREEN), False: ("x", _RED)}.get(ok, ("", ""))
-    heading = f"{marker} {title}" if marker and sys.stdout.isatty() else title
+    heading = f"+ {title}" if ok and sys.stdout.isatty() else title
+    heading = _paint(heading, _GREEN if ok else "", sys.stdout)
     body = [f"  {line}" if line else "" for line in lines]
-    print("\n" + "\n".join([_paint(heading, color, sys.stdout), *body]), flush=True)
+    print("\n" + "\n".join([heading, *body]), flush=True)
     _write("INFO", "\n".join([title, *body]))
 
 
