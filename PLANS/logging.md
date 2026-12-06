@@ -1,6 +1,6 @@
 # Unified logging: depp's own lines join the run log
 
-Status: **open for discussion** · started 2026-12-06 · branch `logging`
+Status: **polishing after review** · started 2026-12-06 · branch `logging`
 
 ## Context
 
@@ -62,13 +62,17 @@ these conventions are a few dozen hand-rolled lines.
 | Decision | Why |
 | --- | --- |
 | Control-node only: complete the existing `runs/<ts>-<command>.log` under `$XDG_STATE_HOME/depp/`. No `~/.depp/logs/`, no host-side copy. | The 2026-11-03 XDG decision is documented and tested; Kamal and flyctl persist no deploy log either; `history.log` stays the host's record. |
-| A dedicated slim module `depp/log.py` (~70 lines, no new dependencies): `info`, `warn`, `error`, `summary`, a file sink, and nothing else. Not stdlib `logging`'s handler/level/dictConfig machinery. | One place defines what a depp line looks like; the summary box becomes a function of the module. Django's pattern inspired the split, its complexity does not fit. |
-| Messages stay plain; each sink formats. Console: a level word and colour on a TTY only (respecting `NO_COLOR`, like the callback). File: UTC timestamp and level. | Friendly console, diagnosable file. The console keeps today's `Error: …`/`Warning: …` text, so scripts and tests that match it keep working; call sites drop the literal prefixes. |
+| A dedicated slim module `depp/log.py` (no new dependencies): `info`, `warn`, `error`, `summary`, a file sink, and nothing else. Not stdlib `logging`'s handler/level/dictConfig machinery. | One place defines what a depp line looks like; the summary box becomes a function of the module. Django's pattern inspired the split, its complexity does not fit. |
+| `depp/journal.py` merges into `depp/log.py` (review): one module owns the console, the run log (name, rotation, depp's lines) and `journal.jsonl`; the runner reads `log.run_log()`, `log_runs_to` goes. | The run log was handled by three modules and set twice in `main()`; one owner removes the duplicated owner-only open and warning. |
+| Messages stay plain; each sink formats. Console: a level word and colour on a TTY only (respecting `NO_COLOR`, like the callback). File: Ansible's line format and local clock, `… p= u= n=depp LEVEL\| msg`; a summary or a multi-line error is one record, like Ansible's. | Friendly console, diagnosable file: depp's lines and Ansible's read and sort as one log, and `grep n=depp` shows depp's own. The console keeps today's `Error: …`/`Warning: …` text; call sites drop the literal prefixes. |
+| Every run that wrote a run log ends with `Run log: <path>` on stderr, whatever its exit status. | The user always learns where the whole story is; stderr keeps `depp exec … > file` clean. |
 | The file sink writes to the same run log `ANSIBLE_LOG_PATH` fills: the file is created owner-only at depp's first line — before the playbook subprocess appends to the same path — and flushed line by line, so both append chronologically; a command depp says nothing about leaves no empty file. | One file per command tells the whole story: depp's narrative interleaved with every Ansible task result. |
 | Best effort: a file-sink failure warns once and changes neither what the command did nor its exit status. | The journal's philosophy (2026-11-03); logging must never break a deploy. |
-| The summary boxes lose the `====` frames: on a terminal, a `+`/`x` marker and title line, then aligned key/value pairs; off a terminal and in the run log, a plain title. A plan or pre-flight notice gets no marker. | The backlog's slimming item lists the boxes as a candidate; the maintainer asked for them in this batch, in the style Kamal 2 and compose use. |
-| Task lines carry `+`/`-`/`x` markers on a TTY (ok/changed, skipped/ignored, FAILED/unreachable); the Ansible words stay. Pipes and the run log keep today's plain words. | Kamal 2 and compose mark task lines; CI output and the log stay byte-identical to today, so nothing downstream changes. |
-| The markers are ASCII: `✓`/`✗`/`·` are East-Asian width-ambiguous — a CJK locale renders them one or two columns wide and shifts the aligned status column. | Fixed-width by construction; no locale or font can break the columns. |
+| The summary boxes lose the `====` frames: a title line, then aligned key/value pairs. Only a success gets a marker (`+`, on a terminal); a plan or pre-flight notice — doctor's included, as its remote checks still follow — gets none. Banners stay tight, plain lines. | The backlog's slimming item lists the boxes as a candidate; the maintainer asked for them in this batch, in the style Kamal 2 and compose use. No caller had a failure verdict, so `x` went. |
+| Task lines carry `+`/`-`/`x` markers on a TTY (ok/changed, skipped/ignored, FAILED/unreachable) in the two-column left margin; the Ansible words stay. Pipes keep today's plain lines; the run log always gets the plain line (`log_only`), never markers or colour codes. | Kamal 2 and compose mark task lines; the margin keeps the status column's width, and CI output stays byte-identical to today. |
+| The markers and the running-task placeholder are ASCII. | ASCII renders the same in every font and console and is always one column wide. (`✓`/`✗` are East-Asian *neutral*; `…`, `·` and `—` are the ambiguous ones that a CJK locale may draw two columns wide.) |
+| `FORCE_COLOR` forces colour on both halves: depp's lines read it, and the runner passes it to Ansible as `ANSIBLE_FORCE_COLOR`. | One switch; Ansible ignores `FORCE_COLOR` on its own. |
+| Ctrl-C ends the running-task line (or the prompt) with a newline, then `Error: Interrupted.` | The interrupted task stays visible; a clear could not reach a line Ansible had already written to. |
 | No spinner for the slow steps: implemented in this branch (braille frames on the running-task line past ~2s) and dropped before merge. | The animation needs a timer thread plus a lock around every screen write so frames never smear into results — ~75 lines of machinery and most of the budget overrun, for a progress hint the static running-task line already gives. Left in the backlog. |
 | No new dependencies; `rich` is a reference, not a requirement. | depp stays lean and installs nothing new. |
 | `exec`/`logs` ssh passthrough is not captured; only depp's own lines are persisted. | Capturing the stream would break TTY interactivity, and the app's logs already come through `depp logs`. |
@@ -167,6 +171,28 @@ Files: `README.md`, `UPGRADING.md`, `PLANS/backlog.md`.
   generated unit or vhost changes (`tests/expected/` untouched).
 - [x] The Logging idea leaves the backlog; this plan takes it over.
 
+### 7. Polish after review
+
+Budget: the branch's non-test code shrinks by about 60 lines; `log.py`
+stays under ~170.
+
+- [ ] `journal.py` merges into `log.py`: `start(command, started)`,
+  `run_log()`, `finish(entry)`; one owner-only append helper, one warning.
+  The runner reads `log.run_log()`; `main()` calls `start` and `finish`.
+- [ ] `finish` prints `Run log: <path>` on stderr after every run that wrote
+  one.
+- [ ] depp's run-log lines in Ansible's format and local clock; summaries
+  and multi-line errors as one record.
+- [ ] Callback: markers in the margin, the run log gets the plain line, the
+  running placeholder is ASCII.
+- [ ] `FORCE_COLOR` reaches Ansible as `ANSIBLE_FORCE_COLOR`.
+- [ ] Summaries mark only success; doctor's carries no marker; Ctrl-C ends
+  the live line with a newline.
+- [ ] README, UPGRADING and the backlog pitfall follow; the width rationale
+  is stated once and correctly.
+- [ ] Tests: the pipe test passes under `pytest -s`; the stale `✓` check
+  goes; the screen/log split of a task line is pinned.
+
 ## By hand and in CI/CD
 
 - No new flags, config keys or environment variables; `-y`, exit statuses and
@@ -183,14 +209,16 @@ Files: `README.md`, `UPGRADING.md`, `PLANS/backlog.md`.
 
 - `tox` green.
 - By hand:
-  - [ ] a successful deploy: the box shows with its `+` marker and without
-    `====` frames, the run log holds depp's lines plus the full Ansible log;
-  - [ ] a failed deploy (broken health path): the rollback narrative, the
-    `x` box, the error and the `Run log:` hint are all in the file;
-  - [ ] Ctrl-C mid-playbook: the live line clears and "Interrupted." starts
-    on a clean line;
-  - [ ] `depp exec`/`depp logs`: the stream is untouched, depp's own lines
-    still reach the run log;
+  - [ ] a successful interactive deploy: the box shows with its `+` marker
+    and without `====` frames, task lines carry margin markers, and the run
+    log holds depp's lines and Ansible's in one format — no markers, no
+    `\033[`; `Run log: <path>` ends the output;
+  - [ ] a failed deploy (broken health path): the rollback narrative and the
+    error are in the file, and the `Run log:` hint names it;
+  - [ ] Ctrl-C mid-playbook: the running task's line stays, and
+    `Error: Interrupted.` starts on its own line;
+  - [ ] `depp exec … > out`: the stream is untouched and `out` holds no
+    `Run log:` hint;
   - [ ] piped or CI output: no markers, no colour — byte-identical to
     today's plain lines;
   - [ ] an unwritable state dir: only a warning, the exit status unchanged.
