@@ -86,12 +86,13 @@ def error(msg: str) -> None:
 def summary(title: str, lines: list[str], ok: bool | None = None) -> None:
     """A result block: a title line, then the lines indented.
 
-    ``ok`` picks the marker and the colour — ``✓`` for a success, ``✗`` for
-    a failure, and no marker for a plan or a pre-flight notice. The marker
-    shows on a terminal only; the console block is preceded by a blank line,
-    and the run-log copy is always plain.
+    ``ok`` picks the marker and the colour — ``+`` for a success, ``x`` for
+    a failure, and no marker for a plan or a pre-flight notice. The markers
+    are ASCII: the check marks other tools use are East-Asian width-
+    ambiguous. The marker shows on a terminal only; the console block is
+    preceded by a blank line, and the run-log copy is always plain.
     """
-    marker, color = {True: ("✓", _GREEN), False: ("✗", _RED)}.get(ok, ("", ""))
+    marker, color = {True: ("+", _GREEN), False: ("x", _RED)}.get(ok, ("", ""))
     heading = f"{marker} {title}" if marker and sys.stdout.isatty() else title
     print()
     print(_paint(heading, color, sys.stdout))

@@ -80,7 +80,7 @@ def test_no_markers_or_colour_off_a_terminal(capsys):
 
     captured = capsys.readouterr()
     assert "\033[" not in captured.out + captured.err
-    assert "✓" not in captured.out
+    assert "+" not in captured.out
     assert captured.out.splitlines() == [
         "Deploying...",
         "",
@@ -95,21 +95,20 @@ def test_summary_on_a_terminal_marks_and_colours(monkeypatch):
     log.start(None)
     log.summary("Deployment successful", ["App: wagtail"], ok=True)
     assert tty.text.startswith("\n")
-    assert "✓ Deployment successful" in tty.text
+    assert "+ Deployment successful" in tty.text
     assert "\033[32m" in tty.text and "\033[0m" in tty.text
 
     tty = FakeStream()
     monkeypatch.setattr(sys, "stdout", tty)
     log.summary("Deployment failed", ["Health: refused"], ok=False)
-    assert "✗ Deployment failed" in tty.text
+    assert "x Deployment failed" in tty.text
     assert "\033[31m" in tty.text
 
     # A plan or a pre-flight notice gets no marker, on a terminal too.
     tty = FakeStream()
     monkeypatch.setattr(sys, "stdout", tty)
     log.summary("Rollback Summary for example.org", ["Puts back that release"])
-    assert "Rollback Summary for example.org" in tty.text
-    assert "✓" not in tty.text and "✗" not in tty.text
+    assert tty.text.splitlines()[1] == "Rollback Summary for example.org"
 
 
 def test_summary_reaches_the_run_log_plain(tmp_path):
@@ -123,7 +122,7 @@ def test_summary_reaches_the_run_log_plain(tmp_path):
     log.stop()
 
     content = path.read_text()
-    assert "✓" not in content and "\033[" not in content
+    assert "+" not in content and "\033[" not in content
     lines = content.splitlines()
     assert lines[0].endswith(" info Deployment Summary for example.org")
     assert lines[1] == "  App: wagtail @ 1.2.3"
@@ -146,7 +145,7 @@ def test_no_color_keeps_the_terminal_plain(monkeypatch):
     log.start(None)
     log.summary("Deployment successful", ["App: wagtail"], ok=True)
     # The marker is not colour, so it stays; the colour goes.
-    assert "✓ Deployment successful" in tty.text
+    assert "+ Deployment successful" in tty.text
     assert "\033[" not in tty.text
 
 

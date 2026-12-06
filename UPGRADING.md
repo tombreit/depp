@@ -40,15 +40,16 @@ not listed here keeps working unchanged; the commit history has the rest.
 
 ### Worth knowing
 
-- Console output is unified now. On a terminal, task lines carry `✓`/`·`/`✗`
-  markers and a task that runs a while (the image build, the transfer) shows
-  a spinner; piped output keeps the plain task words byte for byte. The
-  summary boxes lose their `====` frames everywhere — a title line and the
-  indented details. depp's own lines (the banners, the summaries, the errors)
-  are written to the run log under `$XDG_STATE_HOME/depp/runs/` as well,
-  timestamped and plain, ahead of the Ansible log, and a failed command prints
-  the path of its run log. Update anything that parses depp's console output;
-  exit statuses and the journal's fields are unchanged.
+- Console output is unified now. On a terminal, task lines carry `+`/`-`/`x`
+  status markers — ASCII, because the check marks other tools use are
+  East-Asian width-ambiguous; piped output keeps the plain task words byte
+  for byte. The summary boxes lose their `====` frames everywhere — a title
+  line and the indented details. depp's own lines (the banners, the
+  summaries, the errors) are written to the run log under
+  `$XDG_STATE_HOME/depp/runs/` as well, timestamped and plain, ahead of the
+  Ansible log, and a failed command prints the path of its run log. Update
+  anything that parses depp's console output; exit statuses and the
+  journal's fields are unchanged.
 
 - `depp provision` puts the previous Apache vhost, snippet and site link back
   when `apachectl configtest` rejects the new ones. Before, they stayed on
