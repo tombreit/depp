@@ -295,4 +295,4 @@ def test_doctor_prints_the_output_of_a_failed_check(tmp_path, monkeypatch, capsy
 
     assert cli.run_doctor(doctor_args(tmp_path)) == cli.EXIT_ERROR
     stderr = capsys.readouterr().err
-    assert "Bundled playbooks:\n  Traceback (most recent call last):" in stderr
+    assert "Error: Bundled playbooks:\n  Traceback (most recent call last):" in stderr

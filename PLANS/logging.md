@@ -129,13 +129,13 @@ Files: `depp/ansible_callback/depp.py`, `tests/test_callback.py`.
 
 Files: `depp/cli.py` (64 sites).
 
-- [ ] Banner/progress lines ("Deploying X to Y...", "Provisioning ...") become
+- [x] Banner/progress lines ("Deploying X to Y...", "Provisioning ...") become
   one `log.info` instead of the blank/print/blank triples; the module owns the
   spacing around them.
-- [ ] `print(f"Error: …", file=sys.stderr)` becomes `log.error`,
+- [x] `print(f"Error: …", file=sys.stderr)` becomes `log.error`,
   `print(f"Warning: …", …)` becomes `log.warn`; doctor's failed-check output
   goes through the same paths.
-- [ ] `print_summary` is deleted; its eleven call sites use `log.summary`
+- [x] `print_summary` is deleted; its eleven call sites use `log.summary`
   with their content lines unchanged (`✗` on the failure summaries).
 
 ### 5. Tests

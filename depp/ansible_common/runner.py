@@ -15,6 +15,7 @@ from typing import Any
 
 import yaml
 
+from depp import log
 from depp.ansible_common.ssh import host_key_options
 
 # Through depp's own interpreter, so this is always the Ansible installed with
@@ -104,7 +105,7 @@ def run_ansible_playbook(
         FileNotFoundError: If the playbook file does not exist
     """
     if not playbook_path.exists():
-        print(f"Error: Could not find playbook at {playbook_path}", file=sys.stderr)
+        log.error(f"Could not find playbook at {playbook_path}")
         return 1
 
     inventory_data = copy.deepcopy(inventory)

@@ -184,10 +184,9 @@ def load_operator_acme(path: Path | None) -> dict:
             raise CommandError(f"operator config not found: {cfg}")
         return {}
     if cfg.stat().st_mode & 0o077:
-        print(
-            f"Warning: {cfg} is accessible by group/others but holds secrets; "
-            f"consider: chmod 600 {cfg}",
-            file=sys.stderr,
+        log.warn(
+            f"{cfg} is accessible by group/others but holds secrets; "
+            f"consider: chmod 600 {cfg}"
         )
     try:
         with cfg.open("rb") as fh:
@@ -221,7 +220,7 @@ def load_project(args: argparse.Namespace) -> tuple[Path, DeppConfig, str, str]:
     for notice in config.deprecations:
         if notice not in _PRINTED_DEPRECATIONS:
             _PRINTED_DEPRECATIONS.add(notice)
-            print(f"Warning: {notice}", file=sys.stderr)
+            log.warn(notice)
     # For the journal line main() writes once the command is done.
     args.journal = {
         "toml": str(toml_path),
@@ -244,17 +243,6 @@ def release_actor() -> str:
     except Exception:  # no USER/LOGNAME and no passwd entry (some containers)
         user = "unknown"
     return f"{user}@{socket.gethostname()}"
-
-
-def print_summary(title: str, lines: list[str]) -> None:
-    """Print a boxed summary: banner, title, banner, indented lines, banner."""
-    print()
-    print("=" * 60)
-    print(f"  {title}")
-    print("=" * 60)
-    for line in lines:
-        print(f"  {line}" if line else "")
-    print("=" * 60)
 
 
 def ssh_connection_string(
@@ -333,7 +321,7 @@ def run_provisioning(args: argparse.Namespace) -> int:
         try:
             config = config.with_acme_overrides(acme)
         except ValueError as error:
-            print(f"Error: {error}", file=sys.stderr)
+            log.error(str(error))
             return EXIT_ERROR
 
     inventory = build_inventory_or_exit(
@@ -347,7 +335,7 @@ def run_provisioning(args: argparse.Namespace) -> int:
         try:
             validate_vhost_snippet(snippet)
         except VhostSnippetError as error:
-            print(f"Error: {error}", file=sys.stderr)
+            log.error(str(error))
             return EXIT_ERROR
         extra_vars["vhost_extra_src"] = str(snippet)
 
@@ -392,22 +380,20 @@ def run_provisioning(args: argparse.Namespace) -> int:
             '    certificate_authority = "https://acme-v02.api.letsencrypt.org/directory"',
         ]
     lines.append("")
-    print_summary(f"Host Provisioning Summary for {hostname}", lines)
+    log.summary(f"Host Provisioning Summary for {hostname}", lines)
 
     if not args.check and not args.yes:
         if not confirm(
             f"Do you want to provision {hostname}? This requires elevated privileges."
         ):
-            print("Provisioning cancelled.")
+            log.info("Provisioning cancelled.")
             return EXIT_SUCCESS
 
     playbook = (
         Path(__file__).resolve().parent / "ansible_provisioning" / "provision.yml"
     )
 
-    print()
-    print(f"Provisioning {hostname} with elevated privileges...")
-    print()
+    log.info(f"Provisioning {hostname} with elevated privileges...")
 
     return run_ansible_playbook(
         playbook_path=playbook,
@@ -464,17 +450,13 @@ def check_git_dirty(project_root: Path) -> bool:
             check=False,
         )
     except FileNotFoundError:
-        print(
-            "Warning: git not found; treating working tree as dirty.",
-            file=sys.stderr,
-        )
+        log.warn("git not found; treating working tree as dirty.")
         return True
     if result.returncode != 0:
-        print(
-            "Warning: could not determine git status "
+        log.warn(
+            "could not determine git status "
             f"({result.stderr.strip() or 'unknown error'}); "
-            "treating working tree as dirty.",
-            file=sys.stderr,
+            "treating working tree as dirty."
         )
         return True
     return bool(result.stdout.strip())
@@ -531,10 +513,9 @@ def run_deployment(args: argparse.Namespace) -> int:
     git_dirty = check_git_dirty(project_root)
 
     if git_dirty and not args.check and not args.allow_dirty:
-        print(
-            "Error: The project has uncommitted changes. Commit or stash them, "
-            "or pass --allow-dirty to deploy this source tree explicitly.",
-            file=sys.stderr,
+        log.error(
+            "The project has uncommitted changes. Commit or stash them, "
+            "or pass --allow-dirty to deploy this source tree explicitly."
         )
         return 1
 
@@ -551,15 +532,14 @@ def run_deployment(args: argparse.Namespace) -> int:
             configmap_yaml,
         ) = validate_project_inputs(config)
     except (OSError, ValueError) as error:
-        print(f"Error: {error}", file=sys.stderr)
+        log.error(str(error))
         return EXIT_ERROR
 
     if env_path.exists() and env_path.stat().st_mode & 0o077:
-        print(
-            f"Warning: {env_path} contains deployment secrets but is "
+        log.warn(
+            f"{env_path} contains deployment secrets but is "
             "accessible by group/others; consider: chmod 600 "
-            f"{env_path}",
-            file=sys.stderr,
+            f"{env_path}"
         )
     pod_name = manifest.pod_name
     containers = manifest.container_names
@@ -593,11 +573,11 @@ def run_deployment(args: argparse.Namespace) -> int:
         f"Env file:   {config.display(env_path) if env_path.exists() else 'none'}",
         f"Kube:       {config.display(kube_file)} (systemd unit generated by depp)",
     ]
-    print_summary(f"Deployment Summary for {fqdn}", lines)
+    log.summary(f"Deployment Summary for {fqdn}", lines)
 
     if not args.check and not args.yes:
         if not confirm(f"Do you want to deploy to {fqdn}?"):
-            print("Deployment cancelled.")
+            log.info("Deployment cancelled.")
             return EXIT_SUCCESS
 
     playbook = Path(__file__).resolve().parent / "ansible_deploy" / "deploy.yml"
@@ -630,9 +610,7 @@ def run_deployment(args: argparse.Namespace) -> int:
     if pvc_volumes:
         extra_vars["pvc_volumes"] = pvc_volumes
 
-    print()
-    print(f"Deploying {app_name}@{app_version} to {fqdn}...")
-    print()
+    log.info(f"Deploying {app_name}@{app_version} to {fqdn}...")
 
     try:
         rc = run_ansible_playbook(
@@ -655,7 +633,7 @@ def run_deployment(args: argparse.Namespace) -> int:
         health_line = "Health:      OK"
         if health_path != "/":
             health_line += f" ({health_path})"
-        print_summary(
+        log.summary(
             "Deployment successful",
             [
                 f"App:         {app_name} @ {app_version}",
@@ -664,6 +642,7 @@ def run_deployment(args: argparse.Namespace) -> int:
                 health_line,
                 f"URL:         https://{fqdn}",
             ],
+            ok=True,
         )
 
     return rc
@@ -677,7 +656,7 @@ def run_rollback(args: argparse.Namespace) -> int:
     connection = ssh_connection_string(
         fqdn, args.host_key_policy, args.connection, config.host.user
     )
-    print_summary(
+    log.summary(
         f"Rollback Summary for {fqdn}",
         [
             f"Configuration file: {toml_path}",
@@ -692,7 +671,7 @@ def run_rollback(args: argparse.Namespace) -> int:
     )
 
     if not args.yes and not confirm(f"Roll back {app_name} on {fqdn}?"):
-        print("Rollback cancelled.")
+        log.info("Rollback cancelled.")
         return EXIT_SUCCESS
 
     playbook = Path(__file__).resolve().parent / "ansible_deploy" / "rollback.yml"
@@ -717,7 +696,7 @@ def run_restart(args: argparse.Namespace) -> int:
     connection = ssh_connection_string(
         fqdn, args.host_key_policy, args.connection, config.host.user
     )
-    print_summary(
+    log.summary(
         f"Restart Summary for {fqdn}",
         [
             f"Configuration file: {toml_path}",
@@ -730,7 +709,7 @@ def run_restart(args: argparse.Namespace) -> int:
     )
 
     if not args.yes and not confirm(f"Restart {app_name} on {fqdn}?"):
-        print("Restart cancelled.")
+        log.info("Restart cancelled.")
         return EXIT_SUCCESS
 
     playbook = Path(__file__).resolve().parent / "ansible_deploy" / "restart.yml"
@@ -751,11 +730,10 @@ def run_status(args: argparse.Namespace) -> int:
     connection = ssh_connection_string(
         fqdn, args.host_key_policy, args.connection, config.host.user
     )
-    print_summary(
+    log.summary(
         f"Status of {app_name} on {fqdn}",
         [f"Configuration file: {toml_path}", f"Connection:         {connection}"],
     )
-    print()
 
     playbook = Path(__file__).resolve().parent / "ansible_deploy" / "status.yml"
     return run_ansible_playbook(
@@ -808,10 +786,9 @@ def run_backup(args: argparse.Namespace) -> int:
 
     pod_name, backup_dirs = backup_volumes(toml_path, config)
     if not backup_dirs:
-        print(
-            "Warning: No persistentVolumeClaims declared in "
-            f"{config.display(config.kube_manifest)} — nothing to back up.",
-            file=sys.stderr,
+        log.warn(
+            "No persistentVolumeClaims declared in "
+            f"{config.display(config.kube_manifest)} — nothing to back up."
         )
         return 0
 
@@ -845,7 +822,7 @@ def run_backup(args: argparse.Namespace) -> int:
     connection = ssh_connection_string(
         fqdn, args.host_key_policy, args.connection, config.host.user
     )
-    print_summary(
+    log.summary(
         f"Backup Summary for {fqdn}",
         [
             f"Configuration file: {toml_path}",
@@ -859,9 +836,7 @@ def run_backup(args: argparse.Namespace) -> int:
 
     playbook = Path(__file__).resolve().parent / "ansible_backup" / "backup.yml"
 
-    print()
-    print(f"Backing up {app_name} from {fqdn} into {backup_local_dest} ...")
-    print()
+    log.info(f"Backing up {app_name} from {fqdn} into {backup_local_dest} ...")
 
     rc = run_ansible_playbook(
         playbook_path=playbook,
@@ -893,25 +868,22 @@ def run_restore(args: argparse.Namespace) -> int:
 
     restore_path = args.restore_path.resolve()
     if not restore_path.is_dir():
-        print(f"Error: Restore path not found: {restore_path}", file=sys.stderr)
+        log.error(f"Restore path not found: {restore_path}")
         return 1
 
     restore_dirs = [entry for entry in backup_dirs if (restore_path / entry).is_dir()]
     skipped_dirs = [entry for entry in backup_dirs if entry not in restore_dirs]
 
     if not restore_dirs:
-        print(
-            f"Error: Restore path contains none of the expected volume directories "
-            f"({', '.join(backup_dirs)}).",
-            file=sys.stderr,
+        log.error(
+            "Restore path contains none of the expected volume directories "
+            f"({', '.join(backup_dirs)})."
         )
         return 1
 
     if skipped_dirs:
-        print(
-            f"Warning: Skipping volumes not found in restore path: "
-            f"{', '.join(skipped_dirs)}",
-            file=sys.stderr,
+        log.warn(
+            f"Skipping volumes not found in restore path: {', '.join(skipped_dirs)}"
         )
 
     connection = ssh_connection_string(
@@ -933,23 +905,18 @@ def run_restore(args: argparse.Namespace) -> int:
         "A backup will be taken before restoring.",
         "The pod will be stopped during the restore and restarted after.",
     ]
-    print_summary(f"Restore Summary for {fqdn}", lines)
+    log.summary(f"Restore Summary for {fqdn}", lines)
 
     if not args.yes and not confirm(
         f"Restore will OVERWRITE volume contents on {fqdn}. Continue?"
     ):
-        print("Restore cancelled.")
+        log.info("Restore cancelled.")
         return EXIT_SUCCESS
 
-    print()
-    print("Running pre-restore backup...")
-    print()
+    log.info("Running pre-restore backup...")
     rc = run_backup(args)
     if rc != 0:
-        print(
-            "Error: Pre-restore backup failed. Aborting restore.",
-            file=sys.stderr,
-        )
+        log.error("Pre-restore backup failed. Aborting restore.")
         return 1
 
     inventory = build_inventory_or_exit(
@@ -962,9 +929,7 @@ def run_restore(args: argparse.Namespace) -> int:
     )
     playbook = Path(__file__).resolve().parent / "ansible_backup" / "restore.yml"
 
-    print()
-    print(f"Restoring {app_name} on {fqdn} from {restore_path} ...")
-    print()
+    log.info(f"Restoring {app_name} on {fqdn} from {restore_path} ...")
 
     return run_ansible_playbook(
         playbook_path=playbook,
@@ -989,7 +954,7 @@ def run_reset(args: argparse.Namespace) -> int:
     connection = ssh_connection_string(
         fqdn, args.host_key_policy, args.connection, config.host.user
     )
-    print_summary(
+    log.summary(
         f"Reset Summary for {fqdn}",
         [
             f"Configuration file: {toml_path}",
@@ -1003,15 +968,10 @@ def run_reset(args: argparse.Namespace) -> int:
         ],
     )
 
-    print()
-    print("Running pre-reset backup...")
-    print()
+    log.info("Running pre-reset backup...")
     rc = run_backup(args)
     if rc != 0:
-        print(
-            "Error: Pre-reset backup failed. Aborting reset.",
-            file=sys.stderr,
-        )
+        log.error("Pre-reset backup failed. Aborting reset.")
         return 1
 
     inventory = build_inventory_or_exit(
@@ -1024,9 +984,7 @@ def run_reset(args: argparse.Namespace) -> int:
     )
     playbook = Path(__file__).resolve().parent / "ansible_backup" / "reset.yml"
 
-    print()
-    print(f"Listing volume contents on {fqdn} ...")
-    print()
+    log.info(f"Listing volume contents on {fqdn} ...")
 
     rc = run_ansible_playbook(
         playbook_path=playbook,
@@ -1042,12 +1000,10 @@ def run_reset(args: argparse.Namespace) -> int:
         f"WARNING: This will permanently delete all volume contents on {fqdn}. "
         f"Continue?"
     ):
-        print("Reset cancelled.")
+        log.info("Reset cancelled.")
         return EXIT_SUCCESS
 
-    print()
-    print(f"Resetting volumes on {fqdn} ...")
-    print()
+    log.info(f"Resetting volumes on {fqdn} ...")
 
     return run_ansible_playbook(
         playbook_path=playbook,
@@ -1154,7 +1110,7 @@ def run_doctor(args: argparse.Namespace) -> int:
         commit_hash, _message = get_git_info(config.app.project_root)
         git_dirty = check_git_dirty(config.app.project_root)
     except (OSError, ValueError) as error:
-        print(f"Error: {error}", file=sys.stderr)
+        log.error(str(error))
         return EXIT_ERROR
 
     snippet = config.vhost_snippet
@@ -1162,7 +1118,7 @@ def run_doctor(args: argparse.Namespace) -> int:
         try:
             validate_vhost_snippet(snippet)
         except VhostSnippetError as error:
-            print(f"Error: {error}", file=sys.stderr)
+            log.error(str(error))
             return EXIT_ERROR
 
     if env_path.exists():
@@ -1199,28 +1155,26 @@ def run_doctor(args: argparse.Namespace) -> int:
             for check in checks
         ],
     ]
-    print_summary("depp doctor", lines)
+    log.summary("depp doctor", lines, ok=all(check.ok for check in checks))
 
     for check in checks:
         if not check.ok and check.output:
-            print(f"\n{check.name}:", file=sys.stderr)
-            for line in check.output.splitlines():
-                print(f"  {line}", file=sys.stderr)
+            body = "\n".join(f"  {line}" for line in check.output.splitlines())
+            log.error(f"{check.name}:\n{body}")
 
     if any(not check.ok for check in checks):
-        print("Error: Control-node requirements are not satisfied.", file=sys.stderr)
+        log.error("Control-node requirements are not satisfied.")
         return EXIT_ERROR
     if git_dirty and not args.allow_dirty:
-        print(
-            "Error: Git working tree is dirty; rerun doctor with --allow-dirty "
-            "if this is intentional.",
-            file=sys.stderr,
+        log.error(
+            "Git working tree is dirty; rerun doctor with --allow-dirty "
+            "if this is intentional."
         )
         return EXIT_ERROR
 
     inventory = build_inventory_or_exit(build_inventory, config, args.connection)
     playbook = Path(__file__).resolve().parent / "ansible_common" / "doctor.yml"
-    print("\nChecking target capabilities...\n")
+    log.info("Checking target capabilities...")
     return run_ansible_playbook(
         playbook_path=playbook,
         inventory=inventory,
@@ -1634,7 +1588,7 @@ def main() -> None:
         if sys.stdout.isatty():
             # The playbook's running-task line may still be on screen.
             print("\r\033[K", end="", flush=True)
-        print("Interrupted.", file=sys.stderr)
+        log.error("Interrupted.")
         exit_code = EXIT_INTERRUPTED
     except SystemExit as error:
         # argparse exits on usage errors and --help (no args yet): not
