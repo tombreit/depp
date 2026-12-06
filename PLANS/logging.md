@@ -33,6 +33,29 @@ logging module is the inspiration — one place defines how a line is built,
 formatters own how it is shown — not a pattern to copy: its full machinery is
 more than depp needs.
 
+The console should also be in good company with how established CLI tools
+behave. The conventions worth copying, all of them TTY-aware:
+
+- **Live output only on a TTY, plain append-only lines on pipes** — docker
+  compose and gh degrade to plain lines when stdout is not a terminal, so CI
+  logs stay clean; the callback's `_live` flag already does this.
+- **Markers and level words on task lines** — Kamal 2 marks its task lines
+  with `✓`/`✗` plus durations; compose prints `✔ Container … Started`. The
+  Ansible words (`ok`, `changed`, `skipped`, `FAILED`) stay as the vocabulary.
+- **A spinner for the slow steps, replaced by the final line when the step
+  ends** — vercel and compose spin during builds/transfers and never animate
+  fast steps. depp's slow steps (image build, image transfer) are single
+  Ansible tasks, so the spinner belongs on the callback's existing running-task
+  line, driven by elapsed time rather than hard-coded task names.
+- **`NO_COLOR`/`FORCE_COLOR` respected everywhere** — as the callback already
+  does via Ansible's colour settings.
+- **Timestamps and plain text in files, never on the console** — rustc's
+  `error:`/`warning:` words and every tool's log files agree on this split.
+
+Python's `rich` library is the reference implementation of this whole style,
+but adding a dependency for a spinner and markers would not be depp's way:
+these conventions are a few dozen hand-rolled lines.
+
 ## Decisions
 
 | Decision | Why |
@@ -42,12 +65,15 @@ more than depp needs.
 | Messages stay plain; each sink formats. Console: a level word and colour on a TTY only (respecting `NO_COLOR`, like the callback). File: UTC timestamp and level. | Friendly console, diagnosable file. The console keeps today's `Error: …`/`Warning: …` text, so scripts and tests that match it keep working; call sites drop the literal prefixes. |
 | The file sink writes to the same run log `ANSIBLE_LOG_PATH` fills: depp creates it 0600 before the playbook subprocess starts and flushes around it, so both append chronologically. | One file per command tells the whole story: depp's narrative interleaved with every Ansible task result. |
 | Best effort: a file-sink failure warns once and changes neither what the command did nor its exit status. | The journal's philosophy (2026-11-03); logging must never break a deploy. |
-| The summary boxes lose the `====` frames: one title line, then aligned key/value pairs, the title coloured on a TTY (success/failure). | The backlog's slimming item lists the boxes as a candidate; the maintainer asked for them in this batch. Exact styling is open for review. |
+| The summary boxes lose the `====` frames: a `✓`/`✗` marker and title line, then aligned key/value pairs; the marker and title carry colour on a TTY. | The backlog's slimming item lists the boxes as a candidate; the maintainer asked for them in this batch, in the style Kamal 2 and compose use. |
+| Task lines carry `✓`/`·`/`✗` markers on a TTY (ok/changed, skipped, FAILED/unreachable); the Ansible words stay. Pipes and the run log keep today's plain words. | Kamal 2 and compose mark task lines; CI output and the log stay byte-identical to today, so nothing downstream changes. |
+| The running-task line animates after ~2s: braille-dot frames rewritten every ~120ms by a daemon thread, so the image build and transfer spin and the sub-second tasks never flicker. No task names are hard-coded. | Every slow task gets the spinner automatically; elapsed-time-driven, like vercel's and compose's steps, not a per-task allowlist. |
+| No new dependencies; `rich` is a reference, not a requirement. | A spinner thread and markers are a few dozen lines; depp stays lean and installs nothing new. |
 | `exec`/`logs` ssh passthrough is not captured; only depp's own lines are persisted. | Capturing the stream would break TTY interactivity, and the app's logs already come through `depp logs`. |
 
 ## Steps
 
-Budget: about +90/−40 lines of non-test code. Tests and docs are separate.
+Budget: about +140/−45 lines of non-test code. Tests and docs are separate.
 
 ### 1. The module
 
@@ -57,12 +83,15 @@ Files: `depp/log.py`, `tests/test_log.py`.
   dir is already 0700 via `journal.run_log_path`), best effort. `None` means
   console only.
 - [ ] `info(msg)`, `warn(msg)`, `error(msg)`: console (stdout, stderr) and
-  file; the level word comes from the formatter, not the call site.
-- [ ] `summary(title, lines)`: the beautified box, to both sinks.
+  file; the level word comes from the formatter, not the call site. Console
+  colour on a TTY only, respecting `NO_COLOR` and `FORCE_COLOR`, like the
+  callback does.
+- [ ] `summary(title, lines, ok=True)`: the marker + title + aligned pairs;
+  the file copy stays plain (no markers, no colour, timestamped).
 - [ ] `stop()`: flush and close; a file error warns once.
 - [ ] Tests: console and file output, level words, no colour off-TTY or with
-  `NO_COLOR`, the summary rendering, the 0600 mode, an unwritable sink only
-  warning.
+  `NO_COLOR`, the summary rendering both ways, the 0600 mode, an unwritable
+  sink only warning.
 
 ### 2. Wire into main()
 
@@ -74,8 +103,27 @@ Files: `depp/cli.py`.
 - [ ] On a non-zero exit with a run log, print where the full log is
   (`Run log: <path>`), so a failed command names its diagnosis.
 - [ ] `confirm()` prompts stay raw stdin/stdout: interactive, not logged.
+- [ ] On `KeyboardInterrupt`, clear any live line first so "Interrupted."
+  starts on a clean line.
 
-### 3. Replace the print() calls
+### 3. The callback: markers and spinner
+
+Files: `depp/ansible_callback/depp.py`, `tests/test_callback.py`.
+
+- [ ] Status lines carry a marker on a TTY: `✓ ok`, `✓ changed`,
+  `· skipped`, `✗ FAILED`, `✗ UNREACH`, `· ignored`; the status column keeps
+  its width so names still line up. Pipes keep today's plain words.
+- [ ] The running-task line animates past ~2s: a daemon thread rewrites
+  `  {frame}{'':>7}  {task_name}` every ~120ms; before the delay the static
+  `…` line stays. `v2_runner_retry`'s attempt suffix keeps working.
+- [ ] One lock guards every display write and the stop flag: the thread is
+  stopped and joined before any result, warning or summary line prints, so
+  frames never smear into them. Frames stay `screen_only` and never reach
+  the run log; on a non-TTY no thread starts at all.
+- [ ] `✓`/`✗` are East-Asian width-ambiguous: alignment assumes the narrow
+  rendering almost every terminal uses; check the maintainer's terminal.
+
+### 4. Replace the print() calls and restyle the boxes
 
 Files: `depp/cli.py` (64 sites).
 
@@ -86,25 +134,31 @@ Files: `depp/cli.py` (64 sites).
   `print(f"Warning: …", …)` becomes `log.warn`; doctor's failed-check output
   goes through the same paths.
 - [ ] `print_summary` is deleted; its eleven call sites use `log.summary`
-  with their content lines unchanged.
+  with their content lines unchanged (`✗` on the failure summaries).
 
-### 4. Tests
+### 5. Tests
 
 Files: `tests/test_journal.py`, `tests/test_cli_behavior.py`,
-`tests/test_doctor.py`, `tests/test_log.py`.
+`tests/test_doctor.py`, `tests/test_log.py`, `tests/test_callback.py`.
 
 - [ ] Run-log completeness: a playbook run's log holds depp's lines and
-  Ansible's lines together, depp's first (extend `test_journal.py`).
+  Ansible's lines together, depp's first, plain and timestamped (extend
+  `test_journal.py`).
+- [ ] Spinner: animates only on a TTY and only past the delay; no frame ever
+  appears in the log or in piped output; the thread is gone before the summary
+  line; a non-TTY run is byte-identical to today's plain output.
 - [ ] Update assertions that match exact console text (the deprecation
   notice, doctor's failed check, the helper error) for the formatter-owned
   prefixes; the text itself must not change.
 
-### 5. Docs and backlog
+### 6. Docs and backlog
 
 Files: `README.md`, `UPGRADING.md`, `PLANS/backlog.md`.
 
 - [ ] README, Journal: the run log now also holds depp's own lines; the
-  console example follows the new boxes if the output changed.
+  console example follows the new output (markers, boxes).
+- [ ] README, output section: one sentence on the conventions — live output
+  and colour on a TTY only, plain lines on pipes, `NO_COLOR` honoured.
 - [ ] UPGRADING.md: the console and summary changes. Not breaking: no
   generated unit or vhost changes (`tests/expected/` untouched).
 - [x] The Logging idea leaves the backlog; this plan takes it over.
@@ -125,10 +179,15 @@ Files: `README.md`, `UPGRADING.md`, `PLANS/backlog.md`.
 
 - `tox` green.
 - By hand:
-  - [ ] a successful deploy: the box shows without `====` frames, the run log
-    holds depp's lines plus the full Ansible log;
+  - [ ] a successful deploy: the box shows with its marker and without `====`
+    frames, the build/transfer tasks spin past ~2s and stop cleanly, the run
+    log holds depp's lines plus the full Ansible log;
   - [ ] a failed deploy (broken health path): the rollback narrative, the
-    error and the `Run log:` hint are all in the file;
+    `✗` box, the error and the `Run log:` hint are all in the file;
+  - [ ] Ctrl-C during a spinning task: the live line clears and "Interrupted."
+    starts on a clean line;
   - [ ] `depp exec`/`depp logs`: the stream is untouched, depp's own lines
     still reach the run log;
+  - [ ] piped or CI output: no frames, no markers, no colour — byte-identical
+    to today's plain lines;
   - [ ] an unwritable state dir: only a warning, the exit status unchanged.
