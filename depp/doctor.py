@@ -77,7 +77,8 @@ def bundled_playbooks_check() -> DoctorCheck:
     """Syntax-check all bundled playbooks in one Ansible run."""
     result = subprocess.run(
         [*ANSIBLE_PLAYBOOK, "-i", "localhost,", "--syntax-check", *BUNDLED_PLAYBOOKS],
-        env=ansible_env(),
+        # Captured, and shown in the summary and the run log: never coloured.
+        env={**ansible_env(), "ANSIBLE_FORCE_COLOR": "false"},
         capture_output=True,
         text=True,
         check=False,

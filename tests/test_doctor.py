@@ -132,6 +132,23 @@ def test_bundled_playbooks_check_skips_warnings_before_the_error(monkeypatch):
     assert check.detail.startswith("[ERROR]: couldn't resolve")
 
 
+def test_bundled_playbooks_check_is_never_coloured(monkeypatch):
+    # Its output lands in the summary and the run log, which stay plain even
+    # when FORCE_COLOR colours the console.
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured.update(kwargs["env"])
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(doctor.subprocess, "run", fake_run)
+
+    doctor.bundled_playbooks_check()
+
+    assert captured["ANSIBLE_FORCE_COLOR"] == "false"
+
+
 def test_bundled_playbooks_check_shows_why_ansible_crashed(monkeypatch):
     # Issue #4: Ansible 14 on Python 3.15 crashed at startup; doctor showed
     # only "Traceback (most recent call last):".
