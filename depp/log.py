@@ -1,32 +1,23 @@
 """depp's own output and what it keeps: the console, the run log, the journal.
 
-Every line depp prints itself — the banners and progress lines, the warnings
-and errors, the summary boxes — goes through here, to the console and to the
-running command's run log, so the two never drift apart. The console gets the
-friendly line: level words, and colour and markers on a terminal only
-(``FORCE_COLOR`` wins over ``NO_COLOR``; without either, the stream decides).
+Every line depp prints itself — banners, progress notes, warnings, errors,
+summary boxes — goes through here to the console and to the running command's
+run log, so the two never drift apart. The console gets level words, and
+colour and markers on a terminal only (``FORCE_COLOR`` wins over
+``NO_COLOR``; without either, the stream decides).
 
-What depp keeps lives under ``$XDG_STATE_HOME/depp`` (default
-``~/.local/state/depp``), where the XDG Base Directory spec puts action
-history and logs::
+What depp keeps lives owner-only under ``$XDG_STATE_HOME/depp`` (see the
+README's Journal section)::
 
     journal.jsonl                        one JSON line per depp command
     runs/2026-11-03T101503Z-deploy.log   that command's run log
 
-The run log is one file per command: depp's own lines and Ansible's, which
-``ANSIBLE_LOG_PATH`` (see ``run_log``) appends to the same path. depp writes
-its lines plain, in Ansible's line format and clock (``n=depp`` where Ansible
-writes ``n=ansible``), so the file reads and sorts as one log. depp creates it
-owner-only at its first line — before a playbook appends to it — and flushes
-line by line, so both stay in order; a command depp says nothing about leaves
-no file.
-
-The directory is owner-only: a journal line holds the command line, which for
-``depp exec`` can carry what a shell history would. Writing is best effort: a
-failure prints a warning and changes neither what the command did nor its
-exit status. A CI runner takes all this with it unless the job points
-``XDG_STATE_HOME`` into its workspace; the release history on the host is the
-record that stays.
+A run log holds depp's lines and Ansible's (``ANSIBLE_LOG_PATH``, see
+``run_log``), both plain, in Ansible's line format and clock: ``n=depp`` where
+Ansible writes ``n=ansible``. depp creates it at its first line, before a
+playbook appends to it, and flushes each line; a command depp says nothing
+about leaves no file. Writing is best effort: a failure warns and changes
+neither what the command did nor its exit status.
 """
 
 from __future__ import annotations
@@ -101,8 +92,7 @@ def finish(entry: dict) -> None:
         _file = None
     if run_log is not None and not run_log.exists():
         run_log = None
-    try:
-        state_dir().mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:  # start() made the directory
         with _open_append(state_dir() / "journal.jsonl") as fh:
             line = {**entry, "log": str(run_log) if run_log else None}
             fh.write(json.dumps(line) + "\n")
@@ -149,20 +139,13 @@ def _problem(word: str, level: str, color: str, msg: str) -> None:
 
 
 def _paint(text: str, color: str, stream) -> str:
-    if not color:
-        return text
-    if os.environ.get("FORCE_COLOR"):
-        return f"{color}{text}{_RESET}"
-    if os.environ.get("NO_COLOR"):
-        return text
-    return f"{color}{text}{_RESET}" if stream.isatty() else text
+    forced = os.environ.get("FORCE_COLOR")
+    plain = os.environ.get("NO_COLOR") or not stream.isatty()
+    return f"{color}{text}{_RESET}" if color and (forced or not plain) else text
 
 
 def _write(level: str, text: str) -> None:
-    """One of depp's records in the run log, in Ansible's line format.
-
-    A failure warns once, then stops.
-    """
+    """One record in the run log, in Ansible's format; a failure warns once."""
     global _run_log, _file
     if _run_log is None:
         return
