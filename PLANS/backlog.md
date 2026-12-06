@@ -48,10 +48,6 @@ the plan that follows up.
 
 ## Ideas
 
-- **Logging**: Provide a persistent log for each deployment, eventually under
-  `~/.depp/logs/` or `~/.depp/deploys/`. Unify and consolidate the current
-  console logging to be a) friendlier on the console; b) re-usabe for the
-  persistent file logging. Check how flyctrl or kamal are handling this.
 - **Instances sharing a `kube.yaml`** (staging and production), like Kamal's
   destinations. Today each instance is its own config dir
   (`depp/staging/`, `project_root = "../.."`) with its own copy.
