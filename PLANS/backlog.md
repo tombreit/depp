@@ -48,6 +48,10 @@ the plan that follows up.
 
 ## Ideas
 
+- **Logging**: Provide a persistent log for each deployment, eventually under
+  `~/.depp/logs/` or `~/.depp/deploys/`. Unify and consolidate the current
+  console logging to be a) friendlier on the console; b) re-usabe for the
+  persistent file logging. Check how flyctrl or kamal are handling this.
 - **Instances sharing a `kube.yaml`** (staging and production), like Kamal's
   destinations. Today each instance is its own config dir
   (`depp/staging/`, `project_root = "../.."`) with its own copy.
@@ -73,13 +77,6 @@ the plan that follows up.
   lines), `depp restart` (~60), the summary boxes of the new commands,
   comment density. Vhost safety also landed at about three times its budget
   (`provision.yml` +57 net, ~20 of them comments).
-- **Single binary** — dropped for now. Ansible needs a real interpreter
-  (`sys.executable -m ansible playbook`) and module source files; a one-file
-  bundle would unpack ~450 MB of collections per run, and podman, git, rsync
-  and ssh are still needed. If it comes back, by effort: document `uv tool
-  install` / `uvx --from git+…@<tag> depp`; a tag-triggered release workflow
-  with wheel and sdist; slim to `ansible-core` plus the four collections depp
-  uses (~31 MB); a PyApp launcher as a time-boxed experiment.
 - Not planned: `depp init` scaffolding, multi-host, secret-manager adapters.
   Rejected: a local registry over an SSH tunnel, `skopeo`, `podman image
   scp` — more moving parts for a smaller gain than rsync's delta.
