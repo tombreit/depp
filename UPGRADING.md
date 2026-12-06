@@ -42,12 +42,14 @@ not listed here keeps working unchanged; the commit history has the rest.
 
 - Console output is unified now. On a terminal, task lines carry a
   `+`/`-`/`x` status marker in the margin; piped output and the run log keep
-  the plain task lines byte for byte. The summary boxes lose their `====` frames everywhere — a title
-  line and the indented details. depp's own lines (the banners, the
-  summaries, the errors) are written to the run log under
-  `$XDG_STATE_HOME/depp/runs/` as well, plain and in Ansible's line format,
-  and every command that wrote one ends by printing its path on stderr. Update anything that parses depp's console output; exit
-  statuses and the journal's fields are unchanged.
+  the plain task lines byte for byte. The summary boxes lose their `====`
+  frames everywhere — a title line and the indented details. depp's own
+  lines (the banners, the summaries, the errors) are written to the run log
+  under `$XDG_STATE_HOME/depp/runs/` as well, plain and in Ansible's line
+  format, and every command that wrote one ends by printing its path on
+  stderr. `FORCE_COLOR` now colours Ansible's lines as well as depp's.
+  Update anything that parses depp's console output; exit statuses and the
+  journal's fields are unchanged.
 
 - `depp provision` puts the previous Apache vhost, snippet and site link back
   when `apachectl configtest` rejects the new ones. Before, they stayed on

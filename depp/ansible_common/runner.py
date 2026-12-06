@@ -62,6 +62,10 @@ def ansible_env() -> dict[str, str]:
     # also overrides one set in the shell, and must never be empty: Ansible
     # reads an empty value as the current directory, the project being deployed.
     env["ANSIBLE_COLLECTIONS_PATH"] = str(distribution("ansible").locate_file(""))
+    # One switch colours depp's lines and Ansible's alike: Ansible reads only
+    # its own ANSIBLE_FORCE_COLOR, never FORCE_COLOR (force-color.org).
+    if os.environ.get("FORCE_COLOR"):
+        env.setdefault("ANSIBLE_FORCE_COLOR", "1")
     return env
 
 

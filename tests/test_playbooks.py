@@ -80,6 +80,19 @@ def test_other_collections_do_not_shadow_the_bundled_ones(
     assert not filename.startswith(str(tmp_path))
 
 
+def test_force_color_reaches_ansible(monkeypatch):
+    # One switch for depp's lines and Ansible's; Ansible's own wins if set.
+    monkeypatch.delenv("ANSIBLE_FORCE_COLOR", raising=False)
+    monkeypatch.delenv("FORCE_COLOR", raising=False)
+    assert "ANSIBLE_FORCE_COLOR" not in ansible_env()
+
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    assert ansible_env()["ANSIBLE_FORCE_COLOR"] == "1"
+
+    monkeypatch.setenv("ANSIBLE_FORCE_COLOR", "false")
+    assert ansible_env()["ANSIBLE_FORCE_COLOR"] == "false"
+
+
 def test_unsafe_values_reach_the_task_verbatim(tmp_path):
     # Without !unsafe, Ansible renders the value: {{ 6 * 7 }} became 42, the
     # comment vanished, and a lookup would run on the control node.

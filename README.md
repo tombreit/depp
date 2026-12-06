@@ -930,8 +930,8 @@ ends, and finished lines carry a marker in the margin: `+` ok or changed, `-`
 skipped or ignored, `x` failed or unreachable. In CI and other non-terminal
 output only the finished lines appear, plain and without markers. `-v`
 switches to Ansible's own task output, `-vv` adds its connection debugging
-(Ansible's `-vvv`). Colour follows the terminal and the `NO_COLOR` and
-`ANSIBLE_FORCE_COLOR` settings.
+(Ansible's `-vvv`). Colour follows the terminal; `NO_COLOR` turns it off and
+`FORCE_COLOR` turns it on, for depp's lines and Ansible's alike.
 
 ### Journal
 
