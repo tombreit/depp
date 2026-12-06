@@ -157,11 +157,11 @@ Files: `tests/test_journal.py`, `tests/test_cli_behavior.py`,
 
 Files: `README.md`, `UPGRADING.md`, `PLANS/backlog.md`.
 
-- [ ] README, Journal: the run log now also holds depp's own lines; the
+- [x] README, Journal: the run log now also holds depp's own lines; the
   console example follows the new output (markers, boxes).
-- [ ] README, output section: one sentence on the conventions — live output
+- [x] README, output section: one sentence on the conventions — live output
   and colour on a TTY only, plain lines on pipes, `NO_COLOR` honoured.
-- [ ] UPGRADING.md: the console and summary changes. Not breaking: no
+- [x] UPGRADING.md: the console and summary changes. Not breaking: no
   generated unit or vhost changes (`tests/expected/` untouched).
 - [x] The Logging idea leaves the backlog; this plan takes it over.
 

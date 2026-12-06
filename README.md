@@ -915,21 +915,23 @@ summary line ends each playbook. Paths in the host's home directory are
 written with `~`:
 
 ```txt
-  changed     2.9s  Build local Podman Image: localhost/myapp:3f2a91c…
-  ok          0.3s  Look on the host for image 5d0e8a1c7b92
-  changed     6.8s  Synchronize the image archive to app.example.com:~/.cache/depp/myapp.tar
-  ok          0.9s  Ensure the podman volumes exist
+  ✓ changed   2.9s  Build local Podman Image: localhost/myapp:3f2a91c…
+  ✓ ok        0.3s  Look on the host for image 5d0e8a1c7b92
+  ✓ changed   6.8s  Synchronize the image archive to app.example.com:~/.cache/depp/myapp.tar
+  ✓ ok        0.9s  Ensure the podman volumes exist
                     myapp-media, myapp-db
-  FAILED     30.4s  Wait for the app to serve on http://127.0.0.1:8100/
+  ✗ FAILED   30.4s  Wait for the app to serve on http://127.0.0.1:8100/
                     Status code was -1 and not [200, 301, 302, 401, 403]: …
   14 ok · 6 changed · 2 skipped · 1 failed · 52.3s
 ```
 
 On a terminal the running task is shown on a line that is rewritten when it
-ends; in CI and other non-terminal output only finished lines appear. `-v`
-switches to Ansible's own task output, `-vv` adds its connection debugging
-(Ansible's `-vvv`). Colour follows Ansible's settings (`NO_COLOR`,
-`ANSIBLE_FORCE_COLOR`).
+ends, and a task that runs for a while shows a spinner instead; finished
+lines carry the `✓`/`·`/`✗` markers above. In CI and other non-terminal
+output only the finished plain lines appear, without markers or spinner.
+`-v` switches to Ansible's own task output, `-vv` adds its connection
+debugging (Ansible's `-vvv`). Colour follows the terminal and the `NO_COLOR`
+and `ANSIBLE_FORCE_COLOR` settings.
 
 ### Journal
 
@@ -939,13 +941,16 @@ depp keeps a local record of what you did with it, owner-only, under
 ```txt
 ~/.local/state/depp/
   journal.jsonl                        # one JSON line per depp command
-  runs/2026-11-03T101503Z-deploy.log   # that command's full Ansible log
+  runs/2026-11-03T101503Z-deploy.log   # that command's full log
 ```
 
 A journal line names the command and its arguments, the app, host and
 version, how long it took, its exit status, who ran it (`$DEPP_ACTOR` or
-`user@host`) and the run log. The run log has every task's complete result,
-which the one-line output leaves out. The newest 100 run logs are kept.
+`user@host`) and the run log. The run log holds depp's own lines — the
+banners, the summaries, the errors — timestamped and plain, followed by
+every task's complete result, which the one-line output leaves out. A command
+that fails also prints the path of its run log. The newest 100 run logs are
+kept.
 
 ```bash
 tail -n 5 ~/.local/state/depp/journal.jsonl | jq -c '{time, command, app, version, exit}'
