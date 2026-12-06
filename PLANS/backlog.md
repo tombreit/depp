@@ -41,6 +41,13 @@ the plan that follows up.
 - [ ] **Config dir**: deploy `examples/wagtail-postgres` from its `depp/`
   end to end; the config-dir work checked it with `doctor` only. Then
   migrate the deployed apps (depp's errors name each move).
+- [ ] **Console and run log**: an interactive deploy shows the margin
+  markers and the `+` summary and ends with `Run log: <path>`; that file
+  holds depp's lines and Ansible's in one format, without markers or
+  `\033[`. A failed deploy's rollback narrative and error are in it. Ctrl-C
+  mid-playbook keeps the running task's line, then `Error: Interrupted.` on
+  its own line. (The logging work checked this with `doctor --connection
+  local` and in tests only.)
 - [ ] **Graceful stop** (podman#19135): `podman kube down` may stop
   containers without a grace period, SIGKILLing an in-pod database. Time a
   deploy with the in-pod Postgres and look for "database system was not
@@ -80,7 +87,9 @@ the plan that follows up.
   (`depp/` +1060 net). Candidates if that is too much: `depp status` (~100
   lines), `depp restart` (~60), the summary boxes of the new commands,
   comment density. Vhost safety also landed at about three times its budget
-  (`provision.yml` +57 net, ~20 of them comments).
+  (`provision.yml` +57 net, ~20 of them comments). The logging work landed
+  near its net budget (`depp/` +101 against +95) but rewrote more than
+  planned (+315/−214); `depp/log.py` is 190 lines.
 - Not planned: `depp init` scaffolding, multi-host, secret-manager adapters.
   Rejected: a local registry over an SSH tunnel, `skopeo`, `podman image
   scp` — more moving parts for a smaller gain than rsync's delta.
@@ -104,6 +113,10 @@ the plan that follows up.
 | Old layouts stop with an error naming the move; no fallback | Few users; one lookup path in the code | 2026-12-05 |
 | `provision` backs up depp's Apache files, writes, runs `apachectl configtest`, and puts them back on failure | A rejected file left on disk fails the next restart for every site; certbot's Apache plugin does the same; `validate:` tests one file alone | 2026-12-06 |
 | Apache modules via `a2enmod` + `creates:`, not `community.general.apache2_module` (an exception to "prefer modules") | The module parses the whole live config; `a2enmod` also enables dependencies and `.conf` files | 2026-12-06 |
+| The run log stays on the control node: one file per command, depp's lines and Ansible's in Ansible's format (`n=depp`); no host-side copy | Kamal and flyctl keep no deploy log at all; `history.log` stays the host's record; one format reads and sorts as one log | 2026-12-06 |
+| `depp/log.py` is a few hand-rolled functions, not stdlib `logging` and not `rich` | One place defines a depp line; handler machinery or a new dependency costs more than a level word, colour and a file need | 2026-12-06 |
+| `exec` and `logs` keep no run log, only a journal line | Their ssh stream is not captured (it would break the TTY); a one-line log from every Ctrl-C of `logs -f` would push the deploys' logs out of the 100 kept | 2026-12-06 |
+| Ctrl-C ends the live line with a newline, not a clear | A clear cannot reach a line Ansible already wrote to; the interrupted task stays visible | 2026-12-06 |
 
 ## Pitfalls
 
@@ -112,6 +125,13 @@ the plan that follows up.
   branch: write them with the change (the logging branch kept its history).
 - `ansible.posix.synchronize` skips host-key checks unless `verify_host:
   true` and `use_ssh_args: true` are set (a test walks all playbooks).
+- Ansible's `Display.display()` writes a message to `ANSIBLE_LOG_PATH` as
+  passed, colour codes included: split screen and file with `screen_only`
+  and `log_only`, as the callback does.
+- Ansible reads `ANSIBLE_FORCE_COLOR`, never `FORCE_COLOR`; an Ansible run
+  whose output depp parses (doctor's syntax check) sets it to `false`.
+- pytest's capture is strict UTF-8 where the real stderr escapes: a test
+  that prints a non-UTF-8 path needs a `backslashreplace` stream.
 - `print()` is block-buffered on a pipe: flush before Ansible runs, or CI
   logs show depp's lines after Ansible's.
 - Ansible's stderr may start with a dependency warning (cryptography's DSA
