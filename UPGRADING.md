@@ -40,10 +40,9 @@ not listed here keeps working unchanged; the commit history has the rest.
 
 ### Worth knowing
 
-- Console output is unified now. On a terminal, task lines carry `+`/`-`/`x`
-  status markers — ASCII, because the check marks other tools use are
-  East-Asian width-ambiguous; piped output keeps the plain task words byte
-  for byte. The summary boxes lose their `====` frames everywhere — a title
+- Console output is unified now. On a terminal, task lines carry a
+  `+`/`-`/`x` status marker in the margin; piped output and the run log keep
+  the plain task lines byte for byte. The summary boxes lose their `====` frames everywhere — a title
   line and the indented details. depp's own lines (the banners, the
   summaries, the errors) are written to the run log under
   `$XDG_STATE_HOME/depp/runs/` as well, plain and in Ansible's line format,

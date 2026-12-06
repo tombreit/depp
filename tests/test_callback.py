@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from depp.ansible_callback import depp as callback_module
-from depp.ansible_callback.depp import CallbackModule
+from depp.ansible_callback.depp import CLEAR_LINE, CallbackModule
 from depp.ansible_common import runner
 
 PLAYBOOK = """\
@@ -80,6 +80,9 @@ def test_full_results_go_to_the_log_only(tmp_path, capfd, monkeypatch):
 
     assert '"rc": 3' not in out
     assert '"rc": 3' in logged
+    # The task lines reach the log plain, as the screen shows them off a
+    # terminal.
+    assert re.search(r"\|   ok\s+\d+\.\ds  Say something$", logged, re.M)
     assert "Fail with a reason" in logged
     assert "hunter2" not in logged
 
@@ -208,13 +211,18 @@ class FakeDisplay:
         self.entries.append((msg, kwargs))
 
     @property
-    def lines(self):
-        """The printed lines: no log-only dumps, no live-line rewrites."""
+    def screen(self):
+        """The finished lines on screen: no log-only dumps, no live line."""
         return [
             msg
             for msg, kwargs in self.entries
-            if not kwargs.get("log_only") and not kwargs.get("screen_only")
+            if not kwargs.get("log_only") and not msg.startswith(CLEAR_LINE)
         ]
+
+    @property
+    def logged(self):
+        """What the Ansible log gets."""
+        return [msg for msg, kwargs in self.entries if not kwargs.get("screen_only")]
 
 
 class FakeHost:
@@ -239,9 +247,9 @@ class FakeResult:
         self.host = FakeHost()
 
 
-def make_terminal(monkeypatch):
-    """A callback whose stdout is a terminal, with a recording display."""
-    monkeypatch.setattr(sys, "stdout", _Terminal())
+def make_callback(monkeypatch, stdout):
+    """A callback writing to ``stdout``, with a recording display."""
+    monkeypatch.setattr(sys, "stdout", stdout)
     # No colour codes, so the assertions can look at the plain text.
     monkeypatch.setattr(callback_module, "stringc", lambda text, color: text)
     cb = CallbackModule()
@@ -250,44 +258,46 @@ def make_terminal(monkeypatch):
 
 
 def test_task_lines_carry_markers_on_a_terminal(monkeypatch):
-    cb = make_terminal(monkeypatch)
+    cb = make_callback(monkeypatch, _Terminal())
 
     task = FakeTask("Build local Podman image")
     cb.v2_playbook_on_task_start(task, False)
     cb.v2_runner_on_ok(FakeResult(task, {"changed": False}))
-    line = cb._display.lines[0]
-    assert line.startswith("  + ok")
+    line = cb._display.screen[0]
+    assert line.startswith("+ ok ")
     assert line.endswith("Build local Podman image")
-    # The marker sits in the status column; the name column does not move.
+    # The marker sits in the margin; the status and name columns do not move.
+    assert line.index("ok") == 2
     assert line.index("Build") == 20
+    # The log gets the plain line a pipe shows.
+    assert "  " + line[2:] in cb._display.logged
 
     cb.v2_playbook_on_task_start(FakeTask("Synchronize"), False)
     cb.v2_runner_on_ok(FakeResult(FakeTask("Synchronize"), {"changed": True}))
-    assert cb._display.lines[-1].startswith("  + changed")
+    assert cb._display.screen[-1].startswith("+ changed")
 
     cb.v2_runner_on_skipped(FakeResult(FakeTask("Skip this")))
-    assert cb._display.lines[-1].startswith("  - skipped")
+    assert cb._display.screen[-1].startswith("- skipped")
 
     cb.v2_runner_on_failed(FakeResult(FakeTask("Fail with a reason")))
-    assert cb._display.lines[-1].startswith("  x FAILED")
+    assert cb._display.screen[-1].startswith("x FAILED")
 
     cb.v2_runner_on_failed(FakeResult(FakeTask("Ignored")), ignore_errors=True)
-    assert cb._display.lines[-1].startswith("  - ignored")
+    assert cb._display.screen[-1].startswith("- ignored")
 
     cb.v2_runner_on_unreachable(FakeResult(FakeTask("Gone")))
-    assert cb._display.lines[-1].startswith("  x UNREACH")
+    assert cb._display.screen[-1].startswith("x UNREACH")
+
+    # No marker ever reaches the log.
+    assert not any(re.match(r"[+x-] ", line) for line in cb._display.logged)
 
 
-def test_pipes_keep_the_plain_words():
-    # Under pytest, stdout is not a terminal: no markers.
-    monkeypatch_stringc = callback_module.stringc
-    try:
-        callback_module.stringc = lambda text, color: text
-        cb = CallbackModule()
-        cb._display = FakeDisplay()
-        cb.v2_runner_on_ok(FakeResult(FakeTask("Build"), {"changed": False}))
-        line = cb._display.lines[0]
-        assert line.startswith("  ok")
-        assert "+" not in line
-    finally:
-        callback_module.stringc = monkeypatch_stringc
+def test_pipes_keep_the_plain_words(monkeypatch):
+    cb = make_callback(monkeypatch, io.StringIO())
+
+    cb.v2_playbook_on_task_start(FakeTask("Build"), False)
+    cb.v2_runner_on_ok(FakeResult(FakeTask("Build"), {"changed": False}))
+    line = cb._display.screen[0]
+    assert re.fullmatch(r"  ok\s+\d+\.\ds  Build", line)
+    # Screen and log get the same plain line.
+    assert line in cb._display.logged

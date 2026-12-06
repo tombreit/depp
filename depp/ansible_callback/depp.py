@@ -8,10 +8,9 @@
                       Status code was -1 and not [200, ...]: Connection refused
     13 ok · 5 changed · 2 skipped · 0 failed · 52.3s
 
-On a terminal the lines carry markers (``+ ok``, ``- skipped``, ``x FAILED``)
-so the status reads at a glance; the markers are ASCII because ``✓`` and
-``✗`` are East-Asian width-ambiguous and would break the aligned columns.
-A pipe or a CI log keeps the plain words above, byte for byte.
+On a terminal a marker in the margin (``+`` ok or changed, ``-`` skipped or
+ignored, ``x`` failed or unreachable) lets the status read at a glance. A
+pipe, a CI log and the Ansible log keep the plain lines above, byte for byte.
 
 depp's runner selects this callback unless ``--verbose`` is given. On a
 terminal, the running task is shown on a line that is rewritten when it ends;
@@ -52,9 +51,8 @@ INDENT = " " * 20
 # Loop items share one detail line while they fit in this many characters.
 ITEMS_WIDTH = 60
 CLEAR_LINE = "\r\033[K"
-# Status markers, on a terminal only. ASCII on purpose: the check marks and
-# dots other tools use are East-Asian width-ambiguous and would shift the
-# aligned columns.
+# Status markers, in the margin on a terminal only. ASCII on purpose: it
+# renders the same in every font and console and is always one column wide.
 MARKERS = {
     "ok": "+",
     "changed": "+",
@@ -174,15 +172,13 @@ class CallbackModule(CallbackBase):
     # -- output helpers -----------------------------------------------------
 
     def _line(self, status: str, color: str, *, timed: bool = True) -> None:
+        """The task's line: marked on a terminal, always plain in the log."""
         duration = f"{time.monotonic() - self._task_started:.1f}s" if timed else ""
-        status_column = stringc(f"{self._marked(status):<9}", color)
-        self._display.display(f"  {status_column}{duration:>7}  {self._task_name}")
-
-    def _marked(self, status: str) -> str:
-        """The status word with its terminal marker; pipes keep the word."""
-        if self._live and status in MARKERS:
-            return f"{MARKERS[status]} {status}"
-        return status
+        rest = f"{duration:>7}  {self._task_name}"
+        margin = f"{stringc(MARKERS[status], color)} " if self._live else "  "
+        status_column = stringc(f"{status:<9}", color)
+        self._display.display(f"{margin}{status_column}{rest}", screen_only=True)
+        self._display.display(f"  {status:<9}{rest}", log_only=True)
 
     def _details(self, lines: list[str]) -> None:
         for line in lines:
@@ -192,7 +188,7 @@ class CallbackModule(CallbackBase):
         if not self._live:
             return
         self._display.display(
-            f"{CLEAR_LINE}  {'…':<9}{'':>7}  {self._task_name}{suffix}",
+            f"{CLEAR_LINE}  {'...':<9}{'':>7}  {self._task_name}{suffix}",
             newline=False,
             screen_only=True,
         )
