@@ -63,9 +63,9 @@ these conventions are a few dozen hand-rolled lines.
 | Control-node only: complete the existing `runs/<ts>-<command>.log` under `$XDG_STATE_HOME/depp/`. No `~/.depp/logs/`, no host-side copy. | The 2026-11-03 XDG decision is documented and tested; Kamal and flyctl persist no deploy log either; `history.log` stays the host's record. |
 | A dedicated slim module `depp/log.py` (~70 lines, no new dependencies): `info`, `warn`, `error`, `summary`, a file sink, and nothing else. Not stdlib `logging`'s handler/level/dictConfig machinery. | One place defines what a depp line looks like; the summary box becomes a function of the module. Django's pattern inspired the split, its complexity does not fit. |
 | Messages stay plain; each sink formats. Console: a level word and colour on a TTY only (respecting `NO_COLOR`, like the callback). File: UTC timestamp and level. | Friendly console, diagnosable file. The console keeps today's `Error: …`/`Warning: …` text, so scripts and tests that match it keep working; call sites drop the literal prefixes. |
-| The file sink writes to the same run log `ANSIBLE_LOG_PATH` fills: depp creates it 0600 before the playbook subprocess starts and flushes around it, so both append chronologically. | One file per command tells the whole story: depp's narrative interleaved with every Ansible task result. |
+| The file sink writes to the same run log `ANSIBLE_LOG_PATH` fills: the file is created owner-only at depp's first line — before the playbook subprocess appends to the same path — and flushed line by line, so both append chronologically; a command depp says nothing about leaves no empty file. | One file per command tells the whole story: depp's narrative interleaved with every Ansible task result. |
 | Best effort: a file-sink failure warns once and changes neither what the command did nor its exit status. | The journal's philosophy (2026-11-03); logging must never break a deploy. |
-| The summary boxes lose the `====` frames: a `✓`/`✗` marker and title line, then aligned key/value pairs; the marker and title carry colour on a TTY. | The backlog's slimming item lists the boxes as a candidate; the maintainer asked for them in this batch, in the style Kamal 2 and compose use. |
+| The summary boxes lose the `====` frames: on a terminal, a `✓`/`✗` marker and title line, then aligned key/value pairs; off a terminal and in the run log, a plain title. A plan or pre-flight notice gets no marker. | The backlog's slimming item lists the boxes as a candidate; the maintainer asked for them in this batch, in the style Kamal 2 and compose use. |
 | Task lines carry `✓`/`·`/`✗` markers on a TTY (ok/changed, skipped, FAILED/unreachable); the Ansible words stay. Pipes and the run log keep today's plain words. | Kamal 2 and compose mark task lines; CI output and the log stay byte-identical to today, so nothing downstream changes. |
 | The running-task line animates after ~2s: braille-dot frames rewritten every ~120ms by a daemon thread, so the image build and transfer spin and the sub-second tasks never flicker. No task names are hard-coded. | Every slow task gets the spinner automatically; elapsed-time-driven, like vercel's and compose's steps, not a per-task allowlist. |
 | No new dependencies; `rich` is a reference, not a requirement. | A spinner thread and markers are a few dozen lines; depp stays lean and installs nothing new. |
@@ -79,17 +79,19 @@ Budget: about +140/−45 lines of non-test code. Tests and docs are separate.
 
 Files: `depp/log.py`, `tests/test_log.py`.
 
-- [ ] `start(run_log: Path | None)`: open the file sink (0600; the `runs/`
+- [x] `start(run_log: Path | None)`: open the file sink (0600; the `runs/`
   dir is already 0700 via `journal.run_log_path`), best effort. `None` means
   console only.
-- [ ] `info(msg)`, `warn(msg)`, `error(msg)`: console (stdout, stderr) and
+- [x] `info(msg)`, `warn(msg)`, `error(msg)`: console (stdout, stderr) and
   file; the level word comes from the formatter, not the call site. Console
-  colour on a TTY only, respecting `NO_COLOR` and `FORCE_COLOR`, like the
-  callback does.
-- [ ] `summary(title, lines, ok=True)`: the marker + title + aligned pairs;
-  the file copy stays plain (no markers, no colour, timestamped).
-- [ ] `stop()`: flush and close; a file error warns once.
-- [ ] Tests: console and file output, level words, no colour off-TTY or with
+  colour on a TTY only, respecting `NO_COLOR` and `FORCE_COLOR` (`FORCE_COLOR`
+  wins), like the callback does.
+- [x] `summary(title, lines, ok=None)`: `ok` picks `✓`/`✗` and colour; a plan
+  or pre-flight notice (`ok=None`) gets a plain title. The marker shows on a
+  terminal only; the file copy stays plain (no markers, no colour,
+  timestamped).
+- [x] `stop()`: flush and close; a file error warns once.
+- [x] Tests: console and file output, level words, no colour off-TTY or with
   `NO_COLOR`, the summary rendering both ways, the 0600 mode, an unwritable
   sink only warning.
 
