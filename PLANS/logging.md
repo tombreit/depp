@@ -107,24 +107,26 @@ Files: `depp/log.py`, `tests/test_log.py`.
 
 Files: `depp/cli.py`.
 
-- [x] After `journal.run_log_path`, `log.start(run_log)`; `log.stop()` before
-  the journal line is written. `log_runs_to` keeps filling Ansible's side of
-  the same file.
-- [x] On a non-zero exit with a run log, print where the full log is
-  (`Run log: <path>`), so a failed command names its diagnosis.
+- [x] `log.start(command, started)` names the run log; `log.finish(entry)`
+  closes it and writes the journal line (step 7 merged journal.py in; at
+  first `log_runs_to` filled Ansible's side).
+- [x] Every run that wrote a run log names it (`Run log: <path>`, on stderr);
+  at first only a failed one did.
 - [x] `confirm()` prompts stay raw stdin/stdout: interactive, not logged.
-- [x] On `KeyboardInterrupt`, clear any live line first so "Interrupted."
-  starts on a clean line.
+- [x] On `KeyboardInterrupt`, end any live line with a newline so
+  "Interrupted." starts on a clean line (a clear came first; see step 7).
 
 ### 3. The callback: markers
 
 Files: `depp/ansible_callback/depp.py`, `tests/test_callback.py`.
 
-- [x] Status lines carry a marker on a TTY: `+ ok`, `+ changed`,
-  `- skipped`, `- ignored`, `x FAILED`, `x UNREACH`; the status column keeps
-  its width so names still line up. Pipes keep today's plain words.
-- [x] The markers are ASCII: `✓`/`✗`/`·` are East-Asian width-ambiguous and
-  would shift the columns in a CJK locale.
+- [x] Status lines carry a marker in the margin on a TTY: `+ ok`,
+  `+ changed`, `- skipped`, `- ignored`, `x FAILED`, `x UNREACH`; the status
+  column keeps its width so names still line up. Pipes and the run log keep
+  today's plain lines.
+- [x] The markers are ASCII: the same in every font and console. (First
+  argued from East-Asian width, which was wrong for `✓`/`✗`; see
+  Decisions.)
 - [x] The spinner that was built here — braille frames on the running-task
   line past ~2s, driven by a daemon thread under a lock around every screen
   write — is dropped before merge: it cost ~75 lines and most of the budget
@@ -136,13 +138,13 @@ Files: `depp/ansible_callback/depp.py`, `tests/test_callback.py`.
 Files: `depp/cli.py` (64 sites).
 
 - [x] Banner/progress lines ("Deploying X to Y...", "Provisioning ...") become
-  one `log.info` instead of the blank/print/blank triples; the module owns the
-  spacing around them.
+  one `log.info` instead of the blank/print/blank triples; they stay tight,
+  without blank lines around them (decided in review).
 - [x] `print(f"Error: …", file=sys.stderr)` becomes `log.error`,
   `print(f"Warning: …", …)` becomes `log.warn`; doctor's failed-check output
   goes through the same paths.
 - [x] `print_summary` is deleted; its eleven call sites use `log.summary`
-  with their content lines unchanged (`✗` on the failure summaries).
+  with their content lines unchanged (`+` on the success summary).
 
 ### 5. Tests
 
@@ -176,21 +178,21 @@ Files: `README.md`, `UPGRADING.md`, `PLANS/backlog.md`.
 Budget: the branch's non-test code shrinks by about 60 lines; `log.py`
 stays under ~170.
 
-- [ ] `journal.py` merges into `log.py`: `start(command, started)`,
+- [x] `journal.py` merges into `log.py`: `start(command, started)`,
   `run_log()`, `finish(entry)`; one owner-only append helper, one warning.
   The runner reads `log.run_log()`; `main()` calls `start` and `finish`.
-- [ ] `finish` prints `Run log: <path>` on stderr after every run that wrote
+- [x] `finish` prints `Run log: <path>` on stderr after every run that wrote
   one.
-- [ ] depp's run-log lines in Ansible's format and local clock; summaries
+- [x] depp's run-log lines in Ansible's format and local clock; summaries
   and multi-line errors as one record.
-- [ ] Callback: markers in the margin, the run log gets the plain line, the
+- [x] Callback: markers in the margin, the run log gets the plain line, the
   running placeholder is ASCII.
-- [ ] `FORCE_COLOR` reaches Ansible as `ANSIBLE_FORCE_COLOR`.
-- [ ] Summaries mark only success; doctor's carries no marker; Ctrl-C ends
+- [x] `FORCE_COLOR` reaches Ansible as `ANSIBLE_FORCE_COLOR`.
+- [x] Summaries mark only success; doctor's carries no marker; Ctrl-C ends
   the live line with a newline.
-- [ ] README, UPGRADING and the backlog pitfall follow; the width rationale
+- [x] README, UPGRADING and the backlog pitfall follow; the width rationale
   is stated once and correctly.
-- [ ] Tests: the pipe test passes under `pytest -s`; the stale `✓` check
+- [x] Tests: the pipe test passes under `pytest -s`; the stale `✓` check
   goes; the screen/log split of a task line is pinned.
 
 ## By hand and in CI/CD

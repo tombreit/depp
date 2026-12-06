@@ -130,6 +130,9 @@ the plan that follows up.
 - `exec` without `--` takes its first word as the command, so a leftover
   0.0.1 `depp exec deploy/depp.toml` runs that path and fails; with `--`,
   words before it are a usage error (they were dropped silently).
-- `✓`/`✗`/`·` and braille spinner frames are East-Asian width-ambiguous: a
-  CJK locale renders them one or two columns wide and shifts every aligned
-  column. depp's status markers are ASCII (`+`/`-`/`x`) for this reason.
+- A character in an aligned column must be East-Asian *narrow* or
+  *neutral*: an *ambiguous* one (`…`, `·`, `—`, `→`) is drawn two columns
+  wide in a CJK locale and shifts the columns after it. `✓`/`✗` and braille
+  spinner frames are neutral; check with `unicodedata.east_asian_width`.
+  depp's status markers and running-task placeholder are ASCII anyway: the
+  same in every font and console.
