@@ -112,13 +112,13 @@ Files: `depp/cli.py`.
 
 Files: `depp/ansible_callback/depp.py`, `tests/test_callback.py`.
 
-- [ ] Status lines carry a marker on a TTY: `✓ ok`, `✓ changed`,
+- [x] Status lines carry a marker on a TTY: `✓ ok`, `✓ changed`,
   `· skipped`, `✗ FAILED`, `✗ UNREACH`, `· ignored`; the status column keeps
   its width so names still line up. Pipes keep today's plain words.
-- [ ] The running-task line animates past ~2s: a daemon thread rewrites
+- [x] The running-task line animates past ~2s: a daemon thread rewrites
   `  {frame}{'':>7}  {task_name}` every ~120ms; before the delay the static
   `…` line stays. `v2_runner_retry`'s attempt suffix keeps working.
-- [ ] One lock guards every display write and the stop flag: the thread is
+- [x] One lock guards every display write and the stop flag: the thread is
   stopped and joined before any result, warning or summary line prints, so
   frames never smear into them. Frames stay `screen_only` and never reach
   the run log; on a non-TTY no thread starts at all.

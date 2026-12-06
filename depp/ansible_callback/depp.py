@@ -8,6 +8,12 @@
                       Status code was -1 and not [200, ...]: Connection refused
     13 ok · 5 changed · 2 skipped · 0 failed · 52.3s
 
+On a terminal the lines carry markers (``✓ ok``, ``· skipped``, ``✗ FAILED``)
+and the running-task line spins once its task has run for a while, so the
+slow steps — the image build, the transfer — show progress while the
+sub-second ones never flicker. A pipe or a CI log keeps the plain words
+above, byte for byte.
+
 depp's runner selects this callback unless ``--verbose`` is given. On a
 terminal, the running task is shown on a line that is rewritten when it ends;
 anywhere else (CI) only finished lines are printed. Every result also goes in
@@ -24,6 +30,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import threading
 import time
 
 from ansible import constants as C
@@ -47,6 +54,21 @@ INDENT = " " * 20
 # Loop items share one detail line while they fit in this many characters.
 ITEMS_WIDTH = 60
 CLEAR_LINE = "\r\033[K"
+# A task runs this long before its line animates, and then a frame lands this
+# often: slow tasks spin, fast ones never flicker. The frames and the markers
+# are wide-ambiguous Unicode; alignment assumes the narrow rendering almost
+# every terminal uses.
+SPINNER_DELAY = 2.0
+SPINNER_PERIOD = 0.12
+FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+MARKERS = {
+    "ok": "✓",
+    "changed": "✓",
+    "skipped": "·",
+    "ignored": "·",
+    "FAILED": "✗",
+    "UNREACH": "✗",
+}
 
 
 class CallbackModule(CallbackBase):
@@ -66,6 +88,19 @@ class CallbackModule(CallbackBase):
         self._items: list[tuple[str, bool]] = []
         # Each host's home directory, from its facts.
         self._homes: dict[str, str] = {}
+        # The running-task line and every result line share one lock, so a
+        # spinner frame can never smear into a result. The thread stops and
+        # is joined before the stats line prints, and dies with the process
+        # on a keyboard interrupt.
+        self._lock = threading.RLock()
+        self._stop = threading.Event()
+        self._running_suffix = ""
+        self._spinner: threading.Thread | None = None
+        if self._live:
+            self._spinner = threading.Thread(
+                target=self._spin, name="depp-spinner", daemon=True
+            )
+            self._spinner.start()
 
     # -- task start ---------------------------------------------------------
 
@@ -87,41 +122,47 @@ class CallbackModule(CallbackBase):
     # -- task results -------------------------------------------------------
 
     def v2_runner_on_ok(self, result):
-        self._clear_running()
-        if isinstance(result.task, TaskInclude):
-            return
-        self._log(result)
-        self._warnings(result)
-        self._remember_home(result)
-        if result.result.get("changed", False):
-            self._line("changed", C.COLOR_CHANGED)
-        else:
-            self._line("ok", C.COLOR_OK)
-        if result.task.action in DEBUG_ACTIONS:
-            self._details(_debug_lines(result.result))
-        else:
-            self._details(_item_lines(self._items))
+        # The whole sequence holds the lock: a spinner frame must not land
+        # between the task's line and its details.
+        with self._lock:
+            self._clear_running()
+            if isinstance(result.task, TaskInclude):
+                return
+            self._log(result)
+            self._warnings(result)
+            self._remember_home(result)
+            if result.result.get("changed", False):
+                self._line("changed", C.COLOR_CHANGED)
+            else:
+                self._line("ok", C.COLOR_OK)
+            if result.task.action in DEBUG_ACTIONS:
+                self._details(_debug_lines(result.result))
+            else:
+                self._details(_item_lines(self._items))
 
     def v2_runner_on_skipped(self, result):
-        self._clear_running()
-        self._log(result)
-        self._line("skipped", C.COLOR_SKIP, timed=False)
+        with self._lock:
+            self._clear_running()
+            self._log(result)
+            self._line("skipped", C.COLOR_SKIP, timed=False)
 
     def v2_runner_on_failed(self, result, ignore_errors=False):
-        self._clear_running()
-        self._log(result)
-        self._warnings(result)
-        if ignore_errors:
-            self._line("ignored", C.COLOR_SKIP)
-        else:
-            self._line("FAILED", C.COLOR_ERROR)
-        self._details(self._item_failures + _failure_lines(result.result))
+        with self._lock:
+            self._clear_running()
+            self._log(result)
+            self._warnings(result)
+            if ignore_errors:
+                self._line("ignored", C.COLOR_SKIP)
+            else:
+                self._line("FAILED", C.COLOR_ERROR)
+            self._details(self._item_failures + _failure_lines(result.result))
 
     def v2_runner_on_unreachable(self, result):
-        self._clear_running()
-        self._log(result)
-        self._line("UNREACH", C.COLOR_UNREACHABLE)
-        self._details(_failure_lines(result.result))
+        with self._lock:
+            self._clear_running()
+            self._log(result)
+            self._line("UNREACH", C.COLOR_UNREACHABLE)
+            self._details(_failure_lines(result.result))
 
     def v2_runner_item_on_ok(self, result):
         # Shown with the task's own line once the whole loop has finished.
@@ -139,6 +180,9 @@ class CallbackModule(CallbackBase):
         self._item_failures.append(f"item {label}: {lines[0] if lines else 'failed'}")
 
     def v2_playbook_on_stats(self, stats):
+        self._stop.set()
+        if self._spinner is not None:
+            self._spinner.join(timeout=1)
         totals: dict[str, int] = {}
         for host in stats.processed:
             for key, value in stats.summarize(host).items():
@@ -153,33 +197,66 @@ class CallbackModule(CallbackBase):
             if totals.get(key):
                 parts.append(f"{totals[key]} {key}")
         parts.append(f"{time.monotonic() - self._run_started:.1f}s")
-        self._display.display("  " + " · ".join(parts))
+        with self._lock:
+            self._display.display("  " + " · ".join(parts))
 
     # -- output helpers -----------------------------------------------------
 
+    def _spin(self) -> None:
+        """Rewrite the running-task line with spinner frames, on a delay."""
+        frame = 0
+        while not self._stop.is_set():
+            self._stop.wait(SPINNER_PERIOD)
+            if self._stop.is_set():
+                break
+            with self._lock:
+                if not self._live_shown:
+                    continue
+                if time.monotonic() - self._task_started < SPINNER_DELAY:
+                    continue
+                marker = FRAMES[frame % len(FRAMES)]
+                self._display.display(
+                    f"{CLEAR_LINE}  {marker:<9}{'':>7}  "
+                    f"{self._task_name}{self._running_suffix}",
+                    newline=False,
+                    screen_only=True,
+                )
+                frame += 1
+
     def _line(self, status: str, color: str, *, timed: bool = True) -> None:
         duration = f"{time.monotonic() - self._task_started:.1f}s" if timed else ""
-        status_column = stringc(f"{status:<9}", color)
-        self._display.display(f"  {status_column}{duration:>7}  {self._task_name}")
+        status_column = stringc(f"{self._marked(status):<9}", color)
+        with self._lock:
+            self._display.display(f"  {status_column}{duration:>7}  {self._task_name}")
+
+    def _marked(self, status: str) -> str:
+        """The status word with its terminal marker; pipes keep the word."""
+        if self._live and status in MARKERS:
+            return f"{MARKERS[status]} {status}"
+        return status
 
     def _details(self, lines: list[str]) -> None:
-        for line in lines:
-            self._display.display(f"{INDENT}{line}")
+        with self._lock:
+            for line in lines:
+                self._display.display(f"{INDENT}{line}")
 
     def _show_running(self, suffix: str = "") -> None:
         if not self._live:
             return
-        self._display.display(
-            f"{CLEAR_LINE}  {'…':<9}{'':>7}  {self._task_name}{suffix}",
-            newline=False,
-            screen_only=True,
-        )
-        self._live_shown = True
+        self._running_suffix = suffix
+        with self._lock:
+            self._display.display(
+                f"{CLEAR_LINE}  {'…':<9}{'':>7}  {self._task_name}{suffix}",
+                newline=False,
+                screen_only=True,
+            )
+            self._live_shown = True
 
     def _clear_running(self) -> None:
-        if self._live_shown:
-            self._display.display(CLEAR_LINE, newline=False, screen_only=True)
-            self._live_shown = False
+        with self._lock:
+            if self._live_shown:
+                self._display.display(CLEAR_LINE, newline=False, screen_only=True)
+                self._live_shown = False
 
     def _warnings(self, result) -> None:
         """Show warnings and deprecations, but not Ansible's error banner.

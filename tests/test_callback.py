@@ -1,8 +1,15 @@
 """depp's compact stdout callback, driven through the runner by real Ansible."""
 
+import io
 import re
+import sys
+import time
 from pathlib import Path
 
+import pytest
+
+from depp.ansible_callback import depp as callback_module
+from depp.ansible_callback.depp import CallbackModule
 from depp.ansible_common import runner
 
 PLAYBOOK = """\
@@ -180,3 +187,192 @@ def test_names_and_items_write_the_home_directory_as_tilde(tmp_path, capfd):
     assert " " * 20 + "~/a" in out
     # Only the names: a message still shows the full path.
     assert str(Path.home()) in out
+
+
+# -- on a terminal: markers, the spinner, and the lock that keeps them apart --
+
+
+class _Terminal(io.StringIO):
+    """A stdout that claims to be a terminal."""
+
+    def isatty(self):
+        return True
+
+
+class FakeDisplay:
+    """Records the callback's writes: (message, display kwargs)."""
+
+    verbosity = 0  # _dump_results reads it
+
+    def __init__(self):
+        self.entries: list[tuple[str, dict]] = []
+
+    def display(self, msg, **kwargs):
+        self.entries.append((msg, kwargs))
+
+    @property
+    def lines(self):
+        """The printed lines: no log-only dumps, no live-line rewrites."""
+        return [
+            msg
+            for msg, kwargs in self.entries
+            if not kwargs.get("log_only") and not kwargs.get("screen_only")
+        ]
+
+    def frames(self):
+        return [
+            msg
+            for msg, kwargs in self.entries
+            if kwargs.get("screen_only")
+            and any(frame in msg for frame in callback_module.FRAMES)
+        ]
+
+
+class FakeHost:
+    def get_name(self):
+        return "localhost"
+
+
+class FakeTask:
+    action = "ansible.builtin.command"
+
+    def __init__(self, name):
+        self._name = name
+
+    def get_name(self):
+        return self._name
+
+
+class FakeResult:
+    def __init__(self, task, result=None):
+        self.task = task
+        self.result = result or {}
+        self.host = FakeHost()
+
+
+class FakeStats:
+    processed = ["localhost"]
+
+    def summarize(self, host):
+        return {"ok": 1, "changed": 0, "skipped": 0, "failures": 0, "unreachable": 0}
+
+
+# Callbacks a test built, so their spinner threads stop with the test.
+BUILT: list[CallbackModule] = []
+
+
+@pytest.fixture(autouse=True)
+def stop_built_callbacks():
+    BUILT.clear()
+    yield
+    for cb in BUILT:
+        cb._stop.set()
+        if cb._spinner is not None:
+            cb._spinner.join(timeout=1)
+    BUILT.clear()
+
+
+def make_terminal(monkeypatch):
+    """A callback whose stdout is a terminal, with a recording display."""
+    monkeypatch.setattr(sys, "stdout", _Terminal())
+    # No colour codes, so the assertions can look at the plain text.
+    monkeypatch.setattr(callback_module, "stringc", lambda text, color: text)
+    cb = CallbackModule()
+    cb._display = FakeDisplay()
+    BUILT.append(cb)
+    return cb
+
+
+def test_task_lines_carry_markers_on_a_terminal(monkeypatch):
+    cb = make_terminal(monkeypatch)
+
+    task = FakeTask("Build local Podman image")
+    cb.v2_playbook_on_task_start(task, False)
+    cb.v2_runner_on_ok(FakeResult(task, {"changed": False}))
+    line = cb._display.lines[0]
+    assert line.startswith("  ✓ ok")
+    assert line.endswith("Build local Podman image")
+    # The marker sits in the status column; the name column does not move.
+    assert line.index("Build") == 20
+
+    cb.v2_playbook_on_task_start(FakeTask("Synchronize"), False)
+    cb.v2_runner_on_ok(FakeResult(FakeTask("Synchronize"), {"changed": True}))
+    assert cb._display.lines[-1].startswith("  ✓ changed")
+
+    cb.v2_runner_on_skipped(FakeResult(FakeTask("Skip this")))
+    assert cb._display.lines[-1].startswith("  · skipped")
+
+    cb.v2_runner_on_failed(FakeResult(FakeTask("Fail with a reason")))
+    assert cb._display.lines[-1].startswith("  ✗ FAILED")
+
+    cb.v2_runner_on_failed(FakeResult(FakeTask("Ignored")), ignore_errors=True)
+    assert cb._display.lines[-1].startswith("  · ignored")
+
+    cb.v2_runner_on_unreachable(FakeResult(FakeTask("Gone")))
+    assert cb._display.lines[-1].startswith("  ✗ UNREACH")
+
+
+def test_pipes_keep_the_plain_words():
+    # Under pytest, stdout is not a terminal: no markers, no spinner thread.
+    monkeypatch_stringc = callback_module.stringc
+    try:
+        callback_module.stringc = lambda text, color: text
+        cb = CallbackModule()
+        cb._display = FakeDisplay()
+        BUILT.append(cb)
+        assert cb._spinner is None
+        cb.v2_runner_on_ok(FakeResult(FakeTask("Build"), {"changed": False}))
+        line = cb._display.lines[0]
+        assert line.startswith("  ok")
+        assert "✓" not in line
+    finally:
+        callback_module.stringc = monkeypatch_stringc
+
+
+def test_the_running_line_spins_only_after_a_delay(monkeypatch):
+    monkeypatch.setattr(callback_module, "SPINNER_PERIOD", 0.01)
+    cb = make_terminal(monkeypatch)
+    cb.v2_playbook_on_task_start(FakeTask("Synchronize the image archive"), False)
+
+    time.sleep(0.1)  # ten periods, but the task has run under the delay
+    assert cb._display.frames() == []
+
+    cb._task_started -= callback_module.SPINNER_DELAY + 0.1
+    time.sleep(0.1)
+    frames = cb._display.frames()
+    assert len(frames) >= 2  # generous: the period is 10 ms
+    assert all("Synchronize the image archive" in frame for frame in frames)
+    # Frames are screen-only: they never reach the run log.
+    logged = [msg for msg, kwargs in cb._display.entries if kwargs.get("log_only")]
+    assert all(
+        not any(frame in msg for frame in callback_module.FRAMES) for msg in logged
+    )
+
+
+def test_frames_keep_the_retry_suffix(monkeypatch):
+    monkeypatch.setattr(callback_module, "SPINNER_PERIOD", 0.01)
+    cb = make_terminal(monkeypatch)
+    cb.v2_playbook_on_task_start(FakeTask("Wait for the app"), False)
+    cb.v2_runner_retry(
+        FakeResult(FakeTask("Wait for the app"), {"attempts": 1, "retries": 3})
+    )
+    cb._task_started -= callback_module.SPINNER_DELAY + 0.1
+    time.sleep(0.05)
+    frames = cb._display.frames()
+    assert frames and all("(attempt 1/3)" in frame for frame in frames)
+
+
+def test_the_spinner_stops_before_the_stats_line(monkeypatch):
+    monkeypatch.setattr(callback_module, "SPINNER_PERIOD", 0.01)
+    cb = make_terminal(monkeypatch)
+    cb.v2_playbook_on_task_start(FakeTask("Slow"), False)
+    cb._task_started -= callback_module.SPINNER_DELAY + 0.1
+    time.sleep(0.05)
+    assert cb._spinner.is_alive()
+
+    cb.v2_playbook_on_stats(FakeStats())
+    assert not cb._spinner.is_alive()
+    count = len(cb._display.entries)
+    time.sleep(0.05)
+    assert len(cb._display.entries) == count  # nothing lands after the stop
+    assert cb._display.lines[-1].startswith("  1 ok")
