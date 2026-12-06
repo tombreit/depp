@@ -111,6 +111,51 @@ def test_a_command_names_its_run_log(monkeypatch, capsys):
     assert "Run log:" not in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("command", ["exec", "logs"])
+def test_passthrough_commands_keep_no_run_log(monkeypatch, capsys, command):
+    # exec and logs run no playbook: a warning or a Ctrl-C prints, but leaves
+    # no one-line run log to push the deploys' logs out.
+    def handler(_args):
+        log.warn("a deprecated setting")
+        raise KeyboardInterrupt
+
+    assert run_main(monkeypatch, handler, command=command) == cli.EXIT_INTERRUPTED
+    err = capsys.readouterr().err
+    assert "Warning: a deprecated setting" in err
+    assert "Run log:" not in err
+    assert journal_lines()[0]["log"] is None
+    assert not (log.state_dir() / "runs").exists()
+
+
+def test_a_crash_is_journaled_with_its_run_log(monkeypatch, capsys):
+    def crashing(_args):
+        log.info("Deploying...")
+        raise RuntimeError("a bug")
+
+    monkeypatch.setattr(
+        cli, "parse_args", lambda: Namespace(command="deploy", handler=crashing)
+    )
+    with pytest.raises(RuntimeError, match="a bug"):
+        cli.main()
+
+    (line,) = journal_lines()
+    assert line["exit"] == cli.EXIT_ERROR
+    assert capsys.readouterr().err == f"Run log: {line['log']}\n"
+
+
+def test_no_home_directory_only_warns(monkeypatch, capsys):
+    # A container uid with neither HOME nor a passwd entry: no journal, but
+    # the command runs.
+    monkeypatch.delenv("XDG_STATE_HOME")
+
+    def no_home():
+        raise RuntimeError("Could not determine home directory.")
+
+    monkeypatch.setattr(Path, "home", no_home)
+    assert run_main(monkeypatch, lambda _args: 0) == 0
+    assert "could not write depp's journal" in capsys.readouterr().err
+
+
 def test_the_run_log_holds_depp_and_ansible_together(tmp_path):
     # One file per command tells the whole story: depp's plain, timestamped
     # lines first, then Ansible's full results, appended to the same path.

@@ -1,24 +1,16 @@
 """depp's own output: plain console lines, timestamped run-log lines."""
 
 import datetime
+import io
 import re
 import stat
 import sys
-
-import pytest
 
 from depp import log
 
 STARTED = datetime.datetime(2026, 12, 6, 10, 15, 3, tzinfo=datetime.UTC)
 # Ansible's log line, local time with milliseconds, named for depp.
 DEPP_LINE = r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3} p=\d+ u=\S+ n=depp "
-
-
-@pytest.fixture(autouse=True)
-def no_colour_settings(monkeypatch):
-    """No colour setting leaks in from the environment."""
-    monkeypatch.delenv("NO_COLOR", raising=False)
-    monkeypatch.delenv("FORCE_COLOR", raising=False)
 
 
 class FakeStream:
@@ -168,6 +160,8 @@ def test_a_broken_run_log_only_warns(monkeypatch, capsys):
             pass
 
     log.start("deploy", STARTED)
+    path = log.run_log()
+    log.info("reaches the file")
     log._file.close()
     monkeypatch.setattr(log, "_file", Full())
     log.info("still printed")
@@ -177,5 +171,17 @@ def test_a_broken_run_log_only_warns(monkeypatch, capsys):
     assert "still printed" in captured.out
     assert "Warning: warned" in captured.err
     assert captured.err.count("could not write depp's journal: disk full") == 1
-    # Nothing more to try: Ansible is not pointed at it either.
-    assert log.run_log() is None
+    # depp stops writing, but what the file holds is still named.
+    log.finish({})
+    assert capsys.readouterr().err == f"Run log: {path}\n"
+    assert path.read_text().rstrip().endswith("| reaches the file")
+
+
+def test_a_path_that_is_not_utf8_is_escaped_not_fatal(monkeypatch):
+    # Python's own stderr escapes such a path; the run log must not crash.
+    stderr = io.TextIOWrapper(io.BytesIO(), "utf-8", errors="backslashreplace")
+    monkeypatch.setattr(sys, "stderr", stderr)
+    log.start("restore", STARTED)
+    log.error("Restore path not found: /tmp/caf\udce9")  # os.fsdecode(b"caf\xe9")
+
+    assert log.run_log().read_text().rstrip().endswith("/tmp/caf\\udce9")

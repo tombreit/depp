@@ -23,6 +23,7 @@ what the command did nor its exit status.
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import getpass
 import itertools
@@ -60,14 +61,14 @@ def start(command: str, started: datetime.datetime) -> None:
     """Create this command's run log, dropping the oldest; none on failure."""
     global _run_log, _file
     _run_log, _file = None, None
-    runs = state_dir() / "runs"
     stem = f"{started:%Y-%m-%dT%H%M%SZ}-{command}"
     try:
+        runs = state_dir() / "runs"
         runs.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         runs.mkdir(mode=0o700, exist_ok=True)
         logs = sorted(runs.glob("*.log"))
         for old in logs[: max(0, len(logs) - RUN_LOGS_KEPT)]:
-            old.unlink()
+            old.unlink(missing_ok=True)  # another depp may have been first
         for n in itertools.count(1):
             path = runs / (f"{stem}.log" if n == 1 else f"{stem}-{n}.log")
             try:
@@ -75,7 +76,7 @@ def start(command: str, started: datetime.datetime) -> None:
                 break
             except FileExistsError:
                 continue  # taken by a command started in the same second
-    except OSError as error:
+    except (OSError, RuntimeError) as error:  # RuntimeError: no home directory
         _warn(error)
         return
     _run_log = path
@@ -106,11 +107,12 @@ def finish(entry: dict) -> None:
             run_log = None
     except OSError:
         run_log = None
-    try:  # start() made the directory
+    try:
+        state_dir().mkdir(mode=0o700, parents=True, exist_ok=True)
         with _open_append(state_dir() / "journal.jsonl") as fh:
             line = {**entry, "log": str(run_log) if run_log else None}
             fh.write(json.dumps(line) + "\n")
-    except OSError as error:
+    except (OSError, RuntimeError) as error:
         _warn(error)
     if run_log is not None:
         print(f"Run log: {run_log}", file=sys.stderr)
@@ -160,8 +162,8 @@ def _paint(text: str, color: str, stream) -> str:
 
 def _write(level: str, text: str) -> None:
     """One record in the run log, in Ansible's format; a failure warns once."""
-    global _run_log
-    if _run_log is None:
+    global _file
+    if _file is None:
         return
     now = datetime.datetime.now()
     stamp = f"{now:%Y-%m-%d %H:%M:%S},{now.microsecond // 1000:03d}"
@@ -169,16 +171,20 @@ def _write(level: str, text: str) -> None:
         _file.write(f"{stamp} p={os.getpid()} u={_USER} n=depp {level}| {text}\n")
         _file.flush()
     except OSError as error:
-        _run_log = None
+        with contextlib.suppress(OSError):
+            _file.close()
+        _file = None  # stop writing; finish() still names what was written
         _warn(error)
 
 
 def _open_append(path: Path, new: bool = False) -> TextIO:
     """Open ``path`` to append, created owner-only; ``new``: must not exist."""
     flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | (os.O_EXCL if new else 0)
-    return os.fdopen(os.open(path, flags, 0o600), "a", encoding="utf-8")
+    fd = os.open(path, flags, 0o600)
+    # A path from argv or the disk need not be UTF-8: escape, never crash.
+    return os.fdopen(fd, "a", encoding="utf-8", errors="backslashreplace")
 
 
-def _warn(error: OSError) -> None:
+def _warn(error: Exception) -> None:
     # Printed directly: a warning about the run log cannot go into it.
     print(f"Warning: could not write depp's journal: {error}", file=sys.stderr)

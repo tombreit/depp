@@ -1574,9 +1574,12 @@ def main() -> None:
     started = datetime.datetime.now(datetime.UTC)
     clock = time.monotonic()
     args = None
+    exit_code = EXIT_ERROR  # what a crash records before its traceback
     try:
         args = parse_args()
-        if getattr(args, "command", None):
+        # exec and logs pass a remote stream through and run no playbook:
+        # nothing for a run log to keep.
+        if getattr(args, "command", None) not in (None, "exec", "logs"):
             log.start(args.command, started)
         exit_code = args.handler(args)
     except CommandError as error:
@@ -1595,19 +1598,20 @@ def main() -> None:
         if args is None:
             raise
         exit_code = error.code if isinstance(error.code, int) else EXIT_ERROR
-
-    if getattr(args, "command", None):
-        log.finish(
-            {
-                "time": started.isoformat(timespec="seconds"),
-                "duration_s": round(time.monotonic() - clock, 1),
-                "command": args.command,
-                "argv": sys.argv[1:],
-                **getattr(args, "journal", {}),
-                "version": getattr(args, "journal_version", None),
-                "exit": exit_code,
-                "actor": release_actor(),
-                "depp": _read_version(),
-            }
-        )
+    finally:
+        # Also after a crash: the journal records it and names the run log.
+        if getattr(args, "command", None):
+            log.finish(
+                {
+                    "time": started.isoformat(timespec="seconds"),
+                    "duration_s": round(time.monotonic() - clock, 1),
+                    "command": args.command,
+                    "argv": sys.argv[1:],
+                    **getattr(args, "journal", {}),
+                    "version": getattr(args, "journal_version", None),
+                    "exit": exit_code,
+                    "actor": release_actor(),
+                    "depp": _read_version(),
+                }
+            )
     sys.exit(exit_code)

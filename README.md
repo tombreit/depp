@@ -950,10 +950,11 @@ version, how long it took, its exit status, who ran it (`$DEPP_ACTOR` or
 banners, the summaries, the errors — and between them every task's complete
 result, which the one-line output leaves out. Both are written plain, in
 Ansible's line format and local time, so the file reads as one log;
-`grep n=depp` shows depp's own lines. A command that wrote a run log ends by
-printing its path on stderr. A command started in the same second as another
-of its kind gets its own file (`…-deploy-2.log`). The newest 100 run logs are
-kept.
+`grep n=depp` finds each of depp's records (a summary's lines follow its
+title). A command that wrote a run log ends by printing its path on stderr;
+`depp exec` and `depp logs` keep none, as they run no playbook. A command
+started in the same second as another of its kind gets its own file
+(`…-deploy-2.log`). The newest 100 run logs are kept.
 
 ```bash
 tail -n 5 ~/.local/state/depp/journal.jsonl | jq -c '{time, command, app, version, exit}'
