@@ -75,7 +75,7 @@ these conventions are a few dozen hand-rolled lines.
 | Ctrl-C ends the running-task line (or the prompt) with a newline, then `Error: Interrupted.` | The interrupted task stays visible; a clear could not reach a line Ansible had already written to. |
 | No spinner for the slow steps: implemented in this branch (braille frames on the running-task line past ~2s) and dropped before merge. | The animation needs a timer thread plus a lock around every screen write so frames never smear into results — ~75 lines of machinery and most of the budget overrun, for a progress hint the static running-task line already gives. Left in the backlog. |
 | No new dependencies; `rich` is a reference, not a requirement. | depp stays lean and installs nothing new. |
-| `exec`/`logs` ssh passthrough is not captured; only depp's own lines are persisted. | Capturing the stream would break TTY interactivity, and the app's logs already come through `depp logs`. |
+| `exec`/`logs` ssh passthrough is not captured, and the two keep no run log at all (review). | Capturing the stream would break TTY interactivity, and the app's logs already come through `depp logs`; a one-line log from every Ctrl-C of `logs -f` would push the deploys' logs out of the 100 kept. |
 
 ## Steps
 
@@ -197,6 +197,14 @@ stays under ~170.
 - [x] Run log names: created exclusively at the start, `-2` for a command
   started in the same second as another of its kind; two runs never share a
   file (found in review, already on main).
+- [x] Merge review (`/code-review main...logging`): non-UTF-8 paths escaped
+  in the run log; no run log for `exec`/`logs`; colour settings cleared in
+  the test fixture; rotation tolerates a concurrent delete; no home directory
+  only warns; a failed write still names what was written; a crash is
+  journaled; doctor's captured check is never coloured. Skipped: the `-2`
+  rotation order (only which same-second sibling goes first) and the blank
+  line after a Ctrl-C between lines (harmless). Earlier commits keep their
+  docs and tests separate; history left as is (maintainer).
 
 ## By hand and in CI/CD
 

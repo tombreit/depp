@@ -107,6 +107,9 @@ the plan that follows up.
 
 ## Pitfalls
 
+- Docs and tests that follow a change in later commits break AGENTS.md's
+  "in the commit of the change", and fixing it afterwards means rewriting the
+  branch: write them with the change (the logging branch kept its history).
 - `ansible.posix.synchronize` skips host-key checks unless `verify_host:
   true` and `use_ssh_args: true` are set (a test walks all playbooks).
 - `print()` is block-buffered on a pipe: flush before Ansible runs, or CI
