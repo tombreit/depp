@@ -13,11 +13,13 @@ history and logs::
     journal.jsonl                        one JSON line per depp command
     runs/2026-11-03T101503Z-deploy.log   that command's run log
 
-The run log is one file per command: depp's own lines, plain and timestamped,
-and Ansible's, which ``ANSIBLE_LOG_PATH`` (see ``run_log``) appends to the
-same path. depp creates it owner-only at its first line — before a playbook
-appends to it — and flushes line by line, so both stay in order; a command
-depp says nothing about leaves no file.
+The run log is one file per command: depp's own lines and Ansible's, which
+``ANSIBLE_LOG_PATH`` (see ``run_log``) appends to the same path. depp writes
+its lines plain, in Ansible's line format and clock (``n=depp`` where Ansible
+writes ``n=ansible``), so the file reads and sorts as one log. depp creates it
+owner-only at its first line — before a playbook appends to it — and flushes
+line by line, so both stay in order; a command depp says nothing about leaves
+no file.
 
 The directory is owner-only: a journal line holds the command line, which for
 ``depp exec`` can carry what a shell history would. Writing is best effort: a
@@ -30,6 +32,7 @@ record that stays.
 from __future__ import annotations
 
 import datetime
+import getpass
 import json
 import os
 import sys
@@ -43,6 +46,11 @@ _RED = "\033[31m"
 _GREEN = "\033[32m"
 _YELLOW = "\033[33m"
 _RESET = "\033[0m"
+
+try:
+    _USER = getpass.getuser()
+except (KeyError, OSError):  # a container uid without a passwd entry
+    _USER = f"uid={os.getuid()}"
 
 # The running command's run log, if any, and its handle once depp wrote to it.
 _run_log: Path | None = None
@@ -107,17 +115,17 @@ def finish(entry: dict) -> None:
 def info(msg: str) -> None:
     """One plain line: a banner, a progress note."""
     print(msg, flush=True)
-    _write("info", msg)
+    _write("INFO", msg)
 
 
 def warn(msg: str) -> None:
     """A warning on stderr and in the run log."""
-    _problem("Warning", "warning", _YELLOW, msg)
+    _problem("Warning", "WARNING", _YELLOW, msg)
 
 
 def error(msg: str) -> None:
     """An error on stderr and in the run log."""
-    _problem("Error", "error", _RED, msg)
+    _problem("Error", "ERROR", _RED, msg)
 
 
 def summary(title: str, lines: list[str], ok: bool | None = None) -> None:
@@ -125,19 +133,15 @@ def summary(title: str, lines: list[str], ok: bool | None = None) -> None:
 
     ``ok`` picks the marker and the colour — ``+`` for a success, ``x`` for
     a failure, and no marker for a plan or a pre-flight notice. The marker
-    shows on a terminal only; the console block is preceded by a blank line,
-    and the run-log copy is always plain.
+    shows on a terminal only; the console block is preceded by a blank line.
+    The run log gets one plain record, the way Ansible writes a multi-line
+    message.
     """
     marker, color = {True: ("+", _GREEN), False: ("x", _RED)}.get(ok, ("", ""))
     heading = f"{marker} {title}" if marker and sys.stdout.isatty() else title
-    print()
-    print(_paint(heading, color, sys.stdout))
-    for line in lines:
-        print(f"  {line}" if line else "")
-    sys.stdout.flush()
-    _write("info", title)
-    for line in lines:
-        _write(None, f"  {line}" if line else "")
+    body = [f"  {line}" if line else "" for line in lines]
+    print("\n" + "\n".join([_paint(heading, color, sys.stdout), *body]), flush=True)
+    _write("INFO", "\n".join([title, *body]))
 
 
 def _problem(word: str, level: str, color: str, msg: str) -> None:
@@ -155,24 +159,24 @@ def _paint(text: str, color: str, stream) -> str:
     return f"{color}{text}{_RESET}" if stream.isatty() else text
 
 
-def _write(level: str | None, text: str) -> None:
-    """One of depp's lines in the run log; a failure warns once, then stops."""
+def _write(level: str, text: str) -> None:
+    """One of depp's records in the run log, in Ansible's line format.
+
+    A failure warns once, then stops.
+    """
     global _run_log, _file
     if _run_log is None:
         return
-    line = f"{_stamp()} {level} {text}" if level else text
+    now = datetime.datetime.now()
+    stamp = f"{now:%Y-%m-%d %H:%M:%S},{now.microsecond // 1000:03d}"
     try:
         if _file is None:
             _file = _open_append(_run_log)
-        _file.write(line + "\n")
+        _file.write(f"{stamp} p={os.getpid()} u={_USER} n=depp {level}| {text}\n")
         _file.flush()
     except OSError as error:
         _run_log = None
         _warn(error)
-
-
-def _stamp() -> str:
-    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _open_append(path: Path) -> TextIO:

@@ -947,10 +947,11 @@ depp keeps a local record of what you did with it, owner-only, under
 A journal line names the command and its arguments, the app, host and
 version, how long it took, its exit status, who ran it (`$DEPP_ACTOR` or
 `user@host`) and the run log. The run log holds depp's own lines — the
-banners, the summaries, the errors — timestamped and plain, followed by
-every task's complete result, which the one-line output leaves out. A command
-that wrote a run log ends by printing its path on stderr. The newest 100 run
-logs are kept.
+banners, the summaries, the errors — and between them every task's complete
+result, which the one-line output leaves out. Both are written plain, in
+Ansible's line format and local time, so the file reads as one log;
+`grep n=depp` shows depp's own lines. A command that wrote a run log ends by
+printing its path on stderr. The newest 100 run logs are kept.
 
 ```bash
 tail -n 5 ~/.local/state/depp/journal.jsonl | jq -c '{time, command, app, version, exit}'

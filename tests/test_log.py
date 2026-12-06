@@ -10,6 +10,8 @@ import pytest
 from depp import log
 
 STARTED = datetime.datetime(2026, 12, 6, 10, 15, 3, tzinfo=datetime.UTC)
+# Ansible's log line, local time with milliseconds, named for depp.
+DEPP_LINE = r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3} p=\d+ u=\S+ n=depp "
 
 
 @pytest.fixture(autouse=True)
@@ -42,8 +44,7 @@ def test_info_reaches_console_and_run_log(capsys):
     assert capsys.readouterr().out == "Deploying wagtail@1.2.3 to example.org...\n"
     content = log.run_log().read_text()
     assert re.match(
-        r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z info "
-        r"Deploying wagtail@1\.2\.3 to example\.org\.\.\.$",
+        DEPP_LINE + r"INFO\| Deploying wagtail@1\.2\.3 to example\.org\.\.\.\n$",
         content,
     )
 
@@ -57,8 +58,8 @@ def test_level_words_come_from_the_sinks(capsys):
     assert "Warning: the operator config is group-readable\n" in err
     assert "Error: give the configuration file once\n" in err
     lines = log.run_log().read_text().splitlines()
-    assert lines[0].endswith(" warning the operator config is group-readable")
-    assert lines[1].endswith(" error give the configuration file once")
+    assert re.match(DEPP_LINE + r"WARNING\| the operator config", lines[0])
+    assert re.match(DEPP_LINE + r"ERROR\| give the configuration file once$", lines[1])
 
 
 def test_lines_before_start_are_console_only(capsys):
@@ -115,8 +116,12 @@ def test_summary_reaches_the_run_log_plain():
 
     content = log.run_log().read_text()
     assert "+" not in content and "\033[" not in content
+    # One record, as Ansible writes a multi-line message: the title carries
+    # the prefix, the lines follow as they are.
     lines = content.splitlines()
-    assert lines[0].endswith(" info Deployment Summary for example.org")
+    assert re.match(
+        DEPP_LINE + r"INFO\| Deployment Summary for example\.org$", lines[0]
+    )
     assert lines[1] == "  App: wagtail @ 1.2.3"
     assert lines[2] == ""
     assert lines[3] == "  URL: https://example.org"

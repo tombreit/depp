@@ -97,7 +97,7 @@ def test_a_command_names_its_run_log(monkeypatch, capsys):
     last = captured.err.splitlines()[-1]
     assert last.startswith("Run log: ")
     log_path = Path(last.removeprefix("Run log: "))
-    assert "error boom" in log_path.read_text()
+    assert "n=depp ERROR| boom" in log_path.read_text()
     assert journal_lines()[0]["log"] == str(log_path)
 
     assert run_main(monkeypatch, succeeding) == 0
@@ -142,16 +142,20 @@ def test_the_run_log_holds_depp_and_ansible_together(tmp_path):
     assert rc == 0
     content = run_log.read_text()
     lines = content.splitlines()
+    # depp's lines and Ansible's share one format and clock, so the file
+    # reads and sorts as one log; only the name differs.
+    stamp = r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3} p=\d+ u=\S+ "
     assert re.match(
-        r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z info "
-        r"Deploying example@1\.2\.3 to example\.com\.\.\.$",
+        stamp + r"n=depp INFO\| Deploying example@1\.2\.3 to example\.com\.\.\.$",
         lines[0],
     )
-    # Ansible's side of the same file followed: the task's full result.
-    assert "Say something" in content
-    assert "hello" in content
-    # The log stays plain: no markers, no colour.
-    assert "✓" not in content and "\033[" not in content
+    ansible = [line for line in lines if re.match(stamp + r"n=ansible ", line)]
+    # Ansible's side of the same file followed: the task's line and its full
+    # result.
+    assert any(line.endswith("  Say something") for line in ansible)
+    assert '"msg": "hello"' in content
+    # The log stays plain: no colour.
+    assert "\033[" not in content
 
 
 def test_unwritable_journal_only_warns(monkeypatch, tmp_path, capsys):
