@@ -47,9 +47,9 @@ not listed here keeps working unchanged; the commit history has the rest.
   line and the indented details. depp's own lines (the banners, the
   summaries, the errors) are written to the run log under
   `$XDG_STATE_HOME/depp/runs/` as well, timestamped and plain, ahead of the
-  Ansible log, and a failed command prints the path of its run log. Update
-  anything that parses depp's console output; exit statuses and the
-  journal's fields are unchanged.
+  Ansible log, and every command that wrote one ends by printing its path
+  on stderr. Update anything that parses depp's console output; exit
+  statuses and the journal's fields are unchanged.
 
 - `depp provision` puts the previous Apache vhost, snippet and site link back
   when `apachectl configtest` rejects the new ones. Before, they stayed on

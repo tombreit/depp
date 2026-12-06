@@ -30,17 +30,6 @@ _ANSIBLE_CONFIG_PATH = Path(__file__).resolve().parent / "ansible.cfg"
 _CALLBACK_DIR = Path(__file__).resolve().parent.parent / "ansible_callback"
 
 
-# The file Ansible logs the running depp command to, if any; set once by the
-# CLI through log_runs_to() (see depp/journal.py).
-_run_log: Path | None = None
-
-
-def log_runs_to(path: Path | None) -> None:
-    """Have every following playbook run append its full log to ``path``."""
-    global _run_log
-    _run_log = path
-
-
 class Unsafe(str):
     """A string Ansible passes on verbatim instead of rendering it.
 
@@ -161,14 +150,12 @@ def run_ansible_playbook(
                 "False" if host_key_policy == "insecure" else "True"
             )
         env["ANSIBLE_NOCOWS"] = "1"
-        if _run_log is not None:
-            env["ANSIBLE_LOG_PATH"] = str(_run_log)
+        # The running command's run log: Ansible's lines join depp's there.
+        if (run_log := log.run_log()) is not None:
+            env["ANSIBLE_LOG_PATH"] = str(run_log)
         if not verbose:
             env["ANSIBLE_CALLBACK_PLUGINS"] = str(_CALLBACK_DIR)
             env["ANSIBLE_STDOUT_CALLBACK"] = "depp"
-        # depp's own lines (the summary) are buffered when stdout is a pipe,
-        # as in CI; flush them so they stay above Ansible's output.
-        sys.stdout.flush()
         # Run modules over the existing SSH session instead of copying each
         # one to a temp file first: one round-trip less per task. Safe for
         # become on Debian, whose sudoers does not set requiretty.

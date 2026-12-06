@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from depp import cli, journal, log
+from depp import cli, log
 from depp.ansible_common import runner
 
 
@@ -26,7 +26,7 @@ def run_main(monkeypatch, handler, command="deploy"):
 
 
 def journal_lines():
-    path = journal.state_dir() / "journal.jsonl"
+    path = log.state_dir() / "journal.jsonl"
     return [json.loads(line) for line in path.read_text().splitlines()]
 
 
@@ -58,7 +58,7 @@ def test_each_command_appends_one_line(monkeypatch):
 def test_journal_is_owner_only(monkeypatch):
     run_main(monkeypatch, lambda _args: 0)
 
-    path = journal.state_dir() / "journal.jsonl"
+    path = log.state_dir() / "journal.jsonl"
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
 
@@ -81,18 +81,31 @@ def test_helper_error_is_printed_and_recorded(monkeypatch, capsys):
     assert journal_lines()[0]["exit"] == cli.EXIT_USAGE
 
 
-def test_a_failed_command_names_its_run_log(monkeypatch, capsys):
-    # The error goes to the run log, and the console hint points at it.
-    def handler(_args):
+def test_a_command_names_its_run_log(monkeypatch, capsys):
+    # Every run that wrote a run log ends by naming it, failed or not, on
+    # stderr so that `depp exec … > file` stays clean.
+    def failing(_args):
         raise cli.CommandError("boom", cli.EXIT_ERROR)
 
-    assert run_main(monkeypatch, handler) == cli.EXIT_ERROR
+    def succeeding(_args):
+        log.info("Deploying...")
+        return 0
+
+    assert run_main(monkeypatch, failing) == cli.EXIT_ERROR
     captured = capsys.readouterr()
-    assert "Error: boom" in captured.err
-    assert captured.out.startswith("Run log: ")
-    log_path = Path(captured.out.removeprefix("Run log: ").strip())
+    assert "Run log:" not in captured.out
+    last = captured.err.splitlines()[-1]
+    assert last.startswith("Run log: ")
+    log_path = Path(last.removeprefix("Run log: "))
     assert "error boom" in log_path.read_text()
     assert journal_lines()[0]["log"] == str(log_path)
+
+    assert run_main(monkeypatch, succeeding) == 0
+    assert capsys.readouterr().err.startswith("Run log: ")
+
+    # A command depp says nothing about writes no run log, and names none.
+    assert run_main(monkeypatch, lambda _args: 0, command="status") == 0
+    assert "Run log:" not in capsys.readouterr().err
 
 
 def test_the_run_log_holds_depp_and_ansible_together(tmp_path):
@@ -118,16 +131,13 @@ def test_the_run_log_holds_depp_and_ansible_together(tmp_path):
             }
         }
     }
-    run_log = journal.run_log_path("deploy", datetime.datetime.now(datetime.UTC))
-    log.start(run_log)
+    log.start("deploy", datetime.datetime.now(datetime.UTC))
+    run_log = log.run_log()
     log.info("Deploying example@1.2.3 to example.com...")
-    runner.log_runs_to(run_log)
-    try:
-        rc = runner.run_ansible_playbook(
-            playbook_path=playbook, inventory=inventory, extra_vars={}
-        )
-    finally:
-        log.stop()
+    rc = runner.run_ansible_playbook(
+        playbook_path=playbook, inventory=inventory, extra_vars={}
+    )
+    log.finish({})
 
     assert rc == 0
     content = run_log.read_text()
@@ -154,17 +164,17 @@ def test_unwritable_journal_only_warns(monkeypatch, tmp_path, capsys):
 
 
 def test_run_logs_are_capped(monkeypatch):
-    runs = journal.state_dir() / "runs"
+    runs = log.state_dir() / "runs"
     runs.mkdir(parents=True)
-    for n in range(journal.RUN_LOGS_KEPT + 5):
+    for n in range(log.RUN_LOGS_KEPT + 5):
         (runs / f"2026-01-01T{n:06d}Z-deploy.log").write_text("")
     started = datetime.datetime(2026, 11, 3, 10, 15, 3, tzinfo=datetime.UTC)
 
-    path = journal.run_log_path("deploy", started)
+    log.start("deploy", started)
 
-    assert path == runs / "2026-11-03T101503Z-deploy.log"
+    assert log.run_log() == runs / "2026-11-03T101503Z-deploy.log"
     remaining = sorted(runs.iterdir())
-    assert len(remaining) == journal.RUN_LOGS_KEPT
+    assert len(remaining) == log.RUN_LOGS_KEPT
     assert remaining[0].name == "2026-01-01T000005Z-deploy.log"
 
 
@@ -178,7 +188,7 @@ def test_playbook_runs_log_to_the_run_log(tmp_path, monkeypatch):
         return subprocess.CompletedProcess(command, 0)
 
     monkeypatch.setattr(runner.subprocess, "run", fake_run)
-    runner.log_runs_to(tmp_path / "run.log")
+    log.start("deploy", datetime.datetime.now(datetime.UTC))
 
     runner.run_ansible_playbook(
         playbook_path=playbook,
@@ -186,4 +196,4 @@ def test_playbook_runs_log_to_the_run_log(tmp_path, monkeypatch):
         extra_vars={},
     )
 
-    assert captured["log"] == str(tmp_path / "run.log")
+    assert captured["log"] == str(log.run_log())

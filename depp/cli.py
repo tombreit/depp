@@ -39,7 +39,7 @@ import uuid
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
 
-from depp import journal, log
+from depp import log
 from depp.ansible_common.inventory import (
     CONNECTION_MODES,
     DEFAULT_ACME_CERTIFICATE_AUTHORITY,
@@ -49,7 +49,7 @@ from depp.ansible_common.inventory import (
     build_provisioning_inventory,
     build_restore_inventory,
 )
-from depp.ansible_common.runner import Unsafe, log_runs_to, run_ansible_playbook
+from depp.ansible_common.runner import Unsafe, run_ansible_playbook
 from depp.ansible_common.ssh import (
     HOST_KEY_POLICIES,
     depp_ssh_key,
@@ -1573,13 +1573,10 @@ def main() -> None:
     started = datetime.datetime.now(datetime.UTC)
     clock = time.monotonic()
     args = None
-    run_log = None
     try:
         args = parse_args()
         if getattr(args, "command", None):
-            run_log = journal.run_log_path(args.command, started)
-            log_runs_to(run_log)
-            log.start(run_log)
+            log.start(args.command, started)
         exit_code = args.handler(args)
     except CommandError as error:
         log.error(str(error))
@@ -1596,13 +1593,9 @@ def main() -> None:
         if args is None:
             raise
         exit_code = error.code if isinstance(error.code, int) else EXIT_ERROR
-    finally:
-        log.stop()
 
     if getattr(args, "command", None):
-        if exit_code and run_log is not None and run_log.exists():
-            log.info(f"Run log: {run_log}")
-        journal.append(
+        log.finish(
             {
                 "time": started.isoformat(timespec="seconds"),
                 "duration_s": round(time.monotonic() - clock, 1),
@@ -1611,7 +1604,6 @@ def main() -> None:
                 **getattr(args, "journal", {}),
                 "version": getattr(args, "journal_version", None),
                 "exit": exit_code,
-                "log": str(run_log) if run_log and run_log.exists() else None,
                 "actor": release_actor(),
                 "depp": _read_version(),
             }

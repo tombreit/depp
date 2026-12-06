@@ -949,8 +949,8 @@ version, how long it took, its exit status, who ran it (`$DEPP_ACTOR` or
 `user@host`) and the run log. The run log holds depp's own lines — the
 banners, the summaries, the errors — timestamped and plain, followed by
 every task's complete result, which the one-line output leaves out. A command
-that fails also prints the path of its run log. The newest 100 run logs are
-kept.
+that wrote a run log ends by printing its path on stderr. The newest 100 run
+logs are kept.
 
 ```bash
 tail -n 5 ~/.local/state/depp/journal.jsonl | jq -c '{time, command, app, version, exit}'

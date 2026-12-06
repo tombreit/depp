@@ -1,5 +1,6 @@
 """depp's own output: plain console lines, timestamped run-log lines."""
 
+import datetime
 import re
 import stat
 import sys
@@ -8,15 +9,14 @@ import pytest
 
 from depp import log
 
+STARTED = datetime.datetime(2026, 12, 6, 10, 15, 3, tzinfo=datetime.UTC)
+
 
 @pytest.fixture(autouse=True)
-def clean_state(monkeypatch):
-    """No colour leaks in from the environment; no sink outlives a test."""
+def no_colour_settings(monkeypatch):
+    """No colour setting leaks in from the environment."""
     monkeypatch.delenv("NO_COLOR", raising=False)
     monkeypatch.delenv("FORCE_COLOR", raising=False)
-    yield
-    log.stop()
-    log.start(None)
 
 
 class FakeStream:
@@ -35,14 +35,12 @@ class FakeStream:
         pass
 
 
-def test_info_reaches_console_and_run_log(tmp_path, capsys):
-    path = tmp_path / "run.log"
-    log.start(path)
+def test_info_reaches_console_and_run_log(capsys):
+    log.start("deploy", STARTED)
     log.info("Deploying wagtail@1.2.3 to example.org...")
-    log.stop()
 
     assert capsys.readouterr().out == "Deploying wagtail@1.2.3 to example.org...\n"
-    content = path.read_text()
+    content = log.run_log().read_text()
     assert re.match(
         r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z info "
         r"Deploying wagtail@1\.2\.3 to example\.org\.\.\.$",
@@ -50,17 +48,15 @@ def test_info_reaches_console_and_run_log(tmp_path, capsys):
     )
 
 
-def test_level_words_come_from_the_sinks(tmp_path, capsys):
-    path = tmp_path / "run.log"
-    log.start(path)
+def test_level_words_come_from_the_sinks(capsys):
+    log.start("deploy", STARTED)
     log.warn("the operator config is group-readable")
     log.error("give the configuration file once")
-    log.stop()
 
     err = capsys.readouterr().err
     assert "Warning: the operator config is group-readable\n" in err
     assert "Error: give the configuration file once\n" in err
-    lines = path.read_text().splitlines()
+    lines = log.run_log().read_text().splitlines()
     assert lines[0].endswith(" warning the operator config is group-readable")
     assert lines[1].endswith(" error give the configuration file once")
 
@@ -72,7 +68,6 @@ def test_lines_before_start_are_console_only(capsys):
 
 def test_no_markers_or_colour_off_a_terminal(capsys):
     # capsys' stdout and stderr are not terminals.
-    log.start(None)
     log.info("Deploying...")
     log.warn("careful")
     log.error("broken")
@@ -92,7 +87,6 @@ def test_no_markers_or_colour_off_a_terminal(capsys):
 def test_summary_on_a_terminal_marks_and_colours(monkeypatch):
     tty = FakeStream()
     monkeypatch.setattr(sys, "stdout", tty)
-    log.start(None)
     log.summary("Deployment successful", ["App: wagtail"], ok=True)
     assert tty.text.startswith("\n")
     assert "+ Deployment successful" in tty.text
@@ -111,17 +105,15 @@ def test_summary_on_a_terminal_marks_and_colours(monkeypatch):
     assert tty.text.splitlines()[1] == "Rollback Summary for example.org"
 
 
-def test_summary_reaches_the_run_log_plain(tmp_path):
-    path = tmp_path / "run.log"
-    log.start(path)
+def test_summary_reaches_the_run_log_plain():
+    log.start("deploy", STARTED)
     log.summary(
         "Deployment Summary for example.org",
         ["App: wagtail @ 1.2.3", "", "URL: https://example.org"],
         ok=True,
     )
-    log.stop()
 
-    content = path.read_text()
+    content = log.run_log().read_text()
     assert "+" not in content and "\033[" not in content
     lines = content.splitlines()
     assert lines[0].endswith(" info Deployment Summary for example.org")
@@ -133,7 +125,6 @@ def test_summary_reaches_the_run_log_plain(tmp_path):
 def test_force_color_beats_no_color_and_the_terminal(monkeypatch, capsys):
     monkeypatch.setenv("FORCE_COLOR", "1")
     monkeypatch.setenv("NO_COLOR", "1")
-    log.start(None)
     log.error("broken")
     assert "\033[31mError: broken\033[0m" in capsys.readouterr().err
 
@@ -142,37 +133,42 @@ def test_no_color_keeps_the_terminal_plain(monkeypatch):
     monkeypatch.setenv("NO_COLOR", "1")
     tty = FakeStream()
     monkeypatch.setattr(sys, "stdout", tty)
-    log.start(None)
     log.summary("Deployment successful", ["App: wagtail"], ok=True)
     # The marker is not colour, so it stays; the colour goes.
     assert "+ Deployment successful" in tty.text
     assert "\033[" not in tty.text
 
 
-def test_run_log_is_owner_only(tmp_path):
-    path = tmp_path / "run.log"
-    log.start(path)
+def test_run_log_is_owner_only():
+    log.start("deploy", STARTED)
+    path = log.run_log()
     log.info("hello")
-    log.stop()
+    log.finish({})
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
-def test_silence_leaves_no_run_log_behind(tmp_path):
+def test_silence_leaves_no_run_log_behind(capsys):
     # A command depp says nothing about must not leave an empty file, or the
     # journal would point at logs that hold nothing.
-    path = tmp_path / "run.log"
-    log.start(path)
-    log.stop()
+    log.start("deploy", STARTED)
+    path = log.run_log()
+    log.finish({})
     assert not path.exists()
+    assert "Run log:" not in capsys.readouterr().err
 
 
-def test_a_broken_run_log_only_warns(tmp_path, capsys):
-    blocker = tmp_path / "not-a-directory"
-    blocker.write_text("")
-    log.start(blocker / "run.log")
+def test_a_broken_run_log_only_warns(monkeypatch, capsys):
+    def refuse(_path):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(log, "_open_append", refuse)
+    log.start("deploy", STARTED)
     log.info("still printed")
     log.warn("warned")
 
     captured = capsys.readouterr()
     assert "still printed" in captured.out
-    assert captured.err.count("could not write depp's run log") == 1
+    assert "Warning: warned" in captured.err
+    assert captured.err.count("could not write depp's journal: disk full") == 1
+    # Nothing more to try: Ansible is not pointed at it either.
+    assert log.run_log() is None
