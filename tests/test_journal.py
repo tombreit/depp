@@ -6,6 +6,7 @@ import stat
 import subprocess
 import sys
 from argparse import Namespace
+from pathlib import Path
 
 import pytest
 
@@ -77,6 +78,20 @@ def test_helper_error_is_printed_and_recorded(monkeypatch, capsys):
     assert run_main(monkeypatch, handler) == cli.EXIT_USAGE
     assert "Error: give the configuration file once" in capsys.readouterr().err
     assert journal_lines()[0]["exit"] == cli.EXIT_USAGE
+
+
+def test_a_failed_command_names_its_run_log(monkeypatch, capsys):
+    # The error goes to the run log, and the console hint points at it.
+    def handler(_args):
+        raise cli.CommandError("boom", cli.EXIT_ERROR)
+
+    assert run_main(monkeypatch, handler) == cli.EXIT_ERROR
+    captured = capsys.readouterr()
+    assert "Error: boom" in captured.err
+    assert captured.out.startswith("Run log: ")
+    log_path = Path(captured.out.removeprefix("Run log: ").strip())
+    assert "error boom" in log_path.read_text()
+    assert journal_lines()[0]["log"] == str(log_path)
 
 
 def test_unwritable_journal_only_warns(monkeypatch, tmp_path, capsys):

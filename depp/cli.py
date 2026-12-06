@@ -39,7 +39,7 @@ import uuid
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
 
-from depp import journal
+from depp import journal, log
 from depp.ansible_common.inventory import (
     CONNECTION_MODES,
     DEFAULT_ACME_CERTIFICATE_AUTHORITY,
@@ -1625,11 +1625,15 @@ def main() -> None:
         if getattr(args, "command", None):
             run_log = journal.run_log_path(args.command, started)
             log_runs_to(run_log)
+            log.start(run_log)
         exit_code = args.handler(args)
     except CommandError as error:
-        print(f"Error: {error}", file=sys.stderr)
+        log.error(str(error))
         exit_code = error.code
     except KeyboardInterrupt:
+        if sys.stdout.isatty():
+            # The playbook's running-task line may still be on screen.
+            print("\r\033[K", end="", flush=True)
         print("Interrupted.", file=sys.stderr)
         exit_code = EXIT_INTERRUPTED
     except SystemExit as error:
@@ -1638,8 +1642,12 @@ def main() -> None:
         if args is None:
             raise
         exit_code = error.code if isinstance(error.code, int) else EXIT_ERROR
+    finally:
+        log.stop()
 
     if getattr(args, "command", None):
+        if exit_code and run_log is not None and run_log.exists():
+            log.info(f"Run log: {run_log}")
         journal.append(
             {
                 "time": started.isoformat(timespec="seconds"),

@@ -99,13 +99,13 @@ Files: `depp/log.py`, `tests/test_log.py`.
 
 Files: `depp/cli.py`.
 
-- [ ] After `journal.run_log_path`, `log.start(run_log)`; `log.stop()` before
+- [x] After `journal.run_log_path`, `log.start(run_log)`; `log.stop()` before
   the journal line is written. `log_runs_to` keeps filling Ansible's side of
   the same file.
-- [ ] On a non-zero exit with a run log, print where the full log is
+- [x] On a non-zero exit with a run log, print where the full log is
   (`Run log: <path>`), so a failed command names its diagnosis.
-- [ ] `confirm()` prompts stay raw stdin/stdout: interactive, not logged.
-- [ ] On `KeyboardInterrupt`, clear any live line first so "Interrupted."
+- [x] `confirm()` prompts stay raw stdin/stdout: interactive, not logged.
+- [x] On `KeyboardInterrupt`, clear any live line first so "Interrupted."
   starts on a clean line.
 
 ### 3. The callback: markers and spinner
