@@ -160,6 +160,9 @@ def run_ansible_playbook(
         if not verbose:
             env["ANSIBLE_CALLBACK_PLUGINS"] = str(_CALLBACK_DIR)
             env["ANSIBLE_STDOUT_CALLBACK"] = "depp"
+        # Whatever depp printed is buffered when stdout is a pipe, as in CI;
+        # flush it so it stays above Ansible's output.
+        sys.stdout.flush()
         # Run modules over the existing SSH session instead of copying each
         # one to a temp file first: one round-trip less per task. Safe for
         # become on Debian, whose sudoers does not set requiretty.
