@@ -55,14 +55,7 @@ the plan that follows up.
 
 ## Ideas
 
-- **Spinner for the slow steps.** Tried in the logging work and dropped
-  before merge: braille frames on the callback's running-task line past ~2s,
-  driven by a daemon thread under a lock around every screen write (a frame
-  must never smear into a result line). ~75 lines and most of the budget
-  overrun, for a progress hint the static running-task line already gives.
-  If it comes back: elapsed-time-driven (no task-name allowlist), frames
-  `screen_only` so they never reach the run log, thread stopped and joined
-  before any result line prints — and measure the line cost first.
+- **PyPI publishing**
 - **Instances sharing a `kube.yaml`** (staging and production), like Kamal's
   destinations. Today each instance is its own config dir
   (`depp/staging/`, `project_root = "../.."`) with its own copy.
