@@ -139,8 +139,11 @@ def test_no_color_keeps_the_terminal_plain(monkeypatch):
 
 
 def test_run_log_is_owner_only():
+    # Created when the command starts, so it is owner-only even when a
+    # playbook writes to it first.
     log.start("deploy", STARTED)
     path = log.run_log()
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
     log.info("hello")
     log.finish({})
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
@@ -157,11 +160,16 @@ def test_silence_leaves_no_run_log_behind(capsys):
 
 
 def test_a_broken_run_log_only_warns(monkeypatch, capsys):
-    def refuse(_path):
-        raise OSError("disk full")
+    class Full:
+        def write(self, _text):
+            raise OSError("disk full")
 
-    monkeypatch.setattr(log, "_open_append", refuse)
+        def close(self):
+            pass
+
     log.start("deploy", STARTED)
+    log._file.close()
+    monkeypatch.setattr(log, "_file", Full())
     log.info("still printed")
     log.warn("warned")
 

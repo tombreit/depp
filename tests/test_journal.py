@@ -100,11 +100,14 @@ def test_a_command_names_its_run_log(monkeypatch, capsys):
     assert "n=depp ERROR| boom" in log_path.read_text()
     assert journal_lines()[0]["log"] == str(log_path)
 
+    # The same command again, in the same second: its own run log.
     assert run_main(monkeypatch, succeeding) == 0
-    assert capsys.readouterr().err.startswith("Run log: ")
+    err = capsys.readouterr().err
+    assert err.startswith("Run log: ")
+    assert Path(err.removeprefix("Run log: ").strip()) != log_path
 
     # A command depp says nothing about writes no run log, and names none.
-    assert run_main(monkeypatch, lambda _args: 0, command="status") == 0
+    assert run_main(monkeypatch, lambda _args: 0) == 0
     assert "Run log:" not in capsys.readouterr().err
 
 
@@ -178,8 +181,31 @@ def test_run_logs_are_capped(monkeypatch):
 
     assert log.run_log() == runs / "2026-11-03T101503Z-deploy.log"
     remaining = sorted(runs.iterdir())
-    assert len(remaining) == log.RUN_LOGS_KEPT
+    # The earlier ones kept, and the new one.
+    assert len(remaining) == log.RUN_LOGS_KEPT + 1
     assert remaining[0].name == "2026-01-01T000005Z-deploy.log"
+
+
+def test_commands_started_in_the_same_second_never_share_a_run_log():
+    # Two deploys from one script, or two CI jobs on one runner, start in the
+    # same second: each gets its own file, never the other's lines.
+    started = datetime.datetime(2026, 11, 3, 10, 15, 3, tzinfo=datetime.UTC)
+    runs = log.state_dir() / "runs"
+    paths = []
+    for message in ("first", "second", "third"):
+        log.start("deploy", started)
+        paths.append(log.run_log())
+        log.info(message)
+        log.finish({})
+
+    assert [path.name for path in paths] == [
+        "2026-11-03T101503Z-deploy.log",
+        "2026-11-03T101503Z-deploy-2.log",
+        "2026-11-03T101503Z-deploy-3.log",
+    ]
+    assert [path.parent for path in paths] == [runs] * 3
+    for path, message in zip(paths, ("first", "second", "third"), strict=True):
+        assert path.read_text().splitlines()[-1].endswith(f"| {message}")
 
 
 def test_playbook_runs_log_to_the_run_log(tmp_path, monkeypatch):

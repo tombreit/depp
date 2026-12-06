@@ -14,16 +14,18 @@ README's Journal section)::
 
 A run log holds depp's lines and Ansible's (``ANSIBLE_LOG_PATH``, see
 ``run_log``), both plain, in Ansible's line format and clock: ``n=depp`` where
-Ansible writes ``n=ansible``. depp creates it at its first line, before a
-playbook appends to it, and flushes each line; a command depp says nothing
-about leaves no file. Writing is best effort: a failure warns and changes
-neither what the command did nor its exit status.
+Ansible writes ``n=ansible``. depp creates it owner-only when the command
+starts, under a name no other run has (a second command started in the same
+second gets ``-2``), and flushes each line; a command that wrote nothing
+leaves no file. Writing is best effort: a failure warns and changes neither
+what the command did nor its exit status.
 """
 
 from __future__ import annotations
 
 import datetime
 import getpass
+import itertools
 import json
 import os
 import sys
@@ -55,20 +57,28 @@ def state_dir() -> Path:
 
 
 def start(command: str, started: datetime.datetime) -> None:
-    """Name this command's run log, dropping the oldest; none on failure."""
+    """Create this command's run log, dropping the oldest; none on failure."""
     global _run_log, _file
     _run_log, _file = None, None
     runs = state_dir() / "runs"
+    stem = f"{started:%Y-%m-%dT%H%M%SZ}-{command}"
     try:
         runs.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         runs.mkdir(mode=0o700, exist_ok=True)
         logs = sorted(runs.glob("*.log"))
         for old in logs[: max(0, len(logs) - RUN_LOGS_KEPT)]:
             old.unlink()
+        for n in itertools.count(1):
+            path = runs / (f"{stem}.log" if n == 1 else f"{stem}-{n}.log")
+            try:
+                _file = _open_append(path, new=True)
+                break
+            except FileExistsError:
+                continue  # taken by a command started in the same second
     except OSError as error:
         _warn(error)
         return
-    _run_log = runs / f"{started:%Y-%m-%dT%H%M%SZ}-{command}.log"
+    _run_log = path
 
 
 def run_log() -> Path | None:
@@ -90,7 +100,11 @@ def finish(entry: dict) -> None:
         except OSError as error:
             _warn(error)
         _file = None
-    if run_log is not None and not run_log.exists():
+    try:
+        if run_log is not None and run_log.stat().st_size == 0:
+            run_log.unlink()  # neither depp nor Ansible wrote to it
+            run_log = None
+    except OSError:
         run_log = None
     try:  # start() made the directory
         with _open_append(state_dir() / "journal.jsonl") as fh:
@@ -146,14 +160,12 @@ def _paint(text: str, color: str, stream) -> str:
 
 def _write(level: str, text: str) -> None:
     """One record in the run log, in Ansible's format; a failure warns once."""
-    global _run_log, _file
+    global _run_log
     if _run_log is None:
         return
     now = datetime.datetime.now()
     stamp = f"{now:%Y-%m-%d %H:%M:%S},{now.microsecond // 1000:03d}"
     try:
-        if _file is None:
-            _file = _open_append(_run_log)
         _file.write(f"{stamp} p={os.getpid()} u={_USER} n=depp {level}| {text}\n")
         _file.flush()
     except OSError as error:
@@ -161,10 +173,10 @@ def _write(level: str, text: str) -> None:
         _warn(error)
 
 
-def _open_append(path: Path) -> TextIO:
-    """Open ``path`` for appending, creating it owner-only."""
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-    return os.fdopen(fd, "a", encoding="utf-8")
+def _open_append(path: Path, new: bool = False) -> TextIO:
+    """Open ``path`` to append, created owner-only; ``new``: must not exist."""
+    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | (os.O_EXCL if new else 0)
+    return os.fdopen(os.open(path, flags, 0o600), "a", encoding="utf-8")
 
 
 def _warn(error: OSError) -> None:
