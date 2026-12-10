@@ -239,3 +239,32 @@ def test_apache_files_are_put_back_when_apache_rejects_them():
                 assert task["register"] in guarded["vars"]["apache_backups"]
     configtest = [step.get("ansible.builtin.command", {}) for step in guarded["block"]]
     assert {"cmd": "apachectl configtest"} in configtest
+
+
+def test_provision_waits_for_the_certificate_after_the_reload():
+    # mod_md requests a new site's certificate only after Apache has read its
+    # vhost, so a wait before the reload would time out on every first
+    # provision. The store is looked at before the reload, which activates a
+    # certificate already waiting in staging/.
+    provision = PACKAGE / "ansible_provisioning" / "provision.yml"
+    play = yaml.safe_load(provision.read_text())[0]
+    tasks = play["tasks"]
+
+    def position(module):
+        return next(
+            index
+            for index, task in enumerate(tasks)
+            if "md_store_dir" in str(task.get(module, {}).get("path", ""))
+        )
+
+    look = position("ansible.builtin.stat")
+    wait = position("ansible.builtin.wait_for")
+    flushes = [
+        index
+        for index, task in enumerate(tasks)
+        if task.get("ansible.builtin.meta") == "flush_handlers"
+    ]
+    assert any(look < flush < wait for flush in flushes)
+    handlers = {handler["name"] for handler in play["handlers"]}
+    assert tasks[look]["notify"] in handlers
+    assert tasks[wait]["notify"] in handlers

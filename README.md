@@ -552,12 +552,23 @@ The rollback is itself recorded as the newest release, so running
 5. Installs the project's `depp/vhost.conf`, when present, to
    `/etc/apache2/depp/<fqdn>.vhost.conf` (and removes it when the project no
    longer ships one)
+6. Waits up to two minutes for the site's first certificate and reloads
+   Apache, so that it serves it
 
 Apache is only reloaded after `apachectl configtest` passes. When it fails,
 the run stops with Apache's own error and puts depp's previous vhost, snippet
 and site link back on disk, so neither the running Apache nor its next
 restart sees what depp wrote. (A broken file of another site on the host
 fails the test too; Apache's error names it.)
+
+mod_md requests the certificate in the background after that reload, and
+Apache serves it only from its next reload on; until then the site answers
+503 with a self-signed certificate. When the certificate does not arrive in
+time (the fqdn does not resolve to the host yet, port 80 is blocked, the CA
+refuses), provision says so and still succeeds: mod_md keeps trying, logging
+to `/var/log/apache2/error.log`, and the next `depp provision` activates the
+certificate it got. Renewals need no provision: Debian's daily log rotation
+reloads Apache long before the old certificate expires.
 
 #### Customizing the Apache vhost (`depp/vhost.conf`)
 

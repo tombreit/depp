@@ -4,6 +4,7 @@
 #   - Create a dedicated deployment user ([host] user, default: the fqdn)
 #   - Create Apache reverse proxy configuration for the host
 #   - Apache reverse proxies to the pod's published loopback port
+#   - Reload Apache once mod_md has the site's first certificate
 #
 # SSH key setup (handled in pre_tasks):
 #   - Ensures the depp key ($DEPP_SSH_KEY, default ~/.ssh/id_ed25519.depp)
@@ -46,6 +47,8 @@
     # Mirrored by apache_snippet_path() in depp/cli.py for the summary.
     apache_extra_dir: /etc/apache2/depp
     apache_extra_conf_path: "{{ apache_extra_dir }}/{{ inventory_hostname }}.vhost.conf"
+    # mod_md's store: Debian sets no MDStoreDir, so it is ServerRoot/md.
+    md_store_dir: /etc/apache2/md
 
   pre_tasks:
     - name: "Ensure the depp SSH keypair exists locally: {{ depp_ssh_key }}"
@@ -370,6 +373,59 @@
         state: absent
       when: vhost_extra_src is not defined
       notify: Reload Apache
+
+    ###################################################################
+    # Certificate
+    ###################################################################
+
+    # mod_md keeps a new certificate in staging/ and moves it to domains/,
+    # where Apache serves it from, only at the next reload. Without one, a
+    # new site answers 503 with a self-signed certificate until the daily
+    # logrotate reload (which is what activates renewals). domains/ holds
+    # md.json and a fallback certificate before the real one: only
+    # pubcert.pem tells.
+    - name: "Look for mod_md's certificate for {{ inventory_hostname }}"
+      ansible.builtin.stat:
+        path: "{{ md_store_dir }}/{{ item }}/{{ inventory_hostname }}/pubcert.pem"
+        get_checksum: false
+      loop: [domains, staging]
+      register: md_certificate
+      # One waiting in staging/ arrived after an earlier run stopped waiting:
+      # the reload activates it.
+      changed_when: item == 'staging' and md_certificate.stat.exists
+      notify: Reload Apache
+
+    - name: Reload Apache, so mod_md requests a new site's certificate
+      ansible.builtin.meta: flush_handlers
+
+    # mod_md writes pubcert.pem in place, not by a rename: wait for its
+    # content, not the file. A reload that found it empty would make mod_md
+    # discard the certificate and request it again.
+    - name: "Wait up to two minutes for the first certificate of {{ inventory_hostname }}"
+      ansible.builtin.wait_for:
+        path: "{{ md_store_dir }}/staging/{{ inventory_hostname }}/pubcert.pem"
+        search_regex: "-----END CERTIFICATE-----"
+        timeout: 120
+      register: md_first_certificate
+      # A timeout is not a failure: the host is provisioned, and a new host
+      # may be provisioned before its DNS points at it.
+      failed_when: false
+      changed_when: md_first_certificate.match_groups is defined
+      notify: Reload Apache
+      when:
+        - not ansible_check_mode
+        - md_certificate.results | selectattr('stat.exists') | list | length == 0
+
+    - name: Say that the certificate has not arrived yet
+      ansible.builtin.debug:
+        msg:
+          - "No certificate for {{ inventory_hostname }} yet: the site answers 503 until it has one."
+          - "mod_md keeps trying. Check that {{ inventory_hostname }} resolves to this host and that"
+          - "port 80 is reachable; mod_md logs its errors to /var/log/apache2/error.log."
+          - "Run depp provision again once it has the certificate: that activates it."
+      when:
+        - md_first_certificate is not skipped
+        - md_first_certificate.match_groups is not defined
 
     ###################################################################
     # Summary
