@@ -35,6 +35,9 @@ involved: the image is transferred directly.
 - Never pass secrets on a command line — they belong in the generated inventory
   or a ConfigMap, and tasks that touch them need `no_log: true`.
 - Build subprocess calls as argument lists; no `shell=True`.
+- Plans, the backlog and commit messages name no user's host, domain or
+  address, as git history keeps them after a plan is dropped: write
+  `example.com` and `192.0.2.x` (RFC 2606, RFC 5737).
 - Run `tox` before finishing. It runs `pytest`, `ruff check .`,
   `ruff format --check .` and `ansible-lint` on each supported Python. See
   the Development section of the README for setup.
