@@ -568,7 +568,10 @@ time (the fqdn does not resolve to the host yet, port 80 is blocked, the CA
 refuses), provision says so and still succeeds: mod_md keeps trying, logging
 to `/var/log/apache2/error.log`, and the next `depp provision` activates the
 certificate it got. Renewals need no provision: Debian's daily log rotation
-reloads Apache long before the old certificate expires.
+reloads Apache long before the old certificate expires. depp looks for the
+certificate in mod_md's default store, `/etc/apache2/md`. On a host whose
+`MDStoreDir` points elsewhere, every provision waits the two minutes and
+shows the notice.
 
 #### Customizing the Apache vhost (`depp/vhost.conf`)
 

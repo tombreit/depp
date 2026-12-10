@@ -390,9 +390,11 @@
         get_checksum: false
       loop: [domains, staging]
       register: md_certificate
-      # One waiting in staging/ arrived after an earlier run stopped waiting:
-      # the reload activates it.
-      changed_when: item == 'staging' and md_certificate.stat.exists
+      # Reload unless Apache serves one already. That activates a certificate
+      # waiting in staging/ (it arrived after an earlier run stopped waiting),
+      # and makes mod_md start a failed request over at once, without its
+      # backoff: a reload purges a failed attempt (AH10064).
+      changed_when: item == 'domains' and not md_certificate.stat.exists
       notify: Reload Apache
 
     - name: Reload Apache, so mod_md requests a new site's certificate
@@ -419,10 +421,11 @@
     - name: Say that the certificate has not arrived yet
       ansible.builtin.debug:
         msg:
-          - "No certificate for {{ inventory_hostname }} yet: the site answers 503 until it has one."
-          - "mod_md keeps trying. Check that {{ inventory_hostname }} resolves to this host and that"
-          - "port 80 is reachable; mod_md logs its errors to /var/log/apache2/error.log."
-          - "Run depp provision again once it has the certificate: that activates it."
+          - "No certificate for {{ inventory_hostname }} in {{ md_store_dir }} yet; until it has one, the site answers 503."
+          - "mod_md keeps trying. Check that {{ inventory_hostname }} resolves to this host and that port 80"
+          - "is reachable; mod_md logs its errors to /var/log/apache2/error.log. Run depp provision again"
+          - "once it has the certificate: that activates it. (depp expects mod_md's default store: with"
+          - "MDStoreDir set elsewhere, it cannot see the certificate.)"
       when:
         - md_first_certificate is not skipped
         - md_first_certificate.match_groups is not defined
