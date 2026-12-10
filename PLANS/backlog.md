@@ -65,6 +65,11 @@ the plan that follows up.
   certificate waits, it is `staging/<fqdn>/pubcert.pem` and `domains/<fqdn>/`
   has no `pubcert.pem`. On a host provisioned before, the pinned
   `MDPrivateKeys RSA 2048` triggers no new certificate.
+- [ ] **Host README and headers**: after a deploy,
+  `~/config/<app>/README.depp.txt` names the app and links to depp, and a
+  second deploy reports its task `ok`. `systemctl --user cat <app>` starts
+  with depp's header; after `depp provision`, so does
+  `/etc/apache2/sites-available/<fqdn>.conf`.
 
 ## Ideas
 
@@ -89,6 +94,12 @@ the plan that follows up.
 - **Reproducible layers**: `podman build --timestamp <commit time>`, so CI
   rebuilds without cache keep image IDs and the transfer skip triggers.
 - **Show what the image prune removed** (`podman_prune` returns the IDs).
+- **Rename `~/config/<app>` to `~/depp/<app>`**, as Kamal keeps `~/.kamal/`:
+  every other path depp writes on a host names depp. It needs a migration:
+  the generated unit hard-codes `%h/config/<app>/` and every release snapshot
+  keeps a copy of it, so deploy must move the directory and rewrite the
+  snapshots' units, and `status` and `rollback` must refuse on a host not yet
+  moved (~+50 YAML). Meanwhile `README.depp.txt` explains the directory.
 - **Slimming.** The robustness work landed at about twice its budget
   (`depp/` +1060 net). Candidates if that is too much: `depp status` (~100
   lines), `depp restart` (~60), the summary boxes of the new commands,
@@ -129,6 +140,10 @@ the plan that follows up.
 | A certificate that does not arrive in time is a notice, exit 0 | Provisioning before DNS points at the host is a valid order of steps; the next provision activates what mod_md got later | 2026-12-11 |
 | The vhost pins `MDPrivateKeys RSA 2048` (mod_md's default) | A host-wide `MDPrivateKeys` renames the files provision looks for; with two keys the wait could match one chain early, and the reload would discard the set | 2026-12-11 |
 | Rejected: `MDMessageCmd` plus a systemd path unit that reloads Apache on every `renewed` | Four host files and a trigger file `www-data` can write (not in `/tmp`: Apache's is private), for renewals the daily reload already covers. `MDMessageCmd` is one per server, and the last one parsed wins | 2026-12-11 |
+| `~/config/<app>/README.depp.txt` says what the directory is, instead of a rename to `~/depp/` | certbot leaves a `README` in `/etc/letsencrypt/live/` the same way; a rename breaks the units in the release snapshots (see Ideas) | 2026-12-11 |
+| The file's name contains `depp` | `ls` and `find -name '*depp*'` show it, and nobody takes it for the app's own README | 2026-12-11 |
+| `deploy` writes it into `~/config/<app>/`; `provision` writes nothing into the home | deploy owns that directory, in `--connection local` mode too, where the home is the operator's and a file at its root could overwrite theirs | 2026-12-11 |
+| It links to the README's layout section instead of listing the files | A second list goes stale | 2026-12-11 |
 
 ## Pitfalls
 
