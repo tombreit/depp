@@ -288,6 +288,21 @@ def test_remote_image_archive_is_kept_as_rsync_basis():
         assert module.get("path") != "{{ remote_image_archive_path }}"
 
 
+def test_deploy_leaves_a_readme_that_names_depp():
+    # Whoever finds ~/config/<app>/ on a host learns from this file that depp
+    # wrote it, and where depp lives.
+    playbook = PACKAGE / "ansible_deploy" / "deploy.yml"
+    (readme,) = [
+        task["ansible.builtin.copy"]
+        for task in all_tasks(playbook)
+        if task.get("ansible.builtin.copy", {}).get("dest")
+        == "{{ remote_config_dir }}/README.depp.txt"
+    ]
+
+    assert "https://github.com/tombreit/depp" in readme["content"]
+    assert "{{ app_name }}" in readme["content"]
+
+
 def test_transfer_is_skipped_when_the_host_has_the_image():
     playbook = PACKAGE / "ansible_deploy" / "deploy.yml"
     tasks = yaml.safe_load(playbook.read_text())[0]["tasks"]

@@ -225,6 +225,25 @@
             dest: "{{ remote_config_dir }}/kube.yaml"
             mode: "0640"
 
+        # For whoever finds the directory on the host and wonders where it
+        # comes from. The layout is linked, not listed, so it cannot go stale.
+        - name: "Describe the directory in {{ remote_config_dir ~ '/README.depp.txt' }}"
+          ansible.builtin.copy:
+            content: |
+              This directory belongs to depp, which deploys the app "{{ app_name }}" to
+              this account as a rootless Podman pod: https://github.com/tombreit/depp
+
+              The systemd user unit ~/.config/systemd/user/{{ app_name }}.service starts
+              the pod from kube.yaml and configmap.yaml here: keep them where they are.
+              The next `depp deploy` overwrites them from the project's config dir, so a
+              change made here by hand lasts only until then. history.log has a line for
+              every deploy and rollback; releases/ holds what `depp rollback` puts back.
+
+              Everything depp writes on a host:
+              https://github.com/tombreit/depp#remote-directory-structure
+            dest: "{{ remote_config_dir }}/README.depp.txt"
+            mode: "0644"
+
         - name: "Generate the systemd unit {{ systemd_user_dir ~ '/' ~ app_name ~ '.service' }}"
           ansible.builtin.template:
             src: "{{ systemd_service_filename }}"

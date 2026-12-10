@@ -1085,6 +1085,7 @@ After deployment, files are placed as:
   myapp.service
 ~/.cache/depp/myapp.tar          # Last transferred image; rsync's delta basis
 ~/config/myapp/                  # App config
+  README.depp.txt                # What this directory is; links to depp
   kube.yaml                      # Copied from depp/kube.yaml
   configmap.yaml                 # Rendered from depp/.env, injected via --configmap
   history.log                    # One line per deploy, never pruned

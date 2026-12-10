@@ -82,6 +82,9 @@ not listed here keeps working unchanged; the commit history has the rest.
   whose host-wide `MDPrivateKeys` gave depp's sites another key type, their
   certificates become RSA ones.
 
+- `depp deploy` leaves a `README.depp.txt` in `~/config/<app>/` on the host,
+  which says that depp wrote the directory and links to depp. Nothing to do.
+
 - Task lines now name what a task works on (`Ensure the release directory
   exists: ~/config/myapp/releases`), list a loop's items below, and write the
   host's home as `~`. Many task names changed: update anything that matches
