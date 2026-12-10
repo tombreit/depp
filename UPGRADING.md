@@ -83,7 +83,10 @@ not listed here keeps working unchanged; the commit history has the rest.
   certificates become RSA ones.
 
 - `depp deploy` leaves a `README.depp.txt` in `~/config/<app>/` on the host,
-  which says that depp wrote the directory and links to depp. Nothing to do.
+  which says that depp wrote the directory and links to depp. The generated
+  systemd unit and Apache vhost name depp's URL in their header comment; the
+  next deploy and provision rewrite them, no directive changes. Nothing to
+  do.
 
 - Task lines now name what a task works on (`Ensure the release directory
   exists: ~/config/myapp/releases`), list a loop's items below, and write the

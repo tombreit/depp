@@ -3,6 +3,8 @@
    not reach works. #}
 {% set pod_address = "10.0.2.15" %}
 {% set pod_gateway = "10.0.2.2" %}
+# Managed by depp (https://github.com/tombreit/depp): rewritten on every
+# `depp deploy`.
 [Unit]
 Description={{ app_name }} pod (Podman Kube)
 Wants=network-online.target

@@ -1,3 +1,5 @@
+# Managed by depp (https://github.com/tombreit/depp): rewritten on every
+# `depp deploy`.
 [Unit]
 Description=example pod (Podman Kube)
 Wants=network-online.target
