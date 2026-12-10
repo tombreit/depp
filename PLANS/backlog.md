@@ -53,6 +53,19 @@ the plan that follows up.
   deploy with the in-pod Postgres and look for "database system was not
   properly shut down" in its log. Decides "Graceful stop" below.
 
+- [ ] **First certificate** (Let's Encrypt staging): a fresh
+  `depp provision -y` ends with the wait `changed` and a second reload, and
+  `curl -skv https://<fqdn>/ 2>&1 | grep issuer` shows the staging CA, not
+  mod_md's fallback; `error.log` has no `AH10069`. A re-run reports both
+  `stat`s `ok`, no wait, no reload. A host stuck since an earlier provision
+  serves its staged certificate after one provision, with and without a
+  changed `vhost.conf`. With DNS not pointed, provision exits 0 after two
+  minutes with the notice, and a re-run once DNS is in place gets the
+  certificate (mod_md's backoff reset by the reload). While a first
+  certificate waits, it is `staging/<fqdn>/pubcert.pem` and `domains/<fqdn>/`
+  has no `pubcert.pem`. On a host provisioned before, the pinned
+  `MDPrivateKeys RSA 2048` triggers no new certificate.
+
 ## Ideas
 
 - **PyPI publishing**
@@ -111,6 +124,11 @@ the plan that follows up.
 | `depp/log.py` is a few hand-rolled functions, not stdlib `logging` and not `rich` | One place defines a depp line; handler machinery or a new dependency costs more than a level word, colour and a file need | 2026-12-06 |
 | `exec` and `logs` keep no run log, only a journal line | Their ssh stream is not captured (it would break the TTY); a one-line log from every Ctrl-C of `logs -f` would push the deploys' logs out of the 100 kept | 2026-12-06 |
 | Ctrl-C ends the live line with a newline, not a clear | A clear cannot reach a line Ansible already wrote to; the interrupted task stays visible | 2026-12-06 |
+| `provision` reloads Apache while mod_md's store has no served certificate (`domains/<fqdn>/pubcert.pem`) and, for a new site, waits up to 120 s for `staging/<fqdn>/pubcert.pem`, then reloads again | mod_md keeps a new certificate unused until a reload, and nothing reloads Apache for a site's first one: it answered 503 for up to a day. A reload also makes mod_md start a failed request over (`AH10064`). Renewals need no help: Debian's daily logrotate reload comes long before expiry | 2026-12-11 |
+| The store is checked, not the log (`AH10059` in `error.log`) | A file answers the question; a grep matches stale lines and misses rotated ones | 2026-12-11 |
+| A certificate that does not arrive in time is a notice, exit 0 | Provisioning before DNS points at the host is a valid order of steps; the next provision activates what mod_md got later | 2026-12-11 |
+| The vhost pins `MDPrivateKeys RSA 2048` (mod_md's default) | A host-wide `MDPrivateKeys` renames the files provision looks for; with two keys the wait could match one chain early, and the reload would discard the set | 2026-12-11 |
+| Rejected: `MDMessageCmd` plus a systemd path unit that reloads Apache on every `renewed` | Four host files and a trigger file `www-data` can write (not in `/tmp`: Apache's is private), for renewals the daily reload already covers. `MDMessageCmd` is one per server, and the last one parsed wins | 2026-12-11 |
 
 ## Pitfalls
 
@@ -153,3 +171,10 @@ the plan that follows up.
   spinner frames are neutral; check with `unicodedata.east_asian_width`.
   depp's status markers and running-task placeholder are ASCII anyway: the
   same in every font and console.
+- mod_md writes `pubcert.pem` in place (`md_chain_fsave`), not by a rename:
+  wait for its content. A reload that finds a staged set incomplete makes
+  mod_md discard it and request the certificate again (`AH10069`).
+- `domains/<fqdn>/` exists before any certificate (`md.json`,
+  `fallback-pubcert.pem`): only `pubcert.pem` means a served certificate.
+- mod_md's notices (`AH10059`, `AH10064`) go to the main
+  `/var/log/apache2/error.log`, not to the vhost's error log.
