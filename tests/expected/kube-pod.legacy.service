@@ -11,7 +11,15 @@ RemainAfterExit=yes
 # shutdown — a stale pod would otherwise make `kube play` below fail. The `-`
 # ignores the no-op exit so it never blocks startup.
 ExecStartPre=-/usr/bin/podman kube down %h/config/example/kube.yaml
+# An address of the pod's own: rootless podman otherwise copies the host's
+# addresses into its namespace, and a request from the pod to a site on this
+# very host is answered there, never by Apache. IPv4 only (-4): a copied IPv6
+# address would shadow the host's the same way. -n, as Debian 13's pasta takes
+# no /24 in -a. --map-guest-addr none: podman's default would send
+# host.containers.internal to the pod's address, off the host; now it names
+# the host.
 ExecStart=/usr/bin/podman kube play \
+    --network pasta:-4,-a,10.0.2.15,-n,24,-g,10.0.2.2,--map-guest-addr,none \
     --publish 127.0.0.1:8100:80 \
     %h/config/example/kube.yaml
 ExecStop=/usr/bin/podman kube down %h/config/example/kube.yaml

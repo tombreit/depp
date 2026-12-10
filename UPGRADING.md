@@ -37,6 +37,18 @@ not listed here keeps working unchanged; the commit history has the rest.
   `depp deploy deploy/depp.toml`) to `-c depp`.
 - The generated Apache vhost's comments no longer name `deploy/vhost.conf`:
   the next `depp provision` rewrites the file. No directive changes.
+- **The pod's network.** The pod gets an IPv4 address of its own,
+  `10.0.2.15`, and no IPv6 (`podman kube play --network pasta:…` in the
+  generated unit), instead of joining podman's default kube network.
+  Rootless podman copied the host's addresses into the pod's network, so the
+  pod could not reach another site served by the same host. The next
+  `depp deploy` rewrites the unit. Pods no longer share a network: an app
+  that called another app's pod by its name or `10.89.0.x` address calls its
+  public URL instead, which now works from the same host. Inside the pod,
+  Apache's requests come from `10.0.2.15` instead of a `10.89.0.x` address: a
+  proxy that trusts private ranges keeps working, one that names the old
+  address must change. Containers of a pod still meet on `127.0.0.1`, and
+  `host.containers.internal` still names the host.
 
 ### Worth knowing
 

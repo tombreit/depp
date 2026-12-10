@@ -1,3 +1,8 @@
+{# The pod's own IPv4 net: QEMU's user-mode 10.0.2.0/24 (guest .15, gateway .2),
+   which slirp4netns and podman's docs use too. Any private net the pod need
+   not reach works. #}
+{% set pod_address = "10.0.2.15" %}
+{% set pod_gateway = "10.0.2.2" %}
 [Unit]
 Description={{ app_name }} pod (Podman Kube)
 Wants=network-online.target
@@ -11,7 +16,15 @@ RemainAfterExit=yes
 # shutdown — a stale pod would otherwise make `kube play` below fail. The `-`
 # ignores the no-op exit so it never blocks startup.
 ExecStartPre=-/usr/bin/podman kube down %h/config/{{ app_name }}/kube.yaml
+# An address of the pod's own: rootless podman otherwise copies the host's
+# addresses into its namespace, and a request from the pod to a site on this
+# very host is answered there, never by Apache. IPv4 only (-4): a copied IPv6
+# address would shadow the host's the same way. -n, as Debian 13's pasta takes
+# no /24 in -a. --map-guest-addr none: podman's default would send
+# host.containers.internal to the pod's address, off the host; now it names
+# the host.
 ExecStart=/usr/bin/podman kube play \
+    --network pasta:-4,-a,{{ pod_address }},-n,24,-g,{{ pod_gateway }},--map-guest-addr,none \
     --publish 127.0.0.1:{{ host_loopback_port }}:{{ app_listen_port }} \
 {% if configmap_yaml is defined %}    --configmap %h/config/{{ app_name }}/configmap.yaml \
 {% endif %}    %h/config/{{ app_name }}/kube.yaml

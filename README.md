@@ -428,7 +428,10 @@ check runs from the host through the loopback port and does not require
    changed — typically the application layers, not the base image
 5. Ensures the named volumes declared in `kube.yaml` exist (`podman volume`)
 6. Copies `kube.yaml` → `~/config/{name}/kube.yaml`
-7. Generates `{name}.service` from bundled template → `~/.config/systemd/user/`
+7. Generates `{name}.service` from bundled template → `~/.config/systemd/user/`.
+   The pod gets an IPv4 address of its own (`10.0.2.15`, via pasta) and no
+   IPv6, instead of the host's addresses, so it reaches other sites served by
+   the same host
 8. Renders `.env`, when present, into
   `~/config/{name}/configmap.yaml` and injects it with `--configmap`
 9. Loads the image, tags it with the release tag and `:latest`
