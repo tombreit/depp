@@ -17,6 +17,9 @@ Define DEPP_BACKEND http://127.0.0.1:{{ host_loopback_port }}
 {% if acme_external_account_binding %}
     MDExternalAccountBinding {{ acme_external_account_binding }}
 {% endif %}
+    # mod_md's default key, pinned against a host-wide MDPrivateKeys:
+    # `depp provision` finds the certificate by this key's file name.
+    MDPrivateKeys RSA 2048
     # Only the fqdn above is a member of this managed certificate. mod_md
     # defaults to MDMembers auto, which would pull every ServerAlias of the
     # matching vhosts into the cert — but aliases are typically pointed at an

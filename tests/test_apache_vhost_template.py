@@ -60,6 +60,14 @@ def test_aliases_are_not_certificate_members():
     assert directives(render(), "MDMembers") == ["MDMembers manual"]
 
 
+def test_certificate_key_is_pinned_to_rsa():
+    """Provision finds the certificate as pubcert.pem, the RSA key's file: a
+    host-wide MDPrivateKeys must not rename it."""
+    conf = render()
+    managed_domain = conf[conf.index("<MDomainSet") : conf.index("</MDomainSet>")]
+    assert directives(managed_domain, "MDPrivateKeys") == ["MDPrivateKeys RSA 2048"]
+
+
 def test_http_redirect_preserves_requested_host():
     """Must echo %{HTTP_HOST}; hardcoding the fqdn bounces aliases away."""
     conf = render(server_aliases=["public.example.org"])

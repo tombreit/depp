@@ -571,7 +571,9 @@ certificate it got. Renewals need no provision: Debian's daily log rotation
 reloads Apache long before the old certificate expires. depp looks for the
 certificate in mod_md's default store, `/etc/apache2/md`. On a host whose
 `MDStoreDir` points elsewhere, every provision waits the two minutes and
-shows the notice.
+shows the notice. The vhost pins mod_md's default key, `MDPrivateKeys RSA
+2048`, so that a host-wide `MDPrivateKeys` does not change the file name
+provision looks for.
 
 #### Customizing the Apache vhost (`depp/vhost.conf`)
 

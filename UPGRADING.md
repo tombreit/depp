@@ -75,7 +75,12 @@ not listed here keeps working unchanged; the commit history has the rest.
   certificate, waiting up to two minutes for it. Before, mod_md kept the
   certificate until Apache's next reload, and the site answered 503 with a
   self-signed certificate until the daily log rotation reloaded Apache. A
-  host whose site still answers that way: run `depp provision` once.
+  host whose site still answers that way: run `depp provision` once. The
+  generated vhost now pins `MDPrivateKeys RSA 2048` in its `<MDomainSet>`,
+  mod_md's default, as provision finds the certificate by that key's file
+  name. On a host without its own `MDPrivateKeys` nothing changes; on one
+  whose host-wide `MDPrivateKeys` gave depp's sites another key type, their
+  certificates become RSA ones.
 
 - Task lines now name what a task works on (`Ensure the release directory
   exists: ~/config/myapp/releases`), list a loop's items below, and write the
