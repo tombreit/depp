@@ -272,6 +272,52 @@ def test_apache_files_are_put_back_when_apache_rejects_them():
     assert {"cmd": "apachectl configtest"} in configtest
 
 
+def run_provision_tasks(tmp_path, capfd, names, **variables):
+    """Run the named tasks of provision.yml on localhost, with its vars."""
+    source = (PACKAGE / "ansible_provisioning" / "provision.yml").read_text()
+    # The host's Apache directory, out of reach here, is one below tmp_path.
+    source = source.replace("/etc/apache2/", f"{tmp_path}/apache2/")
+    (play,) = yaml.safe_load(source)
+    play["tasks"] = [task for task in play["tasks"] if task["name"] in names]
+    assert len(play["tasks"]) == len(names)
+    for key in ("pre_tasks", "handlers", "become"):
+        del play[key]
+    playbook = tmp_path / "provision.yml"
+    playbook.write_text(yaml.safe_dump([play]))
+    rc = run_ansible_playbook(
+        playbook_path=playbook,
+        inventory={
+            "all": {
+                "hosts": {
+                    "app.example.com": {"ansible_connection": "local", **variables}
+                }
+            }
+        },
+        extra_vars={},
+    )
+    return rc, " ".join(capfd.readouterr().out.split())
+
+
+@pytest.mark.parametrize(
+    ("user", "refused"), [("root", True), ("depp-no-such-user", False)]
+)
+def test_provision_refuses_an_existing_account(tmp_path, capfd, user, refused):
+    # It would lock the password of root, or of the administrator's account.
+    rc, out = run_provision_tasks(
+        tmp_path,
+        capfd,
+        [
+            "Look for an existing account {{ deploy_user_name }}",
+            "Refuse to take over an account that is not this site's",
+        ],
+        deploy_user=user,
+    )
+
+    assert (rc != 0) is refused, out
+    adopt = "usermod -c 'Deployment user for app.example.com' root"
+    assert (adopt in out) is refused
+
+
 def test_provision_waits_for_the_certificate_after_the_reload():
     # mod_md requests a new site's certificate only after Apache has read its
     # vhost, so a wait before the reload would time out on every first

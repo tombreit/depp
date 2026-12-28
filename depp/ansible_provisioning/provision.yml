@@ -35,6 +35,8 @@
     # inventory host vars, so this must not share a name with the host var.
     deploy_user_name: "{{ deploy_user | default(inventory_hostname) }}"
     deploy_user_home: "/home/{{ deploy_user_name }}"
+    # Marks the account as depp's, for this site only.
+    deploy_user_comment: "Deployment user for {{ inventory_hostname }}"
 
 
     # Dedicated SSH key for all depp deployments ($DEPP_SSH_KEY, set by the CLI)
@@ -134,10 +136,34 @@
         - deploy_user_name != inventory_hostname
         - ansible_facts.getent_passwd[inventory_hostname] is not none
 
+    # The next task locks the account's password, moves its home and authorizes
+    # the depp key. On an administrator's account, or root, that is a lockout;
+    # on another app's, two apps would share one user.
+    - name: "Look for an existing account {{ deploy_user_name }}"
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ deploy_user_name }}"
+        fail_key: false
+
+    - name: Refuse to take over an account that is not this site's
+      ansible.builtin.fail:
+        msg: >-
+          user '{{ deploy_user_name }}' already exists on this host and is not
+          the deployment user of {{ inventory_hostname }} (its comment is
+          '{{ account[3] }}'). Choose another [host] user. To hand the account
+          over to depp, which locks its password and sets its home to
+          {{ deploy_user_home }}, run as root:
+          usermod -c '{{ deploy_user_comment }}' {{ deploy_user_name }}
+      vars:
+        account: "{{ ansible_facts.getent_passwd[deploy_user_name] }}"
+      when:
+        - account is not none
+        - account[3] != deploy_user_comment
+
     - name: "Ensure the deployment user exists: {{ deploy_user_name }}"
       ansible.builtin.user:
         name: "{{ deploy_user_name }}"
-        comment: "Deployment user for {{ inventory_hostname }}"
+        comment: "{{ deploy_user_comment }}"
         shell: "/bin/bash"
         home: "{{ deploy_user_home }}"
         create_home: true

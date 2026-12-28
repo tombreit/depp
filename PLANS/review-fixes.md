@@ -71,7 +71,7 @@ One commit per item, with its test, README and UPGRADING text.
 - [x] **M2** (~+20 Python). For a config dir inside the project, depp builds with
   its own `--ignorefile`: the project's ignore file plus the config dir's `.env`
   and `backups/`. Other files there stay usable in the build.
-- [ ] **M3** (~+12 YAML). Refuse an existing account whose comment is not
+- [x] **M3** (~+12 YAML). Refuse an existing account whose comment is not
   `Deployment user for <fqdn>` (written since the first release). The error
   names the `usermod -c` command that adopts an account on purpose.
 - [ ] **M4** (~−15 YAML). Drop both pod checks; fail only on a missing volume.

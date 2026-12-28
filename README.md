@@ -553,7 +553,8 @@ The rollback is itself recorded as the newest release, so running
 1. Installs podman and rsync on the remote host
 2. Creates the deployment user (`[host] user`, default: the fqdn). The
    generated vhost records it (`Define DEPP_USER`), and a later run naming a
-   different user is refused
+   different user is refused. So is an account that exists already and is not
+   this site's, such as an administrator's: depp would lock its password
 3. Enables systemd lingering
 4. Installs Apache, ensures it is running, and writes the vhost for `fqdn`
 5. Installs the project's `depp/vhost.conf`, when present, to
