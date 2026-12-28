@@ -26,9 +26,11 @@
     # <UTC time>-<version>, oldest first. The last one is what runs now, unless
     # failed-release names another (see record_release.yml).
     release_names: "{{ (recorded_releases.files | default([])) | map(attribute='path') | map('basename') | sort }}"
-    running_name: "{{ failed_release.content | default('') | b64decode | trim or release_names | last | default('') }}"
+    failed_name: "{{ failed_release.content | default('') | b64decode | trim }}"
+    running_name: "{{ failed_name or release_names | last | default('') }}"
     earlier_names: "{{ release_names | reject('equalto', running_name) | list }}"
-    matching_names: "{{ earlier_names | select('search', '^[^-]+-' ~ (rollback_to | regex_escape)) | list }}"
+    # --to may name the failed one: another try once the cause is fixed.
+    matching_names: "{{ (release_names if failed_name else earlier_names) | select('search', '^[^-]+-' ~ (rollback_to | regex_escape)) | list }}"
     target_name: "{{ (matching_names if rollback_to else earlier_names) | last | default('') }}"
 
   tasks:

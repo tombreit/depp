@@ -423,16 +423,21 @@ def test_rollback_after_a_kept_failed_release(
 
 
 @pytest.mark.parametrize(
-    ("running", "target"), [(RELEASES[0], RELEASES[2]), (RELEASES[2], RELEASES[1])]
+    ("running", "rollback_to", "target"),
+    [
+        (RELEASES[0], "", RELEASES[2]),
+        (RELEASES[2], "", RELEASES[1]),
+        (RELEASES[0], "aaa", RELEASES[0]),
+    ],
 )
 def test_rollback_after_a_rollback_that_failed(
-    tmp_path, monkeypatch, capfd, running, target
+    tmp_path, monkeypatch, capfd, running, rollback_to, target
 ):
-    # The newest release that is not the failing one: never the same again.
+    # The newest release that is not the failing one, unless it is asked for.
     (tmp_path / "config" / "app").mkdir(parents=True)
     (tmp_path / "config" / "app" / "failed-release").write_text(f"{running}\n")
 
-    rc, out = rollback_check(tmp_path, monkeypatch, capfd, RELEASES)
+    rc, out = rollback_check(tmp_path, monkeypatch, capfd, RELEASES, rollback_to)
 
     assert rc == 0, out
     assert f"Rolling back from {running} to {target}" in out
