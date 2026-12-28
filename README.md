@@ -385,7 +385,8 @@ Before invoking Ansible, depp validates the local deployment inputs:
 - A regular or init container must reference
   `localhost/<image_name>:latest`, the image built by depp.
 - An `io.containers.autoupdate/<container>` annotation must name a container of
-  the Pod, and `registry` does not go with an image built by depp (see
+  the Pod, and `registry` needs an image whose name starts with its registry, so
+  not the one built by depp (see
   [Updating base and sidecar images](#updating-base-and-sidecar-images)).
 - When `depp/.env` exists, a regular or init container must reference the
   generated `<image_name>-config` ConfigMap. Referencing that generated
@@ -563,7 +564,8 @@ deployment user. In the first quarter of an hour after midnight, host time,
 Podman looks for a newer image under the same tag, pulls it and restarts the pod.
 Before you opt in:
 
-- The tag is the limit: `postgres:18-alpine` gets later 18 releases, never 19.
+- The image needs its full name, `docker.io/library/caddy:2-alpine`. The tag is
+  the limit: `postgres:18-alpine` gets later 18 releases, never 19.
 - An update of one container restarts the whole pod, a database included.
 - depp's health check does not run. Podman puts the old image back when the pod
   cannot be started, not when the app fails after that, so monitor the site.

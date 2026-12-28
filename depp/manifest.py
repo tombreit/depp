@@ -51,7 +51,8 @@ def _auto_update(annotations: dict[str, Any], images: dict[str, str]) -> list[st
 
     ``io.containers.autoupdate/<container>`` sets it for one container and wins
     over ``io.containers.autoupdate``, which sets it for all. Two mistakes would
-    show up on the host only, or never, so they stop here.
+    show up on the host only, or never, so they stop here: a container that does
+    not exist, and an image that names no registry to look in.
     """
     for key in annotations:
         prefix, _, container = str(key).partition("/")
@@ -68,12 +69,13 @@ def _auto_update(annotations: dict[str, Any], images: dict[str, str]) -> list[st
         )
         if not policy or policy == "disabled":
             continue
-        if policy == "registry" and image.startswith("localhost/"):
+        registry = image.rpartition("/")[0].partition("/")[0]
+        if policy == "registry" and not ("." in registry or ":" in registry):
             raise ManifestError(
                 f"the Pod's annotations let Podman look for updates of container "
-                f"{name!r}, but its image {image!r} is built locally and in no "
-                "registry. Name only the containers with a public image: "
-                f"{AUTO_UPDATE_ANNOTATION}/<container>: registry"
+                f"{name!r} in a registry, but its image {image!r} names none. Set "
+                f"{AUTO_UPDATE_ANNOTATION}/<container>: registry only for public "
+                "images, with their full name such as docker.io/library/caddy:2-alpine"
             )
         updated.append(name)
     return updated

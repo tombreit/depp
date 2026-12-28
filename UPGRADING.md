@@ -157,9 +157,10 @@ not listed here keeps working unchanged; the commit history has the rest.
   drop-in that sets `PODMAN_SYSTEMD_UNIT` can go. `depp rollback` to a release
   from before drops the line again until the next deploy.
 - depp refuses a `kube.yaml` whose `io.containers.autoupdate/<container>`
-  annotation names no container, which Podman ignores silently, or that asks a
-  registry for the image depp builds: `io.containers.autoupdate: registry` for
-  the whole Pod does. Name the containers with a public image one by one.
+  annotation names no container, which Podman ignores silently, or that sets
+  `registry` for an image without a registry in its name, such as the one depp
+  builds: `io.containers.autoupdate: registry` for the whole Pod does. Name the
+  containers with a public image one by one.
 - `depp deploy` enables `podman-auto-update.timer` for the deployment user when
   `kube.yaml` has such an annotation: from then on Podman updates these images
   every night and restarts the pod. Remove the annotation if you do not want

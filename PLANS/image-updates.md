@@ -24,7 +24,8 @@ After this branch, both kinds of image stay current:
 | Every build uses `--pull=newer` (the maintainer's choice) | Docker, Compose and Kamal need a flag for this, but an empty CI runner already builds this way, so by hand and in CI now match. If the registry can't be reached, Podman uses the local image. The health check and rollback catch a bad base image. |
 | depp rejects two annotations that Podman gets wrong without a clear error | Read in Podman 5.4.2's source: a misspelled container name is ignored silently, and a pod-wide `registry` also covers the app's own `localhost/` image, whose check then fails every night. |
 | No new config key and no new command | The annotation is Podman's own and also works outside depp. |
-| **Limit, documented only:** depp's health check does not run after a nightly update | Podman goes back to the old image only if the unit fails to start, and depp's unit counts as started once `podman kube play` returns. A health check inside the unit would fix that, but it needs `curl` on the host and changes how the pod starts at boot. It goes to the backlog as an idea. |
+| **Limit, documented only:** depp's health check does not run after a nightly update | Podman goes back to the old image only if the unit fails to start, and depp's unit counts as started once `podman kube play` returns. `io.containers.sdnotify/<container>: healthy` with a `livenessProbe` makes a broken app fail the start (tried with Podman 5.8), but a failed start stops the pod for good, also at boot, when an app is only slow; Podman's page does not list the value, and its own test of it is partly disabled for a race. Backlog. |
+| depp keeps its own unit instead of a Quadlet `.kube` file | Podman recommends Quadlet, whose generator writes the same `PODMAN_SYSTEMD_UNIT=%n`. For updates it changes nothing: a crash-looping app counts as started there too (tried). It would move the unit and every release snapshot. Backlog. |
 
 ## Steps
 

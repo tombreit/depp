@@ -236,6 +236,25 @@ def test_manifest_rejects_an_auto_update_of_an_unknown_container(tmp_path):
         inspect_kube_manifest(manifest)
 
 
+@pytest.mark.parametrize("image", ["caddy:2-alpine", "library/caddy:2-alpine"])
+def test_manifest_rejects_a_registry_update_of_a_short_name(tmp_path, image):
+    # Podman refuses to start the pod: it cannot tell which registry to ask.
+    manifest = write_auto_update(tmp_path, "{io.containers.autoupdate/caddy: registry}")
+    contents = manifest.read_text()
+    manifest.write_text(contents.replace("docker.io/library/caddy:2-alpine", image))
+
+    with pytest.raises(ManifestError, match=f"'caddy'.*'{image}' names none"):
+        inspect_kube_manifest(manifest)
+
+
+def test_manifest_accepts_a_registry_update_from_a_local_registry(tmp_path):
+    manifest = write_auto_update(tmp_path, "{io.containers.autoupdate/caddy: registry}")
+    contents = manifest.read_text()
+    manifest.write_text(contents.replace("docker.io/library", "localhost:5000"))
+
+    assert inspect_kube_manifest(manifest).auto_update == ["caddy"]
+
+
 def test_manifest_rejects_a_registry_update_of_the_apps_own_image(tmp_path):
     # It is in no registry, so podman auto-update would fail every night.
     manifest = write_auto_update(tmp_path, "{io.containers.autoupdate: registry}")
