@@ -68,6 +68,7 @@ from depp.layout import (
 from depp.manifest import (
     ManifestError,
     auto_updated_containers,
+    default_auto_updates,
     parse_kube_manifest,
     validate_deploy_manifest,
 )
@@ -576,9 +577,10 @@ def run_deployment(args: argparse.Namespace) -> int:
     containers = manifest.container_names
     pvc_volumes = manifest.pvc_claim_names
     # With --connection local, the timer that updates them is the operator's.
-    auto_update = (
-        auto_updated_containers(manifest) if args.connection != "local" else []
-    )
+    auto_update, auto_update_defaults, not_updated = [], [], []
+    if args.connection != "local":
+        auto_update_defaults, not_updated = default_auto_updates(manifest)
+        auto_update = auto_updated_containers(manifest) + auto_update_defaults
 
     max_message_length = 60
     display_message = (
@@ -610,6 +612,11 @@ def run_deployment(args: argparse.Namespace) -> int:
     ]
     if auto_update:
         lines.append(f"Updates:    {', '.join(auto_update)} (nightly, by Podman)")
+    if not_updated:
+        lines.append(
+            f"No updates: {', '.join(not_updated)} "
+            '(README, "Updating base and sidecar images")'
+        )
     log.summary(f"Deployment Summary for {fqdn}", lines)
 
     if not args.check and not args.yes:
@@ -640,6 +647,7 @@ def run_deployment(args: argparse.Namespace) -> int:
         "depp_version": _read_version(),
         "auto_rollback": not args.no_rollback,
         "auto_update": bool(auto_update),
+        "auto_update_defaults": auto_update_defaults,
     }
 
     # Pre-create the named volumes the pod declares (framework-neutral; no

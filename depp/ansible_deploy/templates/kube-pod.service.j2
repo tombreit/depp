@@ -31,6 +31,8 @@ ExecStartPre=-/usr/bin/podman kube down %h/config/{{ app_name }}/kube.yaml
 ExecStart=/usr/bin/podman kube play \
     --network pasta:-4,-a,{{ pod_address }},-n,24,-g,{{ pod_gateway }},--map-guest-addr,none \
     --publish 127.0.0.1:{{ host_loopback_port }}:{{ app_listen_port }} \
+{% for container in auto_update_defaults | default([]) %}    --annotation io.containers.autoupdate/{{ container }}=registry \
+{% endfor %}
 {% if configmap_yaml is defined %}    --configmap %h/config/{{ app_name }}/configmap.yaml \
 {% endif %}    %h/config/{{ app_name }}/kube.yaml
 ExecStop=/usr/bin/podman kube down %h/config/{{ app_name }}/kube.yaml

@@ -321,10 +321,6 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: myapp
-  annotations:
-    # Podman updates this container's image every night (see "Updating base and
-    # sidecar images").
-    io.containers.autoupdate/caddy: registry
 spec:
   restartPolicy: Always
   containers:
@@ -555,23 +551,39 @@ The snapshot holds the ConfigMap, so release directories are owner-only
 Podman pulls a tag like `caddy:2-alpine` only when it is missing, so it stays at
 the version first pulled, without later security fixes.
 
-**Images named in `kube.yaml`**, such as Caddy or PostgreSQL, can be updated
-every night. A container opts in with an annotation of the Pod:
+**Images named in `kube.yaml`** are updated every night when they are suitable.
+These official images of Docker Hub are, with their full name, such as
+`docker.io/library/caddy:2-alpine`:
+
+| Image | Tag |
+| --- | --- |
+| `caddy`, `debian`, `nginx`, `node`, `python` | starts with a version: `caddy:2-alpine`, `debian:13-slim` |
+| `postgres` | names version and system: `postgres:18-alpine`, `postgres:18-trixie` |
+
+The tag is the limit: `postgres:18-alpine` gets later 18 releases, never 19.
+`latest` can become another major version, and plain `postgres:18` moves to the
+next Debian release, whose sorting order can break text indexes, so depp leaves
+both alone. The deployment summary lists the containers that are updated, and those
+with a public image that are not.
+
+An annotation of the Pod changes that for one container:
 
 ```yaml
 metadata:
   name: myapp
   annotations:
-    io.containers.autoupdate/caddy: registry
+    io.containers.autoupdate/caddy: disabled # leave this one alone
+    io.containers.autoupdate/cache: registry # update this one too
 ```
 
-`depp deploy` then enables Podman's own `podman-auto-update.timer` for the
-deployment user. In the first quarter of an hour after midnight, host time,
-Podman looks for a newer image under the same tag, pulls it and restarts the pod.
-Before you opt in:
+Before you opt an image in, make sure that a newer one runs on the data of the
+older one. Meilisearch, for example, does not start on the database of another
+version, not even of another patch release.
 
-- The image needs its full name, `docker.io/library/caddy:2-alpine`. The tag is
-  the limit: `postgres:18-alpine` gets later 18 releases, never 19.
+`depp deploy` enables Podman's own `podman-auto-update.timer` for the deployment
+user. In the first quarter of an hour after midnight, host time, Podman looks for a
+newer image under the same tag, pulls it and restarts the pod:
+
 - An update of one container restarts the whole pod, a database included.
 - depp's health check does not run. Podman puts the old image back when the pod
   cannot be started, not when the app fails after that, so monitor the site.
@@ -583,11 +595,11 @@ depp exec --host -- podman auto-update --dry-run
 depp exec --host -- systemctl --user start podman-auto-update.service
 ```
 
-Without the annotation, update from time to time by hand; `depp restart` waits
-until the app serves:
+Update the other images from time to time by hand; `depp restart` waits until the
+app serves:
 
 ```bash
-depp exec --host -- podman pull docker.io/library/caddy:2-alpine
+depp exec --host -- podman pull docker.io/library/redis:8-alpine
 depp restart
 ```
 
@@ -608,8 +620,6 @@ init container copy the code out of the app's image:
 ```yaml
 metadata:
   name: myapp
-  annotations:
-    io.containers.autoupdate/app: registry
 spec:
   restartPolicy: Always
   initContainers:

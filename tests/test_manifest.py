@@ -7,6 +7,7 @@ import pytest
 from depp.manifest import (
     ManifestError,
     auto_updated_containers,
+    default_auto_updates,
     inspect_kube_manifest,
     parse_kube_manifest,
     validate_deploy_manifest,
@@ -231,6 +232,93 @@ def test_manifest_lists_the_containers_podman_updates(tmp_path, annotations, upd
     info = inspect_kube_manifest(write_auto_update(tmp_path, annotations))
 
     assert auto_updated_containers(info) == updated
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        "docker.io/library/caddy:2-alpine",
+        "docker.io/caddy:2.10",
+        "docker.io/library/debian:13-slim",
+        "docker.io/library/nginx:1.29-alpine",
+        "docker.io/library/node:24-trixie-slim",
+        "docker.io/library/python:3.13-slim-trixie",
+        "docker.io/library/postgres:18-alpine",
+        "docker.io/library/postgres:18.1-trixie",
+    ],
+)
+def test_suitable_images_are_updated_by_default(tmp_path, image):
+    manifest = write_auto_update(tmp_path, "{}")
+    contents = manifest.read_text()
+    manifest.write_text(contents.replace("docker.io/library/caddy:2-alpine", image))
+
+    # Not `app`, whose image depp builds.
+    assert default_auto_updates(inspect_kube_manifest(manifest)) == (["caddy"], [])
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        # May become another major version.
+        "docker.io/library/caddy",
+        "docker.io/library/caddy:latest",
+        "docker.io/library/postgres:alpine",
+        # Moves to the next Debian release, whose sorting breaks indexes.
+        "docker.io/library/postgres:18",
+        "docker.io/library/postgres:19beta1-alpine",
+        # Refuses to start on the data of another patch release.
+        "docker.io/getmeili/meilisearch:v1.52",
+        # Somebody chose exactly this one.
+        "docker.io/library/caddy:2-alpine@sha256:" + "0" * 64,
+        # Podman does not start the pod: it cannot tell which registry to ask.
+        "caddy:2-alpine",
+        # Not checked.
+        "ghcr.io/example/caddy:2-alpine",
+        "docker.io/example/caddy:2-alpine",
+    ],
+)
+def test_other_public_images_are_named_as_not_updated(tmp_path, image):
+    manifest = write_auto_update(tmp_path, "{}")
+    contents = manifest.read_text()
+    manifest.write_text(contents.replace("docker.io/library/caddy:2-alpine", image))
+
+    assert default_auto_updates(inspect_kube_manifest(manifest)) == ([], ["caddy"])
+
+
+@pytest.mark.parametrize(
+    "annotations",
+    [
+        "{io.containers.autoupdate/caddy: disabled}",
+        "{io.containers.autoupdate/caddy: registry}",
+        "{io.containers.autoupdate: disabled}",
+        "{io.containers.autoupdate: local}",
+    ],
+)
+def test_a_policy_in_kube_yaml_wins_over_the_default(tmp_path, annotations):
+    # depp has to see to that: in Podman, the unit's option beats kube.yaml.
+    info = inspect_kube_manifest(write_auto_update(tmp_path, annotations))
+
+    assert default_auto_updates(info) == ([], [])
+
+
+def test_init_containers_are_not_updated_by_default(tmp_path):
+    # Podman only looks at running containers.
+    manifest = write_auto_update(tmp_path, "{}")
+    contents = manifest.read_text()
+    manifest.write_text(
+        contents.replace(
+            "  containers:\n",
+            """\
+  initContainers:
+    - name: wait
+      image: docker.io/library/debian:13-slim
+  containers:
+""",
+            1,
+        )
+    )
+
+    assert default_auto_updates(inspect_kube_manifest(manifest)) == (["caddy"], [])
 
 
 def test_manifest_rejects_an_auto_update_of_an_unknown_container(tmp_path):

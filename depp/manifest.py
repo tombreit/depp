@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from itertools import zip_longest
 from pathlib import Path
@@ -18,6 +19,14 @@ from depp.validation import (
 AUTO_UPDATE_ANNOTATION = "io.containers.autoupdate"
 # What Podman accepts; "image" is its old name for "registry".
 AUTO_UPDATE_POLICIES = ("registry", "local", "disabled", "image")
+# Docker's official images that are updated without being asked for: nobody
+# watches at night, so a newer image must stay on the tag's version and run on the
+# data of the older one. PostgreSQL's tag names the system too, as plain
+# `postgres:18` moves to the next Debian release, whose sorting breaks indexes.
+AUTO_UPDATED_IMAGES = re.compile(
+    r"docker\.io/(library/)?"
+    r"((caddy|debian|nginx|node|python):[0-9][\w.-]*|postgres:[0-9.]+-[\w.-]+)"
+)
 
 
 class ManifestError(ValueError):
@@ -209,8 +218,31 @@ def inspect_kube_manifest(kube_file: Path) -> ManifestInfo:
     )
 
 
+def _auto_update_policy(info: ManifestInfo, container: str | None) -> Any:
+    """What kube.yaml sets for this container; None when it says nothing."""
+    return info.annotations.get(
+        f"{AUTO_UPDATE_ANNOTATION}/{container}",
+        info.annotations.get(AUTO_UPDATE_ANNOTATION),
+    )
+
+
+def default_auto_updates(info: ManifestInfo) -> tuple[list[str], list[str]]:
+    """The public containers kube.yaml sets no update policy for, in two lists.
+
+    First those that depp has Podman update, then the others, which stay at the
+    version first pulled.
+    """
+    updated: list[str] = []
+    others: list[str] = []
+    for name, image in zip(info.container_names, info.images, strict=False):
+        if image.startswith("localhost/") or _auto_update_policy(info, name):
+            continue
+        (updated if AUTO_UPDATED_IMAGES.fullmatch(image) else others).append(name)
+    return updated, others
+
+
 def auto_updated_containers(info: ManifestInfo) -> list[str]:
-    """The containers `podman auto-update` keeps up to date.
+    """The containers that kube.yaml opts in to `podman auto-update`.
 
     ``io.containers.autoupdate/<container>`` sets the policy of one container and
     wins over ``io.containers.autoupdate``, which sets it for all, the init
@@ -231,13 +263,7 @@ def auto_updated_containers(info: ManifestInfo) -> list[str]:
 
     updated = []
     for name, image in zip_longest(info.container_names, info.images):  # init: None
-        policy = (
-            info.annotations.get(
-                f"{AUTO_UPDATE_ANNOTATION}/{name}",
-                info.annotations.get(AUTO_UPDATE_ANNOTATION),
-            )
-            or "disabled"
-        )
+        policy = _auto_update_policy(info, name) or "disabled"
         if policy not in AUTO_UPDATE_POLICIES:
             raise ManifestError(
                 f"Podman knows no auto-update policy {policy!r}. Set the Pod "

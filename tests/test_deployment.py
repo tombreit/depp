@@ -173,26 +173,27 @@ def test_deployment_passes_commit_and_image_version(tmp_path, monkeypatch, dirty
 
 
 @pytest.mark.parametrize(
-    ("annotated", "connection", "enabled"),
+    ("policy", "connection", "enabled", "defaults"),
     [
-        (True, "ssh", True),
-        (False, "ssh", False),
+        (None, "ssh", True, ["caddy"]),
+        ("registry", "ssh", True, []),
+        ("disabled", "ssh", False, []),
         # The timer would be the operator's own, for all their containers.
-        (True, "local", False),
+        (None, "local", False, []),
+        ("registry", "local", False, []),
     ],
 )
-def test_deploy_lets_podman_update_containers_that_opt_in(
-    tmp_path, monkeypatch, capsys, annotated, connection, enabled
+def test_deploy_lets_podman_update_suitable_containers(
+    tmp_path, monkeypatch, capsys, policy, connection, enabled, defaults
 ):
     write_project(tmp_path, tmp_path / "project", "KEY=value\n")
     manifest = copy.deepcopy(DEPLOY_MANIFEST)
-    manifest["spec"]["containers"].append(
-        {"name": "caddy", "image": "docker.io/library/caddy:2-alpine"}
-    )
-    if annotated:
-        manifest["metadata"]["annotations"] = {
-            "io.containers.autoupdate/caddy": "registry"
-        }
+    manifest["spec"]["containers"] += [
+        {"name": "caddy", "image": "docker.io/library/caddy:2-alpine"},
+        {"name": "search", "image": "docker.io/getmeili/meilisearch:v1.52"},
+    ]
+    if policy:
+        manifest["metadata"]["annotations"] = {"io.containers.autoupdate/caddy": policy}
     (tmp_path / "kube.yaml").write_text(yaml.safe_dump(manifest))
     toml_path = tmp_path / "depp.toml"
     config = make_config(
@@ -223,7 +224,10 @@ def test_deploy_lets_podman_update_containers_that_opt_in(
 
     assert result == 0
     assert captured["extra_vars"]["auto_update"] is enabled
-    assert ("Updates:    caddy (nightly" in capsys.readouterr().out) is enabled
+    assert captured["extra_vars"]["auto_update_defaults"] == defaults
+    out = capsys.readouterr().out
+    assert ("Updates:    caddy (nightly" in out) is enabled
+    assert ("No updates: search (README" in out) is (connection != "local")
 
 
 def test_the_update_timer_starts_after_the_release_serves():

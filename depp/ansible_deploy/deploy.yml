@@ -15,8 +15,9 @@
 #   configmap_yaml — passed privately through the temporary inventory
 #   release_actor, depp_version — extra vars for the release history
 #   auto_rollback — extra var, false with --no-rollback
-#   auto_update — extra var, true when kube.yaml has containers that Podman
-#   shall update
+#   auto_update — extra var, true when Podman shall update containers
+#   auto_update_defaults — extra var: those of them that kube.yaml does not name,
+#   for the unit
 #   app_name, image_name, app_listen_port, host_loopback_port,
 #   build_extra_args ([build.args] as shell-quoted --build-arg options) —
 #   embedded in the inventory
@@ -311,7 +312,7 @@
 
         # Podman ships the timer with every user's units, switched off. Never
         # switched off here: without such a container it updates nothing.
-        - name: Let Podman update the containers that opt in, every night
+        - name: Let Podman update the suitable containers every night
           ansible.builtin.systemd_service:
             name: podman-auto-update.timer
             scope: user

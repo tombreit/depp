@@ -64,6 +64,20 @@ def test_legacy_vhost_matches_expected():
     assert rendered == (EXPECTED_DIR / "apache-vhost.legacy.conf").read_text()
 
 
+def test_the_unit_opts_containers_in_to_updates():
+    variables = {**LEGACY_UNIT_VARS, "auto_update_defaults": ["caddy", "db"]}
+    rendered = render_template(UNIT_TEMPLATE_DIR, UNIT_TEMPLATE, variables)
+    assert (
+        rendered.replace(
+            "    --annotation io.containers.autoupdate/caddy=registry \\\n"
+            "    --annotation io.containers.autoupdate/db=registry \\\n",
+            "",
+        )
+        == (EXPECTED_DIR / "kube-pod.legacy.service").read_text()
+    )
+    assert "/db=registry \\\n    %h/config/example/kube.yaml\n" in rendered
+
+
 def test_legacy_unit_matches_expected():
     rendered = render_template(UNIT_TEMPLATE_DIR, UNIT_TEMPLATE, LEGACY_UNIT_VARS)
     assert rendered == (EXPECTED_DIR / "kube-pod.legacy.service").read_text()

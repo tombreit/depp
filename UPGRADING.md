@@ -72,6 +72,15 @@ not listed here keeps working unchanged; the commit history has the rest.
   from the other sites on the host, and one to `${DEPP_BACKEND}/` itself also lifts
   the new limit of the whole site. `depp provision` and `depp doctor` warn about
   each such line. A line that ends in `!` stays as it is.
+- **Nightly image updates.** From the next `depp deploy` on, Podman looks for newer
+  images of these containers in `kube.yaml` every night, and restarts the pod when it
+  finds one, a database in it included: `caddy`, `debian`, `nginx`, `node` and
+  `python` with a version in the tag, and `postgres` with version and system
+  (`docker.io/library/postgres:18-alpine`). Before, they stayed at the version first
+  pulled. To leave a container alone, set the Pod annotation
+  `io.containers.autoupdate/<container>: disabled`. The deployment summary lists
+  what is updated and which public images are not: update those by hand, or opt them
+  in (README, "Updating base and sidecar images").
 
 ### Worth knowing
 
@@ -176,27 +185,20 @@ not listed here keeps working unchanged; the commit history has the rest.
   read the image. A Containerfile that copies `depp/.env` on purpose fails: pass
   the value through `[build.args]`, or at runtime through `.env`.
 - `podman auto-update` works for a pod deployed by depp: the generated systemd
-  unit now tells Podman its name. The next `depp deploy` writes the line, and a
-  drop-in that sets `PODMAN_SYSTEMD_UNIT` can go. `depp rollback` to a release
-  from before drops the line again until the next deploy.
+  unit now tells Podman its name. The next `depp deploy` writes the line and enables
+  `podman-auto-update.timer` for the deployment user when there is a container to
+  update. A drop-in that sets `PODMAN_SYSTEMD_UNIT` can go. `depp rollback` to a
+  release from before stops the updates until the next deploy.
 - `depp deploy` and `depp doctor` refuse a `kube.yaml` with an
   `io.containers.autoupdate` annotation that would never work: for a container
   that does not exist, with a misspelled policy, or with `registry` for an image
   without a registry in its name, such as the one depp builds. The annotation for
   the whole Pod covers that one: name the containers with a public image one by
   one.
-- `depp deploy` enables `podman-auto-update.timer` for the deployment user when
-  `kube.yaml` has such an annotation: from then on Podman updates these images
-  every night and restarts the pod. Remove the annotation if you do not want
-  that. A `kube.yaml` without it changes nothing.
 - `depp deploy` builds on the current base image: it looks for a newer one under
   the tag in `FROM`. Before, it stayed at the version first pulled on the machine
   that builds. The first deploy may therefore rebuild every layer and transfer
   more than usual. To stay on one version, name an exact tag or a digest.
-- Images named in `kube.yaml`, such as Caddy or PostgreSQL, stay at the version
-  first pulled until you update them: every night by annotation, or by hand
-  (README, "Updating base and sidecar images"). On a host that has run for a
-  while, do one of them.
 - `[deploy] health_timeout` holds for an app that accepts connections but does
   not answer. Before, each of the tries could take 30 seconds, and a gate of 30
   seconds over 8 minutes. A request now has 10 seconds: a `health_path` that
