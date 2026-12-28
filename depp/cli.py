@@ -606,6 +606,7 @@ def run_deployment(args: argparse.Namespace) -> int:
         "local_repo_path": str(project_root),
         "local_kube_file": str(kube_file),
         "local_archive_dir": local_archive_dir,
+        "build_ignorefile": str(Path(local_archive_dir) / "containerignore"),
         "release_actor": release_actor(),
         "depp_version": _read_version(),
         "auto_rollback": not args.no_rollback,
@@ -620,12 +621,7 @@ def run_deployment(args: argparse.Namespace) -> int:
     log.info(f"Deploying {app_name}@{app_version} to {fqdn}...")
 
     try:
-        if ignore is not None:
-            ignorefile = Path(local_archive_dir) / "containerignore"
-            ignorefile.write_text(ignore)
-            extra_vars["build_ignore_args"] = shlex.join(
-                ["--ignorefile", str(ignorefile)]
-            )
+        Path(extra_vars["build_ignorefile"]).write_text(ignore)
         rc = run_ansible_playbook(
             playbook_path=playbook,
             inventory=inventory,

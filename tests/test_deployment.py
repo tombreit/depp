@@ -187,23 +187,17 @@ def test_image_build_receives_version_and_commit():
 
 
 @pytest.mark.parametrize(
-    ("project_args", "expected"),
+    ("build_extra_args", "expected"),
     [
-        # No [build.args]: only depp's own build args and label.
-        ({}, "--build-arg VERSION=v1 --build-arg COMMIT=abc --label depp.app=example"),
+        # No [build.args]: only depp's own build args, label and ignore file.
+        ("", ""),
         (
-            {"build_ignore_args": "--ignorefile /tmp/x/containerignore"},
-            "--build-arg VERSION=v1 --build-arg COMMIT=abc --label depp.app=example"
-            " --ignorefile /tmp/x/containerignore",
-        ),
-        (
-            {"build_extra_args": "--build-arg SITE_URL=https://example.org"},
-            "--build-arg VERSION=v1 --build-arg COMMIT=abc --label depp.app=example"
+            "--build-arg SITE_URL=https://example.org",
             " --build-arg SITE_URL=https://example.org",
         ),
     ],
 )
-def test_image_build_appends_project_build_args(project_args, expected):
+def test_image_build_appends_project_build_args(build_extra_args, expected):
     jinja2 = pytest.importorskip("jinja2")
     playbook = Path(depp.__file__).parent / "ansible_deploy" / "deploy.yml"
     tasks = yaml.safe_load(playbook.read_text())[0]["tasks"]
@@ -213,19 +207,21 @@ def test_image_build_appends_project_build_args(project_args, expected):
         for task in block.get("block", [])
         if "containers.podman.podman_image" in task
     ]
+    environment = jinja2.Environment()
+    environment.filters["quote"] = shlex.quote  # Ansible's filter of this name
 
-    rendered = (
-        jinja2.Environment()
-        .from_string(build["build"]["extra_args"])
-        .render(
-            app_version="v1",
-            app_commit="abc",
-            app_name="example",
-            **project_args,
-        )
+    rendered = environment.from_string(build["build"]["extra_args"]).render(
+        app_version="v1",
+        app_commit="abc",
+        app_name="example",
+        build_ignorefile="/tmp/my dir/containerignore",
+        build_extra_args=build_extra_args,
     )
 
-    assert rendered == expected
+    assert rendered == (
+        "--build-arg VERSION=v1 --build-arg COMMIT=abc --label depp.app=example"
+        f" --ignorefile '/tmp/my dir/containerignore'{expected}"
+    )
 
 
 def test_check_mode_builds_the_image_locally():
@@ -509,8 +505,8 @@ def test_in_project_config_dir_resolves_files_next_to_the_toml(
 
     def fake_run_ansible_playbook(**kwargs):
         captured.update(kwargs)
-        option, path = shlex.split(kwargs["extra_vars"]["build_ignore_args"])
-        captured["ignore"] = (option, Path(path).read_text().split())
+        ignorefile = Path(kwargs["extra_vars"]["build_ignorefile"])
+        captured["ignore"] = ignorefile.read_text().split()
         return 0
 
     monkeypatch.setattr(cli, "run_ansible_playbook", fake_run_ansible_playbook)
@@ -529,9 +525,7 @@ def test_in_project_config_dir_resolves_files_next_to_the_toml(
     )
 
     assert result == 0
-    option, lines = captured["ignore"]
-    assert option == "--ignorefile"
-    assert lines[:2] == ["/depp/.env", "/depp/backups"]
+    assert "/depp/.env" in captured["ignore"]
     assert captured["extra_vars"]["local_repo_path"] == str(project_root.resolve())
     assert captured["extra_vars"]["local_kube_file"] == str(
         (project_root / "depp" / "kube.yaml").resolve()

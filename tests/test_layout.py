@@ -116,22 +116,19 @@ def make_config_dirs(root, *names):
 
 def test_the_build_never_sees_secrets_and_backups(tmp_path):
     containerfile = tmp_path / "Containerfile"
-    assert layout.build_ignore(tmp_path, containerfile) is None
+    # Without its depp.toml, on another branch, an instance keeps its .env.
+    convention = ["", "/depp/**/.env", "/depp/**/backups"]
+    assert layout.build_ignore(tmp_path, containerfile).splitlines() == convention
 
     # Whichever is deployed: staging must not ship the secrets of production.
-    make_config_dirs(tmp_path, "depp", "depp/staging", "demo [1]")
+    make_config_dirs(tmp_path, "demo [1]", "production")
 
     assert layout.build_ignore(tmp_path, containerfile).splitlines() == [
-        "",
+        *convention,
         r"/demo \[1]/.env",
         r"/demo \[1]/backups",
-        "/depp/.env",
-        "/depp/backups",
-        "/depp/staging/.env",
-        "/depp/staging/backups",
-        # Without its depp.toml, on another branch, an instance keeps its .env.
-        "**/depp/**/.env",
-        "**/depp/**/backups",
+        "/production/.env",
+        "/production/backups",
     ]
 
 
@@ -154,4 +151,4 @@ def test_the_projects_ignore_file_applies_first(tmp_path):
 
         lines = layout.build_ignore(tmp_path, containerfile)
 
-        assert lines.split()[:3] == [name, "!/depp/.env", "/depp/.env"]
+        assert lines.split()[:3] == [name, "!/depp/.env", "/depp/**/.env"]

@@ -10,8 +10,8 @@
 #   local_kube_file — passed as extra vars (-e); the kube.yaml location is the
 #   CLI's decision (see depp/layout.py), not re-derived here
 #   pvc_volumes — passed as an extra var when applicable
-#   build_ignore_args — extra var, a shell-quoted --ignorefile option when a
-#   config dir is in the build context (see build_ignore() in depp/layout.py)
+#   build_ignorefile — extra var, the ignore file for the build, written by the
+#   CLI (see build_ignore() in depp/layout.py)
 #   configmap_yaml — passed privately through the temporary inventory
 #   release_actor, depp_version — extra vars for the release history
 #   auto_rollback — extra var, false with --no-rollback
@@ -93,8 +93,7 @@
               # CLI.
               extra_args: >-
                 --build-arg VERSION={{ app_version }} --build-arg COMMIT={{ app_commit }}
-                --label depp.app={{ app_name }}{{
-                (' ' ~ build_ignore_args) if build_ignore_args | default('') else '' }}{{
+                --label depp.app={{ app_name }} --ignorefile {{ build_ignorefile | quote }}{{
                 (' ' ~ build_extra_args) if build_extra_args | default('') else '' }}
 
         - name: Inspect Podman image

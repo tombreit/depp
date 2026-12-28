@@ -290,7 +290,7 @@ deployment of the same project are two config dirs (`depp/staging/`,
 depp never passes the `.env` and `backups/` next to a `depp.toml` to the image
 build, whatever the project's ignore file says: a `COPY . .` would otherwise
 bake them into a layer. That holds for every config dir in the project, not only
-the one deployed, and for all below a directory named `depp`. Keep the rest of the config dir out as well with a
+the one deployed, and for everything below the project's `depp/`. Keep the rest of the config dir out as well with a
 `.containerignore`, which also covers a `podman build` by hand, and its
 secrets and backups out of git:
 

@@ -147,10 +147,11 @@ not listed here keeps working unchanged; the commit history has the rest.
   `build-<commit>`. Images that lost their tag this way were never
   removed; the next deploy does it.
 - `depp deploy` keeps the `.env` and `backups/` of every config dir in the
-  project out of the image build, also for a project without a `.containerignore`, whose `COPY . .` put
-  them into the image until now. If yours did, rotate those secrets when others
-  can read the image. A Containerfile that copies `depp/.env` on purpose fails:
-  pass the value through `[build.args]`, or at runtime through `.env`.
+  project, and everything of that name below the project's `depp/`, out of the
+  image build. Before, a `COPY . .` in a project without a `.containerignore`
+  put them into the image. If yours did, rotate those secrets when others can
+  read the image. A Containerfile that copies `depp/.env` on purpose fails: pass
+  the value through `[build.args]`, or at runtime through `.env`.
 - Base and sidecar images are not updated by a deploy, which README now says,
   with the commands that do it ("Updating base and sidecar images"). On a host
   that has run for a while, run them once.

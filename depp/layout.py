@@ -89,26 +89,21 @@ def missing_default_hint(cwd: Path) -> str:
     return f"create {CONFIG_DIR_NAME}/{TOML_FILENAME}, or name the config dir with -c"
 
 
-def build_ignore(project_root: Path, containerfile: Path) -> str | None:
+def build_ignore(project_root: Path, containerfile: Path) -> str:
     """The ignore file for the image build: the project's, plus depp's lines.
 
-    None when the project holds no config dir. ``COPY . .`` in a project whose
-    ignore file misses one would otherwise bake its secrets and database backups
-    into the image. All of them count, not only the one deployed: staging must
-    not ship the secrets of production. The last matching line wins, so depp's
-    hold whatever the project's file says.
+    ``COPY . .`` in a project whose ignore file misses a config dir would
+    otherwise bake its secrets and database backups into the image. All config
+    dirs count, not only the one deployed: staging must not ship the secrets of
+    production. So does all of ``depp/``, their place by convention: a branch
+    without an instance's depp.toml still has its git-ignored .env on disk. The
+    last matching line wins, so depp's hold whatever the project's file says.
     """
+    names = (ENV_FILENAME, BACKUPS_DIR_NAME)
     secrets = [
         (toml.parent / name).relative_to(project_root).as_posix()
         for toml in sorted(project_root.rglob(TOML_FILENAME))
-        for name in (ENV_FILENAME, BACKUPS_DIR_NAME)
-    ]
-    if not secrets:
-        return None
-    # By convention, depp/ is all depp's. A branch without the depp.toml of one
-    # instance still has its .env, which git ignores, on disk.
-    convention = [
-        f"**/{CONFIG_DIR_NAME}/**/{name}" for name in (ENV_FILENAME, BACKUPS_DIR_NAME)
+        for name in names
     ]
     # Podman's own order, next to the Containerfile as it is configured, link
     # or not; --ignorefile replaces them all.
@@ -119,8 +114,9 @@ def build_ignore(project_root: Path, containerfile: Path) -> str | None:
         project_root / ".dockerignore",
     ]
     own = next((path.read_text() for path in candidates if path.is_file()), "")
+    convention = [f"/{CONFIG_DIR_NAME}/**/{name}" for name in names]
     escaped = [re.sub(r"([*?[\\])", r"\\\1", path) for path in secrets]
-    return "\n".join([own, *(f"/{path}" for path in escaped), *convention, ""])
+    return "\n".join([own, *convention, *(f"/{path}" for path in escaped), ""])
 
 
 def display_path(path: Path, project_root: Path) -> str:
