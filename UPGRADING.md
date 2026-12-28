@@ -156,6 +156,10 @@ not listed here keeps working unchanged; the commit history has the rest.
   unit now tells Podman its name. The next `depp deploy` writes the line, and a
   drop-in that sets `PODMAN_SYSTEMD_UNIT` can go. `depp rollback` to a release
   from before drops the line again until the next deploy.
+- depp refuses a `kube.yaml` whose `io.containers.autoupdate/<container>`
+  annotation names no container, which Podman ignores silently, or that asks a
+  registry for the image depp builds: `io.containers.autoupdate: registry` for
+  the whole Pod does. Name the containers with a public image one by one.
 - Base and sidecar images are not updated by a deploy, which README now says,
   with the commands that do it ("Updating base and sidecar images"). On a host
   that has run for a while, run them once.

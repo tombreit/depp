@@ -188,3 +188,57 @@ def test_manifest_accepts_container_port_without_host_port(tmp_path):
     )
 
     assert inspect_kube_manifest(manifest).pod_name == "example"
+
+
+def write_auto_update(tmp_path, annotations: str) -> Path:
+    """The valid manifest plus a Caddy sidecar and these Pod annotations."""
+    return write_manifest(
+        tmp_path,
+        VALID_MANIFEST.replace(
+            "  name: example\nspec:\n",
+            f"  name: example\n  annotations: {annotations}\nspec:\n",
+        ).replace(
+            "  containers:\n",
+            "  containers:\n"
+            "    - name: caddy\n"
+            "      image: docker.io/library/caddy:2-alpine\n",
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("annotations", "updated"),
+    [
+        ("{}", []),
+        ("", []),
+        ("{other: registry}", []),
+        ("{io.containers.autoupdate/caddy: registry}", ["caddy"]),
+        # Podman lets the container's own annotation win.
+        (
+            "{io.containers.autoupdate: registry,"
+            " io.containers.autoupdate/app: disabled}",
+            ["caddy"],
+        ),
+        ("{io.containers.autoupdate: local}", ["caddy", "app"]),
+    ],
+)
+def test_manifest_lists_the_containers_podman_updates(tmp_path, annotations, updated):
+    info = inspect_kube_manifest(write_auto_update(tmp_path, annotations))
+
+    assert info.auto_update == updated
+
+
+def test_manifest_rejects_an_auto_update_of_an_unknown_container(tmp_path):
+    # Podman ignores it without a word, and the image is never updated.
+    manifest = write_auto_update(tmp_path, "{io.containers.autoupdate/cady: registry}")
+
+    with pytest.raises(ManifestError, match="autoupdate/cady.*Containers: caddy, app"):
+        inspect_kube_manifest(manifest)
+
+
+def test_manifest_rejects_a_registry_update_of_the_apps_own_image(tmp_path):
+    # It is in no registry, so podman auto-update would fail every night.
+    manifest = write_auto_update(tmp_path, "{io.containers.autoupdate: registry}")
+
+    with pytest.raises(ManifestError, match="'app'.*localhost/example:latest"):
+        inspect_kube_manifest(manifest)

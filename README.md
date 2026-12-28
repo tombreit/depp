@@ -380,6 +380,9 @@ Before invoking Ansible, depp validates the local deployment inputs:
   `hostPort` would bind on all interfaces and bypass it (and TLS).
 - A regular or init container must reference
   `localhost/<image_name>:latest`, the image built by depp.
+- An `io.containers.autoupdate/<container>` annotation must name a container of
+  the Pod, and `registry` does not go with an image built by depp (see
+  [Updating base and sidecar images](#updating-base-and-sidecar-images)).
 - When `depp/.env` exists, a regular or init container must reference the
   generated `<image_name>-config` ConfigMap. Referencing that generated
   ConfigMap without an env file is also rejected.

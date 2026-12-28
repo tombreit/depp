@@ -14,6 +14,8 @@ from depp.validation import (
     is_valid_dns_name,
 )
 
+AUTO_UPDATE_ANNOTATION = "io.containers.autoupdate"
+
 
 class ManifestError(ValueError):
     """Raised when the project's kube.yaml is malformed or unsupported."""
@@ -26,6 +28,8 @@ class ManifestInfo:
     pvc_claim_names: list[str]
     images: list[str]
     configmap_refs: set[str]
+    # The containers `podman auto-update` keeps up to date.
+    auto_update: list[str]
 
 
 def _mapping(value: Any, location: str) -> dict[str, Any]:
@@ -40,6 +44,39 @@ def _name(value: Any, location: str, *, dns_label: bool = False) -> str:
         kind = "DNS label" if dns_label else "DNS subdomain"
         raise ManifestError(f"{location} must be a valid lowercase Kubernetes {kind}")
     return value
+
+
+def _auto_update(annotations: dict[str, Any], images: dict[str, str]) -> list[str]:
+    """The containers with an auto-update policy, from their names and images.
+
+    ``io.containers.autoupdate/<container>`` sets it for one container and wins
+    over ``io.containers.autoupdate``, which sets it for all. Two mistakes would
+    show up on the host only, or never, so they stop here.
+    """
+    for key in annotations:
+        prefix, _, container = str(key).partition("/")
+        if prefix == AUTO_UPDATE_ANNOTATION and container and container not in images:
+            raise ManifestError(
+                f"Pod annotation {key!r} names no container of the Pod, so Podman "
+                f"would ignore it. Containers: {', '.join(images)}"
+            )
+
+    updated = []
+    for name, image in images.items():
+        policy = annotations.get(
+            f"{AUTO_UPDATE_ANNOTATION}/{name}", annotations.get(AUTO_UPDATE_ANNOTATION)
+        )
+        if not policy or policy == "disabled":
+            continue
+        if policy == "registry" and image.startswith("localhost/"):
+            raise ManifestError(
+                f"the Pod's annotations let Podman look for updates of container "
+                f"{name!r}, but its image {image!r} is built locally and in no "
+                "registry. Name only the containers with a public image: "
+                f"{AUTO_UPDATE_ANNOTATION}/<container>: registry"
+            )
+        updated.append(name)
+    return updated
 
 
 def inspect_kube_manifest(kube_file: Path) -> ManifestInfo:
@@ -196,6 +233,11 @@ def inspect_kube_manifest(kube_file: Path) -> ManifestInfo:
         pvc_claim_names=pvc_claim_names,
         images=images,
         configmap_refs=configmap_refs,
+        auto_update=_auto_update(
+            _mapping(metadata.get("annotations") or {}, "Pod metadata.annotations"),
+            # The images of the init containers come last, and stay out.
+            dict(zip(container_names, images, strict=False)),
+        ),
     )
 
 
