@@ -112,12 +112,8 @@ the plan that follows up.
   removes them, but it also kills a running `ansible-playbook`: decide what
   that may leave behind on the host.
 - [ ] **Metadata service**: on a cloud host, pods reach 169.254.169.254. Idea:
-  `IPAddressDeny` in the user slice's drop-in (`user-slice.conf.j2`).
-- [ ] **Cron gets around the limits.** Debian runs a user's cron jobs in cron's own
-  unit, not in the user's slice (checked). An attacker who broke out of the
-  container could use that. Listing the user in `/etc/cron.deny` and
-  `/etc/at.deny` closes it, but takes `crontab` away from everyone who uses it for
-  an app today. Decide before anything that protects secrets goes into the slice.
+  `IPAddressDeny` in the user slice's drop-in (`user-slice.conf.j2`). It would not
+  cover the user's cron jobs, see Decisions.
 - [ ] **Leftover limits**: `user-<uid>.slice.d` stays when an app's user is
   deleted, and a later account with that uid inherits it. depp has no command that
   removes an app; README could list what to delete.
@@ -221,6 +217,7 @@ the plan that follows up.
 | Limits sit on the user's slice, in a root-owned drop-in | One app is one user, so they cover the pod, Podman and SSH sessions. depp's own unit does not hold the containers, and the app could change it | 2026-12-28 |
 | `MemoryMax` at 50% by default, no `MemoryHigh` | An app over it is killed and restarts; throttled, it would hang. One that leaks leaves half of the host to the others | 2026-12-28 |
 | No CPU limit by default, no process limit | The kernel shares the CPU equally between users, a cap only wastes idle time; Debian caps a user's processes at 33% | 2026-12-28 |
+| depp does not block `crontab` for an app's user, although Debian runs cron jobs in cron's own unit, outside the limits | The maintainer's choice. Only an attacker who has already broken out of the container gains from the gap, and README names it | 2026-12-29 |
 | Limits are applied on every provision, not by a handler | A run that breaks off after writing the file would leave them unapplied, and the next sees no change | 2026-12-29 |
 | Apache `max=15 acquire=100`, no config key; a project restates `ProxyPass` | Measured with 600 clients on one site: other sites answer within a second. With a wait of 300 ms they hang; with 10 ms, 9 of the 60 requests of one page over HTTP/2 are refused | 2026-12-28 |
 
