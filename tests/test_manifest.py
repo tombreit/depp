@@ -378,9 +378,10 @@ def test_manifest_rejects_a_registry_update_of_the_apps_own_image(
         auto_updated_containers(inspect_kube_manifest(manifest))
 
 
-@pytest.mark.parametrize("policy", ["registy", "Registry", "true"])
+@pytest.mark.parametrize("policy", ["registy", "Registry", "true", "no", "off", "''"])
 def test_manifest_rejects_an_unknown_auto_update_policy(tmp_path, policy):
-    # Podman starts the pod and fails on the policy every night.
+    # Podman starts the pod and fails on the policy every night. An opt-out that
+    # YAML reads as false must not end up as the default, which is to update.
     manifest = write_auto_update(
         tmp_path, f"{{io.containers.autoupdate/caddy: {policy}}}"
     )

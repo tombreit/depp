@@ -223,12 +223,16 @@ def inspect_kube_manifest(kube_file: Path) -> ManifestInfo:
     )
 
 
-def _auto_update_policy(info: ManifestInfo, container: str | None) -> Any:
-    """What kube.yaml sets for this container; None when it says nothing."""
-    return info.annotations.get(
-        f"{AUTO_UPDATE_ANNOTATION}/{container}",
-        info.annotations.get(AUTO_UPDATE_ANNOTATION),
-    )
+def _auto_update_policy(info: ManifestInfo, container: str | None) -> str | None:
+    """What kube.yaml sets for this container; None when it says nothing.
+
+    As a string: YAML reads ``no`` and ``off`` as a bool, which is no policy of
+    Podman's, but not nothing either.
+    """
+    for key in (f"{AUTO_UPDATE_ANNOTATION}/{container}", AUTO_UPDATE_ANNOTATION):
+        if key in info.annotations:
+            return str(info.annotations[key])
+    return None
 
 
 def default_auto_updates(info: ManifestInfo) -> tuple[list[str], list[str]]:
@@ -240,7 +244,9 @@ def default_auto_updates(info: ManifestInfo) -> tuple[list[str], list[str]]:
     updated: list[str] = []
     others: list[str] = []
     for name, image in zip(info.container_names, info.images, strict=False):
-        if image.startswith("localhost/") or _auto_update_policy(info, name):
+        if image.startswith("localhost/"):
+            continue
+        if _auto_update_policy(info, name) is not None:
             continue
         (updated if AUTO_UPDATED_IMAGES.fullmatch(image) else others).append(name)
     return updated, others
@@ -268,7 +274,9 @@ def auto_updated_containers(info: ManifestInfo) -> list[str]:
 
     updated = []
     for name, image in zip_longest(info.container_names, info.images):  # init: None
-        policy = _auto_update_policy(info, name) or "disabled"
+        policy = _auto_update_policy(info, name)
+        if policy is None:
+            continue
         if policy not in AUTO_UPDATE_POLICIES:
             raise ManifestError(
                 f"Podman knows no auto-update policy {policy!r}. Set the Pod "
