@@ -150,6 +150,8 @@ not listed here keeps working unchanged; the commit history has the rest.
   them into the image until now. If yours did, rotate those secrets when others
   can read the image. A Containerfile that copies `depp/.env` on purpose fails:
   pass the value through `[build.args]`, or at runtime through `.env`.
+- `depp provision` refuses a `loopback_port` that another site on the host uses.
+  Before, the new site showed the other one's app.
 - `depp provision` refuses a `[host] user` that exists already and that depp
   did not create for this site. Before, it took the account over: locked its
   password, changed its home and authorized the depp key. Two sites sharing one

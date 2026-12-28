@@ -249,6 +249,27 @@
           acme_contact_email or acme_certificate_authority
         quiet: true
 
+    # Both sites would show the app whose pod got the port first. ProxyPass,
+    # not Define: a vhost written by depp 0.0.1 has no Define lines. latin-1
+    # reads any file, also another site's that is not UTF-8.
+    - name: "Look for another site that proxies to loopback port {{ host_loopback_port }}"
+      ansible.builtin.find:
+        paths: "{{ apache_conf_path | dirname }}"
+        patterns: "*.conf"
+        excludes: "{{ apache_conf_path | basename }}"
+        contains: '\s*ProxyPass\s+/\s+"?http://127\.0\.0\.1:{{ host_loopback_port }}/'
+        encoding: latin-1
+      register: same_port
+
+    - name: Refuse a loopback port that another site uses
+      ansible.builtin.fail:
+        msg: >-
+          loopback port {{ host_loopback_port }} already belongs to another
+          site on this host: {{ same_port.files | map(attribute='path') | join(', ') }}.
+          Choose another [host] loopback_port, or remove that file if the site
+          is gone.
+      when: same_port.files | length > 0
+
     - name: "Ensure the directory for project vhost snippets exists: {{ apache_extra_dir }}"
       ansible.builtin.file:
         path: "{{ apache_extra_dir }}"

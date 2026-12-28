@@ -556,7 +556,8 @@ The rollback is itself recorded as the newest release, so running
    different user is refused. So is an account that exists already and is not
    this site's, such as an administrator's: depp would lock its password
 3. Enables systemd lingering
-4. Installs Apache, ensures it is running, and writes the vhost for `fqdn`
+4. Installs Apache, ensures it is running, and writes the vhost for `fqdn`.
+   A `loopback_port` that another site on the host proxies to is refused
 5. Installs the project's `depp/vhost.conf`, when present, to
    `/etc/apache2/depp/<fqdn>.vhost.conf` (and removes it when the project no
    longer ships one)

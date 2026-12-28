@@ -25,6 +25,8 @@ from depp.ansible_common.runner import (
     run_ansible_playbook,
 )
 from tests.playbook_tasks import PACKAGE, all_tasks
+from tests.template_render import VHOST_TEMPLATE, VHOST_TEMPLATE_DIR, render_template
+from tests.test_expected_renders import LEGACY_VHOST_VARS
 
 PLAYBOOKS = sorted(Path(depp.__file__).parent.glob("ansible_*/*.yml"))
 BUNDLED_MODULE = "containers.podman.podman_image"
@@ -316,6 +318,32 @@ def test_provision_refuses_an_existing_account(tmp_path, capfd, user, refused):
     assert (rc != 0) is refused, out
     adopt = "usermod -c 'Deployment user for app.example.com' root"
     assert (adopt in out) is refused
+
+
+@pytest.mark.parametrize(("port", "refused"), [(8100, True), (810, False)])
+def test_provision_refuses_a_port_another_site_uses(tmp_path, capfd, port, refused):
+    sites = tmp_path / "apache2" / "sites-available"
+    sites.mkdir(parents=True)
+    variables = {**LEGACY_VHOST_VARS, "host_loopback_port": 8100}
+    vhost = render_template(VHOST_TEMPLATE_DIR, VHOST_TEMPLATE, variables)
+    (sites / "other.example.com.conf").write_text(vhost)
+    (sites / "latin1.conf").write_bytes(b"# caf\xe9\n")
+    # The site's own vhost, from an earlier run, is no other site.
+    (sites / "app.example.com.conf").write_text(vhost.replace("8100", str(port)))
+
+    rc, out = run_provision_tasks(
+        tmp_path,
+        capfd,
+        [
+            "Look for another site that proxies to loopback port "
+            "{{ host_loopback_port }}",
+            "Refuse a loopback port that another site uses",
+        ],
+        host_loopback_port=port,
+    )
+
+    assert (rc != 0) is refused, out
+    assert (f"site on this host: {sites}/other.example.com.conf." in out) is refused
 
 
 def test_provision_waits_for_the_certificate_after_the_reload():
