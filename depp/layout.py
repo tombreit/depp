@@ -14,7 +14,8 @@ on disk::
         vhost.conf     # optional Apache directives
 
 ``[app] project_root``, the build context, is required: no directory name is
-special. It must not be the config dir itself, whose ``.env`` and backups
+special. It must not be the config dir itself, and depp keeps the ``.env`` and
+backups of a config dir inside it out of the build (``build_ignore``): they
 would otherwise go into the image.
 """
 
@@ -28,6 +29,7 @@ TOML_FILENAME = "depp.toml"
 KUBE_MANIFEST_FILENAME = "kube.yaml"
 ENV_FILENAME = ".env"
 VHOST_SNIPPET_FILENAME = "vhost.conf"
+BACKUPS_DIR_NAME = "backups"
 
 
 def project_root_error(config_dir: Path, project_root: Path | None) -> str | None:
@@ -84,6 +86,34 @@ def missing_default_hint(cwd: Path) -> str:
             'project_root = ".." (see UPGRADING.md)'
         )
     return f"create {CONFIG_DIR_NAME}/{TOML_FILENAME}, or name the config dir with -c"
+
+
+def build_ignore(
+    config_dir: Path, project_root: Path, containerfile: Path
+) -> str | None:
+    """The ignore file for the image build: the project's, plus depp's lines.
+
+    None when the config dir is not in the build context. ``COPY . .`` in a
+    project whose ignore file misses the config dir would otherwise bake its
+    secrets and database backups into the image. The last matching line wins,
+    so depp's hold whatever the project's file says.
+    """
+    if not config_dir.is_relative_to(project_root):
+        return None
+    secrets = config_dir.relative_to(project_root)
+    if len(secrets.parts) > 1:
+        # depp/staging/ has siblings: depp/production/ holds secrets as well.
+        secrets = secrets.parent / "*"
+    # Podman's own order; --ignorefile replaces them all.
+    candidates = [
+        Path(f"{containerfile}.containerignore"),
+        Path(f"{containerfile}.dockerignore"),
+        project_root / ".containerignore",
+        project_root / ".dockerignore",
+    ]
+    own = next((path.read_text() for path in candidates if path.is_file()), "")
+    names = (ENV_FILENAME, BACKUPS_DIR_NAME)
+    return "\n".join([own, *(f"/{secrets}/{name}" for name in names), ""])
 
 
 def display_path(path: Path, project_root: Path) -> str:

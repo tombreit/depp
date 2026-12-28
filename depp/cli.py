@@ -58,7 +58,13 @@ from depp.ansible_common.ssh import (
 )
 from depp.configmap import render_configmap
 from depp.doctor import DoctorCheck, control_node_checks
-from depp.layout import CONFIG_DIR_NAME, TOML_FILENAME, missing_default_hint
+from depp.layout import (
+    BACKUPS_DIR_NAME,
+    CONFIG_DIR_NAME,
+    TOML_FILENAME,
+    build_ignore,
+    missing_default_hint,
+)
 from depp.manifest import ManifestError, parse_kube_manifest, validate_deploy_manifest
 from depp.vhost import VhostSnippetError, validate_vhost_snippet
 
@@ -532,6 +538,7 @@ def run_deployment(args: argparse.Namespace) -> int:
             manifest,
             configmap_yaml,
         ) = validate_project_inputs(config)
+        ignore = build_ignore(config.config_dir, project_root, containerfile)
     except (OSError, ValueError) as error:
         log.error(str(error))
         return EXIT_ERROR
@@ -587,8 +594,8 @@ def run_deployment(args: argparse.Namespace) -> int:
     if configmap_yaml is not None:
         private_vars["configmap_yaml"] = configmap_yaml
 
-    # Private per-run directory for the image archive: deploy.yml writes the
-    # tar here instead of a predictable, shared /tmp path. Removed after the
+    # Private per-run directory for the image archive (and the build's ignore
+    # file): not a predictable, shared /tmp path. Removed after the
     # playbook run (deploy.yml also deletes the tar itself in its always:
     # section).
     local_archive_dir = tempfile.mkdtemp(prefix="depp-image-")
@@ -609,6 +616,11 @@ def run_deployment(args: argparse.Namespace) -> int:
     # missing PVCs anyway, but pre-creating surfaces problems earlier.
     if pvc_volumes:
         extra_vars["pvc_volumes"] = pvc_volumes
+
+    if ignore is not None:
+        ignorefile = Path(local_archive_dir) / "containerignore"
+        ignorefile.write_text(ignore)
+        extra_vars["build_ignore_args"] = shlex.join(["--ignorefile", str(ignorefile)])
 
     log.info(f"Deploying {app_name}@{app_version} to {fqdn}...")
 
@@ -799,7 +811,7 @@ def run_backup(args: argparse.Namespace) -> int:
     # backup always lands next to the project it came from instead of wherever
     # the operator happened to be. Backups hold whole volumes — databases and
     # uploaded media — so the tree is owner-only.
-    backup_local_dest = toml_path.parent / "backups" / fqdn / timestamp
+    backup_local_dest = toml_path.parent / BACKUPS_DIR_NAME / fqdn / timestamp
     # mkdir(mode=...) only applies to the leaf, so create each level we own
     # explicitly — otherwise "backups/" and the per-host directory below it
     # stay world-listable and leak which hosts have been backed up.

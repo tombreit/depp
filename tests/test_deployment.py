@@ -1,5 +1,6 @@
 """Tests for deployment orchestration."""
 
+import shlex
 from argparse import Namespace
 from pathlib import Path
 
@@ -182,18 +183,23 @@ def test_image_build_receives_version_and_commit():
 
 
 @pytest.mark.parametrize(
-    ("build_extra_args", "expected"),
+    ("project_args", "expected"),
     [
         # No [build.args]: only depp's own build args and label.
-        ("", "--build-arg VERSION=v1 --build-arg COMMIT=abc --label depp.app=example"),
+        ({}, "--build-arg VERSION=v1 --build-arg COMMIT=abc --label depp.app=example"),
         (
-            "--build-arg SITE_URL=https://example.org",
+            {"build_ignore_args": "--ignorefile /tmp/x/containerignore"},
+            "--build-arg VERSION=v1 --build-arg COMMIT=abc --label depp.app=example"
+            " --ignorefile /tmp/x/containerignore",
+        ),
+        (
+            {"build_extra_args": "--build-arg SITE_URL=https://example.org"},
             "--build-arg VERSION=v1 --build-arg COMMIT=abc --label depp.app=example"
             " --build-arg SITE_URL=https://example.org",
         ),
     ],
 )
-def test_image_build_appends_project_build_args(build_extra_args, expected):
+def test_image_build_appends_project_build_args(project_args, expected):
     jinja2 = pytest.importorskip("jinja2")
     playbook = Path(depp.__file__).parent / "ansible_deploy" / "deploy.yml"
     tasks = yaml.safe_load(playbook.read_text())[0]["tasks"]
@@ -211,7 +217,7 @@ def test_image_build_appends_project_build_args(build_extra_args, expected):
             app_version="v1",
             app_commit="abc",
             app_name="example",
-            build_extra_args=build_extra_args,
+            **project_args,
         )
     )
 
@@ -498,6 +504,8 @@ def test_in_project_config_dir_resolves_files_next_to_the_toml(
 
     def fake_run_ansible_playbook(**kwargs):
         captured.update(kwargs)
+        option, path = shlex.split(kwargs["extra_vars"]["build_ignore_args"])
+        captured["ignore"] = (option, Path(path).read_text().split())
         return 0
 
     monkeypatch.setattr(cli, "run_ansible_playbook", fake_run_ansible_playbook)
@@ -516,6 +524,7 @@ def test_in_project_config_dir_resolves_files_next_to_the_toml(
     )
 
     assert result == 0
+    assert captured["ignore"] == ("--ignorefile", ["/depp/.env", "/depp/backups"])
     assert captured["extra_vars"]["local_repo_path"] == str(project_root.resolve())
     assert captured["extra_vars"]["local_kube_file"] == str(
         (project_root / "depp" / "kube.yaml").resolve()

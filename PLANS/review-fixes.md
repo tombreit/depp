@@ -68,7 +68,7 @@ One commit per item, with its test, README and UPGRADING text.
 - [x] **M1** (~+10 YAML). Host tag and release name become
   `<version>-<image id, 12 chars>`. Prefix matching with `--to <sha>` and
   existing releases keep working. A second prune removes untagged leftovers.
-- [ ] **M2** (~+20 Python). For a config dir inside the project, depp builds with
+- [x] **M2** (~+20 Python). For a config dir inside the project, depp builds with
   its own `--ignorefile`: the project's ignore file plus the config dir's `.env`
   and `backups/`. Other files there stay usable in the build.
 - [ ] **M3** (~+12 YAML). Refuse an existing account whose comment is not
