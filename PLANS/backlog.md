@@ -25,13 +25,19 @@ the plan that follows up.
   has the image; save, transfer and load are skipped.
 - [ ] **Automatic rollback**: deploy a release whose health path fails. The
   previous release serves again, depp exits 1, `history.log` records the
-  failure. With `--no-rollback` the failed release keeps running.
+  failure. With `--no-rollback` the failed release keeps running, `depp
+  status` names it, and `depp rollback` puts back the last good release.
 - [ ] **`depp rollback`**: twice switches back and forth; `--to <prefix>`
   picks an older release.
 - [ ] **Retention**: after six deploys, five release directories are left and
   only their images keep a tag; other apps' images are untouched.
 - [ ] **Other commands**: `status`, `logs -f`, `restart`, `reset` (stops the
-  pod, restarts through the health gate), `restore` (restarts through it).
+  pod, restarts through the health gate), `restore` (restarts through it),
+  also with the app stopped before.
+- [ ] **Reboot**: the pods come up by themselves. Decides "Start after the
+  network" below.
+- [ ] **Provision again** on a host set up by an earlier depp: the account and
+  port checks let every existing site pass.
 - [ ] **Provision** with `ANSIBLE_PIPELINING` and `become`; then with a
   broken `vhost.conf`: the run fails with Apache's error, and the host's
   vhost, snippet and site link are unchanged (so far checked in a Debian 13
@@ -71,8 +77,29 @@ the plan that follows up.
   with depp's header; after `depp provision`, so does
   `/etc/apache2/sites-available/<fqdn>.conf`.
 
+### Small findings of the 2026-12-28 review
+
+- [ ] **Renamed pod.** After `metadata.name` in `kube.yaml` changes, every
+  deploy fails: the unit's stop step reads the new file, so the old pod keeps
+  running and holds the port. Stop the unit before the new file is written, or
+  name the fix in the error.
+- [ ] **Start after the network.** `network-online.target` does not exist for
+  user units, so the generated unit's `After=` does nothing. If the reboot test
+  shows a pod started too early: `podman-user-wait-network-online.service`
+  (check that Debian 13's Podman ships it). It changes the generated unit.
+- [ ] **Health gate** rejects 204, 303, 307 and 308, all of which show a
+  serving app.
+- [ ] **CI workflow**: add a `permissions:` block, pin actions by commit.
+- [ ] **README**: the `createsuperuser` example puts a password on the command
+  line; one SSH key for all apps gives a CI job of one app access to all;
+  only the last `X-Forwarded-For` entry is Apache's own.
+- [ ] **Metadata service**: on a cloud host, pods reach 169.254.169.254. Idea:
+  `IPAddressDeny` in the user slice's drop-in, once the limits create one.
+
 ## Ideas
 
+- **`depp deploy --pull`**: `podman build --pull=newer`, so a base image is
+  refreshed without a `podman pull` by hand. README documents the commands.
 - **PyPI publishing**
 - **Instances sharing a `kube.yaml`** (staging and production), like Kamal's
   destinations. Today each instance is its own config dir
@@ -144,9 +171,26 @@ the plan that follows up.
 | The file's name contains `depp` | `ls` and `find -name '*depp*'` show it, and nobody takes it for the app's own README | 2026-12-11 |
 | `deploy` writes it into `~/config/<app>/`; `provision` writes nothing into the home | deploy owns that directory, in `--connection local` mode too, where the home is the operator's and a file at its root could overwrite theirs | 2026-12-11 |
 | It links to the README's layout section instead of listing the files | A second list goes stale | 2026-12-11 |
+| Every string depp hands to Ansible is `!unsafe`, marked in one place in `runner.py` | Nothing depp passes is meant as a template. Marking single values missed most of them, and would miss the next new key | 2026-12-28 |
+| Extra vars go through `-e @file` | JSON on the command line cannot carry the tag; in the inventory they would lose against the play vars that hold their defaults | 2026-12-28 |
+| A running release that failed its health check is named in a marker file (`failed-release`), not recorded as a release | Recorded, the next automatic rollback would put the broken one back. The name keeps `depp rollback` from choosing it again | 2026-12-28 |
+| The image ID is part of the release name | A commit does not identify an image: base image, build args and cache differ. Tag, retention and rollback rules work unchanged | 2026-12-28 |
+| depp builds with its own ignore file: the project's plus the `.env` and `backups/` next to every `depp.toml` and below `depp/` | A warning is missed in CI; `vhost.conf` or a `Caddyfile` next to them may be wanted in the build. Patterns such as `/*/backups` would hit an app's own package of that name | 2026-12-28 |
+| The build and the transfer use the tag `build-<commit>` | The tag moves on the host before the health gate, so no release may go by it | 2026-12-28 |
+| `provision` knows its accounts by their comment (`Deployment user for <fqdn>`) | Written since the first release, so existing sites pass, and an administrator can set it to hand an account over | 2026-12-28 |
 
 ## Pitfalls
 
+- Ansible loads `host_vars/` and `group_vars/` from the inventory's directory:
+  never write the inventory straight into a shared directory such as `/tmp`.
+- Ansible ignores the quotes of a single string tagged `!unsafe`: `"0123456"`
+  becomes a number, `"on"` a bool. Tag the mapping or the document instead.
+- `until` with `retries: N` makes N + 1 tries, and `uri` waits 30 s per try by
+  default: only a deadline bounds the time.
+- `podman build --ignorefile` replaces the project's ignore files, also
+  `<Containerfile>.containerignore`: take their lines over.
+- `ansible.builtin.find` with `contains` matches from the start of each line,
+  and fails on a file that is not in `encoding`.
 - Docs and tests that follow a change in later commits break AGENTS.md's
   "in the commit of the change", and fixing it afterwards means rewriting the
   branch: write them with the change (the logging branch kept its history).
