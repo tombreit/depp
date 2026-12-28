@@ -103,10 +103,6 @@ the plan that follows up.
 
 ## Ideas
 
-- **`depp deploy --pull`**: `podman build --pull=newer`, so a base image is
-  refreshed without a `podman pull` by hand. README documents the commands.
-  Public images in `kube.yaml` are issue #9 (`podman auto-update`): plan both
-  together.
 - **PyPI publishing**
 - **Instances sharing a `kube.yaml`** (staging and production), like Kamal's
   destinations. Today each instance is its own config dir
