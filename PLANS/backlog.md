@@ -66,6 +66,11 @@ the plan that follows up.
   own image is still there, also when only an init container uses it (README, "A
   language runtime"). `depp restore` and `depp reset` end a run in progress.
 
+- [ ] **Limits** (so far checked in a Debian 13 container only, without a pod):
+  after `depp provision`, and again after a reboot,
+  `/sys/fs/cgroup/user.slice/user-<uid>.slice/memory.max` is half of the memory,
+  and the pod's containers are below that slice. An app that goes over it is killed
+  and restarts while a second site keeps answering, and `depp status` counts it.
 - [ ] **First certificate** (Let's Encrypt staging): a fresh
   `depp provision -y` ends with the wait `changed` and a second reload, and
   `curl -skv https://<fqdn>/ 2>&1 | grep issuer` shows the staging CA, not
@@ -107,7 +112,15 @@ the plan that follows up.
   removes them, but it also kills a running `ansible-playbook`: decide what
   that may leave behind on the host.
 - [ ] **Metadata service**: on a cloud host, pods reach 169.254.169.254. Idea:
-  `IPAddressDeny` in the user slice's drop-in, once the limits create one.
+  `IPAddressDeny` in the user slice's drop-in (`user-slice.conf.j2`).
+- [ ] **Cron gets around the limits.** Debian runs a user's cron jobs in cron's own
+  unit, not in the user's slice (checked). An attacker who broke out of the
+  container could use that. Listing the user in `/etc/cron.deny` and
+  `/etc/at.deny` closes it, but takes `crontab` away from everyone who uses it for
+  an app today. Decide before anything that protects secrets goes into the slice.
+- [ ] **Leftover limits**: `user-<uid>.slice.d` stays when an app's user is
+  deleted, and a later account with that uid inherits it. depp has no command that
+  removes an app; README could list what to delete.
 
 ## Ideas
 
@@ -205,8 +218,21 @@ the plan that follows up.
 | `depp deploy` enables `podman-auto-update.timer` when `kube.yaml` opts a container in, and never disables it | The annotation is the opt-in; a warning would leave a step to forget on every host. Without such a container the timer updates nothing | 2026-12-28 |
 | Every build uses `--pull=newer`, no flag | Docker, Compose and Kamal need one, but an empty CI runner already builds on the current base image. Offline, the local one is used: at once without a connection, after 30 s when the registry never answers | 2026-12-28 |
 | Annotations that Podman ignores or fails on every night stop a deploy, not a backup | Nobody reads the timer's journal; but the pod may run with one already | 2026-12-28 |
+| Limits sit on the user's slice, in a root-owned drop-in | One app is one user, so they cover the pod, Podman and SSH sessions. depp's own unit does not hold the containers, and the app could change it | 2026-12-28 |
+| `MemoryMax` at 50% by default, no `MemoryHigh` | An app over it is killed and restarts; throttled, it would hang. One that leaks leaves half of the host to the others | 2026-12-28 |
+| No CPU limit by default, no process limit | The kernel shares the CPU equally between users, a cap only wastes idle time; Debian caps a user's processes at 33% | 2026-12-28 |
+| Limits are applied on every provision, not by a handler | A run that breaks off after writing the file would leave them unapplied, and the next sees no change | 2026-12-29 |
+| Apache `max=15 acquire=100`, no config key; a project restates `ProxyPass` | Measured with 600 clients on one site: other sites answer within a second. With a wait of 300 ms they hang; with 10 ms, 9 of the 60 requests of one page over HTTP/2 are refused | 2026-12-28 |
 
 ## Pitfalls
+
+- systemd takes a percentage in `MemorySwapMax` of the memory, not of the swap, and
+  ignores an amount too large for it: write megabytes, with an upper bound.
+- `systemctl daemon-reload` leaves a slice in use at its old limits until a unit in
+  it starts (systemd 257).
+- mod_proxy keeps one set of parameters per backend URL, that of the first
+  `ProxyPass`; those of a later one are ignored. Its `max` counts per process, and
+  HTTP/2 sends a whole page to one process.
 
 - `podman auto-update` restarts a unit that was stopped while it pulled: before
   working on volumes, stop the pod, then `podman-auto-update.service`, then the
