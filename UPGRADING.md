@@ -150,6 +150,10 @@ not listed here keeps working unchanged; the commit history has the rest.
   them into the image until now. If yours did, rotate those secrets when others
   can read the image. A Containerfile that copies `depp/.env` on purpose fails:
   pass the value through `[build.args]`, or at runtime through `.env`.
+- `[deploy] health_timeout` holds for an app that accepts connections but does
+  not answer. Before, each of the tries could take 30 seconds, and a gate of 30
+  seconds over 8 minutes. A request now has 10 seconds: a `health_path` that
+  needs longer fails the deploy.
 - `depp backup` and `depp restore` work while the pod is stopped or gone. Before,
   they refused, and an app that no longer started could not be restored.
 - `depp provision` refuses a `loopback_port` that another site on the host uses.

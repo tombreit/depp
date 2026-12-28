@@ -78,7 +78,7 @@ One commit per item, with its test, README and UPGRADING text.
 - [x] **M5** (~+12 YAML). `find … contains` for the same
   `Define DEPP_LOOPBACK_PORT` in another vhost, then stop and name that file.
 - [x] **M6, M8** (one line each).
-- [ ] **M7** (~+5 YAML). A deadline set before the loop ends the polling; 10 s per
+- [x] **M7** (~+5 YAML). A deadline set before the loop ends the polling; 10 s per
   request.
 - [ ] **M9** (README only). How to refresh both kinds of image today
   (`podman pull`, `depp exec --host -- podman pull …`, `depp restart`). A

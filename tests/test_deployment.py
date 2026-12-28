@@ -1,6 +1,9 @@
 """Tests for deployment orchestration."""
 
 import shlex
+import socket
+import sys
+import time
 from argparse import Namespace
 from pathlib import Path
 
@@ -10,6 +13,7 @@ import yaml
 import depp
 from depp import cli
 from depp.ansible_common.inventory import DeppConfig
+from depp.ansible_common.runner import run_ansible_playbook
 from tests.playbook_tasks import PACKAGE, all_tasks
 
 DEPLOY_MANIFEST = {
@@ -534,3 +538,35 @@ def test_in_project_config_dir_resolves_files_next_to_the_toml(
     assert "Kube:       depp/kube.yaml" in out
     # One per line, aligned with the other values: a value may hold commas.
     assert "Build args: SITE_URL=https://example.org\n              LIST=a, b\n" in out
+
+
+def test_the_health_gate_ends_at_its_timeout_when_the_app_hangs(tmp_path, capfd):
+    # The app accepts the connection and never answers. Each try alone could
+    # wait for uri's default of 30 s, so a gate of 30 s took up to 8 minutes.
+    tasks = yaml.safe_load(
+        (PACKAGE / "ansible_common" / "tasks" / "restart_and_check.yml").read_text()
+    )
+    playbook = tmp_path / "gate.yml"
+    gate = [task for task in tasks if "ansible.builtin.systemd_service" not in task]
+    playbook.write_text(
+        yaml.safe_dump([{"hosts": "all", "gather_facts": False, "tasks": gate}])
+    )
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        host_vars = {
+            "ansible_connection": "local",
+            "ansible_python_interpreter": sys.executable,
+            "host_loopback_port": server.getsockname()[1],
+            "health_path": "/",
+            "health_timeout": 4,
+        }
+        started = time.monotonic()
+        result = run_ansible_playbook(
+            playbook_path=playbook,
+            inventory={"all": {"hosts": {"localhost": host_vars}}},
+            extra_vars={},
+        )
+        duration = time.monotonic() - started
+
+    assert result != 0
+    assert "Status code was -1" in capfd.readouterr().out
+    assert duration < 15

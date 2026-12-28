@@ -16,17 +16,26 @@
     state: restarted
   when: not ansible_check_mode
 
+- name: "Set the deadline for the app to serve, in seconds: {{ health_timeout }}"
+  ansible.builtin.set_fact:
+    health_deadline: "{{ now().timestamp() + health_timeout | int }}"
+
 # Health gate: the systemd unit going "active" only means `podman kube play`
 # returned — not that the app serves. Poll the host loopback port until it
 # answers, so a crash-looping release fails loudly instead of looking green.
+# The deadline ends the polling, as a try takes longer than the delay when the
+# app accepts the connection and hangs; the retries alone would not.
 - name: "Wait for the app to serve on {{ 'http://127.0.0.1:' ~ host_loopback_port ~ health_path }}"
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ host_loopback_port }}{{ health_path }}"
     method: GET
     status_code: [200, 301, 302, 401, 403]
     follow_redirects: none
+    timeout: "{{ [health_timeout | int, 10] | min }}"
   register: health_check
-  until: health_check.status is defined and health_check.status not in [-1, 502, 503, 504]
+  until: >-
+    (health_check.status is defined and health_check.status not in [-1, 502, 503, 504])
+    or now().timestamp() > health_deadline | float
   retries: "{{ ((health_timeout | int) / 2) | round(0, 'ceil') | int }}"
   delay: 2
   changed_when: false

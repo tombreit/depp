@@ -489,6 +489,9 @@ health_path = "/"     # URL path polled on the host loopback port
 health_timeout = 30   # seconds to keep polling before failing the deploy
 ```
 
+A single request may take 10 seconds; one that is under way when the time is up
+is still waited for.
+
 **Keep the cutover short: do per-deploy work at build time, not pod start.** The
 biggest avoidable cost is work that runs every time the pod starts. For example,
 collect static assets into the image in your `Containerfile` so an initContainer
