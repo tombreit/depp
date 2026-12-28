@@ -81,7 +81,7 @@ spec:
             name: wagtail-demo-config
       volumeMounts:
         - name: pgdata
-          mountPath: /var/lib/postgresql/data
+          mountPath: /var/lib/postgresql # Before version 18: …/postgresql/data
 
   volumes:
     # Caddy's config, from the ConfigMap above.

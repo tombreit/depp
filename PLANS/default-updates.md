@@ -36,10 +36,9 @@ database in it. depp's health check does not run then (known limit, documented).
 Each step is one commit, with its tests and docs.
 
 - [ ] **Plan**: `PLANS/default-updates.md`, first commit.
-- [ ] **Example** (1 line): mount the PostgreSQL 18 volume at `/var/lib/postgresql`.
+- [x] **Example** (1 line): mount the PostgreSQL 18 volume at `/var/lib/postgresql`.
   At `/var/lib/postgresql/data`, as now, the image's start script stops with an
-  error, also with an empty volume (read, not run yet). First reproduce it with a
-  throwaway pod. If it does start that way, the step is dropped.
+  error, also with an empty volume (reproduced with a throwaway pod).
 - [ ] **Default updates** (~+35 Python, +4 template, +2 YAML)
   - `depp/manifest.py`: the list as one pattern for the full image name; a function
     next to `auto_updated_containers` that returns the matching regular containers
