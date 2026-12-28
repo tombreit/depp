@@ -530,6 +530,27 @@ survives.
 The snapshot holds the ConfigMap, so release directories are owner-only
 (`0700`, files `0600`).
 
+### Updating base and sidecar images
+
+Podman pulls an image only when it is missing, so a tag like `caddy:2-alpine`
+stays at the version first pulled, without later security fixes. Pull it again
+from time to time:
+
+```bash
+# The Containerfile's base image: on the machine that builds
+podman pull docker.io/library/python:3.13-slim
+depp deploy
+
+# Images named in kube.yaml, such as Caddy or PostgreSQL: on the host
+depp exec --host -- podman pull docker.io/library/caddy:2-alpine
+depp restart
+```
+
+A CI runner with empty image storage always builds on the current base image.
+`depp rollback` puts back the app's own image only: a sidecar stays at the
+version pulled last. To choose its version yourself, name an exact tag in
+`kube.yaml`.
+
 ### `depp rollback`
 
 Puts back an earlier release: its image becomes `:latest` again, its

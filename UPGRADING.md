@@ -150,6 +150,9 @@ not listed here keeps working unchanged; the commit history has the rest.
   them into the image until now. If yours did, rotate those secrets when others
   can read the image. A Containerfile that copies `depp/.env` on purpose fails:
   pass the value through `[build.args]`, or at runtime through `.env`.
+- Base and sidecar images are not updated by a deploy, which README now says,
+  with the commands that do it ("Updating base and sidecar images"). On a host
+  that has run for a while, run them once.
 - `[deploy] health_timeout` holds for an app that accepts connections but does
   not answer. Before, each of the tries could take 30 seconds, and a gate of 30
   seconds over 8 minutes. A request now has 10 seconds: a `health_path` that
