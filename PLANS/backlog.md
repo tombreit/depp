@@ -208,8 +208,9 @@ the plan that follows up.
 
 ## Pitfalls
 
-- `podman auto-update` restarts a unit that was stopped while it pulled: end
-  `podman-auto-update.service` before working on volumes (`stop_pod.yml`).
+- `podman auto-update` restarts a unit that was stopped while it pulled: before
+  working on volumes, stop the pod, then `podman-auto-update.service`, then the
+  pod again (`stop_pod.yml`).
 - `podman kube play` applies a Pod-wide `io.containers.autoupdate` to init
   containers too, and pulls a newer image at every start only for `:latest`.
 - Ansible loads `host_vars/` and `group_vars/` from the inventory's directory:

@@ -5,17 +5,17 @@
 # from the inventory:
 #   app_name — names the systemd user unit
 
-# First: an update that is running restarts the pod once it has pulled an image,
-# and a database would start on files that are being replaced. One that begins
-# later finds no running container. The timer stays on, for the next night.
-- name: End a nightly image update that is running
+# Podman's nightly image update restarts the pod once it has pulled an image,
+# also a pod that was stopped meanwhile: a database would start on files that are
+# being replaced. An update that begins after the first stop finds no running
+# container, so the second step ends the only one that knows of the pod, and the
+# third undoes what it may have started. The timer stays on, for the next night.
+- name: Stop the pod, and a nightly image update that would start it again
   ansible.builtin.systemd_service:
-    name: podman-auto-update.service
+    name: "{{ item }}"
     scope: user
     state: stopped
-
-- name: "Stop the pod: {{ app_name ~ '.service' }}"
-  ansible.builtin.systemd_service:
-    name: "{{ app_name }}"
-    scope: user
-    state: stopped
+  loop:
+    - "{{ app_name }}.service"
+    - podman-auto-update.service
+    - "{{ app_name }}.service"

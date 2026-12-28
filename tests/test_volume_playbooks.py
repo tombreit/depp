@@ -110,15 +110,15 @@ def test_reset_deletes_only_while_the_pod_is_stopped():
 
 def test_no_image_update_starts_the_pod_while_its_volumes_change():
     # podman auto-update restarts the pod after its pull, also a pod that was
-    # stopped meanwhile: a database would start on half-restored files.
-    stops = [
-        task["ansible.builtin.systemd_service"]
-        for task in all_tasks(PACKAGE / "ansible_common" / "tasks" / "stop_pod.yml")
-    ]
+    # stopped meanwhile: a database would start on half-restored files. Ending the
+    # update first is not enough, as the timer may fire while the pod goes down.
+    (stop,) = all_tasks(PACKAGE / "ansible_common" / "tasks" / "stop_pod.yml")
 
-    assert [(stop["name"], stop["state"]) for stop in stops] == [
-        ("podman-auto-update.service", "stopped"),
-        ("{{ app_name }}", "stopped"),
+    assert stop["ansible.builtin.systemd_service"]["state"] == "stopped"
+    assert stop["loop"] == [
+        "{{ app_name }}.service",
+        "podman-auto-update.service",
+        "{{ app_name }}.service",
     ]
     for playbook in ("restore.yml", "reset.yml"):
         names = str(_tasks(playbook))
