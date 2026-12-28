@@ -22,8 +22,6 @@
 # clean-slate restore.
 #
 # Variables embedded in the inventory:
-#   pod_name      — pod name from kube.yaml metadata.name (what podman
-#                   kube play names the pod; may differ from app_name)
 #   app_name      — names the systemd service generated at deploy time
 #   backup_dirs   — list of named podman volume names (same as for backup)
 #   restore_path  — absolute local path of the backup directory to restore from
@@ -41,18 +39,6 @@
     service_name: "{{ app_name }}"
 
   tasks:
-    - name: "Gather info on the pod {{ pod_name }}"
-      containers.podman.podman_pod_info:
-        name: "{{ pod_name }}"
-      register: pod_info
-
-    - name: Fail if pod is not found
-      ansible.builtin.fail:
-        msg: >-
-          Pod '{{ pod_name }}' not found on {{ inventory_hostname }}.
-          Cannot restore without a known pod configuration.
-      when: pod_info.pods | length == 0
-
     - name: Gather info on the volumes to restore
       containers.podman.podman_volume_info:
         name: "{{ item }}"

@@ -74,7 +74,7 @@ One commit per item, with its test, README and UPGRADING text.
 - [x] **M3** (~+12 YAML). Refuse an existing account whose comment is not
   `Deployment user for <fqdn>` (written since the first release). The error
   names the `usermod -c` command that adopts an account on purpose.
-- [ ] **M4** (~−15 YAML). Drop both pod checks; fail only on a missing volume.
+- [x] **M4** (~−15 YAML). Drop both pod checks; fail only on a missing volume.
 - [x] **M5** (~+12 YAML). `find … contains` for the same
   `Define DEPP_LOOPBACK_PORT` in another vhost, then stop and name that file.
 - [x] **M6, M8** (one line each).

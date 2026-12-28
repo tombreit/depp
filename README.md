@@ -740,8 +740,8 @@ depp restart [-v] [--yes]
 Fetches the contents of **every `persistentVolumeClaim` declared in your
 `kube.yaml`** to a timestamped local directory — no configuration needed.
 Ephemeral volumes (`emptyDir`, `configMap`) are not PVCs, so they are excluded
-automatically. The pod must be running. Volume data is accessed via the host-side
-mountpoint — no temporary files or `podman cp` required.
+automatically. Volume data is accessed via the host-side mountpoint — no
+temporary files or `podman cp` required, and the pod need not run.
 
 ```bash
 depp backup [-v]
@@ -772,7 +772,9 @@ backups/
 > **Database caveat:** backup copies the live volume mountpoint with `rsync`.
 > For a *running* database, the on-disk data directory is not guaranteed to be
 > crash-consistent. For databases prefer a logical dump into a backed-up volume,
-> e.g. `depp exec -- pg_dump … > /app/data/media/dump.sql`.
+> e.g. `depp exec -- pg_dump … > /app/data/media/dump.sql`, or stop the pod for
+> the backup: `depp exec --host -- systemctl --user stop <app>`, `depp backup`,
+> `depp restart`.
 
 ### `depp restore`
 

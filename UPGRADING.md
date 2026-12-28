@@ -150,6 +150,8 @@ not listed here keeps working unchanged; the commit history has the rest.
   them into the image until now. If yours did, rotate those secrets when others
   can read the image. A Containerfile that copies `depp/.env` on purpose fails:
   pass the value through `[build.args]`, or at runtime through `.env`.
+- `depp backup` and `depp restore` work while the pod is stopped or gone. Before,
+  they refused, and an app that no longer started could not be restored.
 - `depp provision` refuses a `loopback_port` that another site on the host uses.
   Before, the new site showed the other one's app.
 - `depp provision` refuses a `[host] user` that exists already and that depp

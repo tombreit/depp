@@ -39,6 +39,14 @@ def test_rsync_runs_inside_the_user_namespace(playbook):
         assert "--archive" not in module.get("rsync_opts", [])
 
 
+@pytest.mark.parametrize("playbook", ["backup.yml", "restore.yml"])
+def test_backup_and_restore_need_no_running_pod(playbook):
+    # An app that does not start is what a restore, and the backup it takes
+    # first, are for.
+    assert not _module_tasks(playbook, "containers.podman.podman_pod_info")
+    assert not _module_tasks(playbook, "ansible.builtin.fail")
+
+
 def test_restore_sets_ownership_to_the_volume_owner():
     (task,) = _module_tasks("restore.yml", "ansible.posix.synchronize")
     opts = task["ansible.posix.synchronize"]["rsync_opts"]

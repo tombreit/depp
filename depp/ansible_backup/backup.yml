@@ -5,9 +5,9 @@
 # to the local backup_local_dest directory, preserving volume names as
 # top-level subdirectories.
 #
-# The pod must be running; the playbook aborts with an error if it is not.
 # Volume data is accessed directly via the host-side mountpoint — no
-# temporary files or podman cp required.
+# temporary files or podman cp required, and no running pod: `depp restore`
+# takes a backup first, and is needed most when the app does not start.
 #
 # The remote rsync runs under `podman unshare`, i.e. inside the rootless user
 # namespace where the deploy user is root. Files a container writes as a
@@ -18,8 +18,6 @@
 # what a backup on a workstation should look like.
 #
 # Variables embedded in the inventory:
-#   pod_name          — pod name from kube.yaml metadata.name (what podman
-#                       kube play names the pod; may differ from app_name)
 #   backup_dirs       — list of named podman volume names
 #   backup_local_dest — absolute local path for this backup run
 
@@ -34,23 +32,6 @@
     ansible_python_interpreter: auto_silent
 
   tasks:
-    - name: "Gather info on the pod {{ pod_name }}"
-      containers.podman.podman_pod_info:
-        name: "{{ pod_name }}"
-      register: pod_info
-
-    # 'Degraded' (some containers exited) is fine for a backup: volume data
-    # is read host-side, independent of container health.
-    - name: Fail if pod is not running
-      ansible.builtin.fail:
-        msg: >-
-          Pod '{{ pod_name }}' is not running on {{ inventory_hostname }}
-          (state: {{ pod_info.pods[0].State | default('absent') }}).
-          Start the pod before taking a backup.
-      when: >-
-        pod_info.pods | length == 0 or
-        pod_info.pods[0].State | lower not in ['running', 'degraded']
-
     - name: Gather info on the volumes to back up
       containers.podman.podman_volume_info:
         name: "{{ item }}"
