@@ -266,8 +266,9 @@
         msg: >-
           loopback port {{ host_loopback_port }} already belongs to another
           site on this host: {{ same_port.files | map(attribute='path') | join(', ') }}.
-          Choose another [host] loopback_port, or remove that file if the site
-          is gone.
+          Choose another [host] loopback_port. If that site is gone, disable
+          it with a2dissite before you delete its file: Apache does not start
+          with a link to a missing one.
       when: same_port.files | length > 0
 
     - name: "Ensure the directory for project vhost snippets exists: {{ apache_extra_dir }}"

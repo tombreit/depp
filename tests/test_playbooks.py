@@ -362,6 +362,7 @@ def test_provision_refuses_a_port_another_site_uses(tmp_path, capfd, port, refus
 
     assert (rc != 0) is refused, out
     assert (f"site on this host: {sites}/other.example.com.conf." in out) is refused
+    assert ("a2dissite" in out) is refused
 
 
 def test_provision_waits_for_the_certificate_after_the_reload():
