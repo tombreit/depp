@@ -143,7 +143,8 @@ not listed here keeps working unchanged; the commit history has the rest.
   rebuild of the same commit took the running release's tag, so a rollback put
   the failed image back. Releases recorded earlier keep their names;
   `depp rollback --to <commit>` finds both. Update a script that compares
-  these names with a commit. Images that lost their tag this way were never
+  these names with a commit. On the machine that builds, the image is tagged
+  `build-<commit>`. Images that lost their tag this way were never
   removed; the next deploy does it.
 - `depp deploy` keeps the `.env` and `backups/` of every config dir in the
   project out of the image build, also for a project without a `.containerignore`, whose `COPY . .` put

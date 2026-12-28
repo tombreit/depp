@@ -197,6 +197,11 @@ def test_a_release_names_its_image_not_only_its_commit():
         "{{ image_latest }}",
     ]
     assert "release_version" not in record_task["vars"]
+    # Nor may the build or the load on the host move the tag of a release that
+    # an older depp recorded under its commit alone.
+    assert play["vars"]["image_tag"] == (
+        "localhost/{{ image_name }}:build-{{ app_version }}"
+    )
 
 
 def test_deploy_records_the_release_after_the_health_gate():

@@ -32,7 +32,10 @@
 
     # Derived vars
     build_file: "{{ containerfile | default('Containerfile') }}"
-    image_tag: "localhost/{{ image_name }}:{{ app_version }}"
+    # For the build and the transfer only. The tag moves on the host before
+    # the health gate, so it must not be one a release goes by: an older depp
+    # recorded releases under the commit alone.
+    image_tag: "localhost/{{ image_name }}:build-{{ app_version }}"
     image_latest: "localhost/{{ image_name }}:latest"
     image_id: "{{ podman_image_inspect.images[0].Id }}"
     # What the host calls this release and tags its image with. A commit does
@@ -67,7 +70,7 @@
       block:
         - name: Debug - Print app version being deployed
           ansible.builtin.debug:
-            msg: "Deploying {{ image_tag }} to {{ inventory_hostname }}"
+            msg: "Deploying {{ image_name }} {{ app_version }} to {{ inventory_hostname }}"
 
         # The build runs in check mode too: it changes nothing on the host,
         # and a failing Containerfile step (npm, pip, collectstatic, ...)
