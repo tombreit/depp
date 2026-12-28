@@ -179,6 +179,13 @@ def test_release_actor_prefers_depp_actor(monkeypatch):
     assert cli.release_actor() == "ci: run 42"
 
 
+def test_release_actor_is_one_line(monkeypatch):
+    # A CI user's display name must not add lines to the release history.
+    monkeypatch.setenv("DEPP_ACTOR", "eve\n2026-01-01T00:00:00Z deploy fake")
+
+    assert cli.release_actor() == "eve 2026-01-01T00:00:00Z deploy fake"
+
+
 def test_release_actor_defaults_to_user_at_host(monkeypatch):
     monkeypatch.delenv("DEPP_ACTOR", raising=False)
     monkeypatch.setattr(cli.getpass, "getuser", lambda: "alice")

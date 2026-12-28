@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import copy
-import json
 import os
 import shlex
 import subprocess
@@ -30,23 +29,36 @@ _ANSIBLE_CONFIG_PATH = Path(__file__).resolve().parent / "ansible.cfg"
 _CALLBACK_DIR = Path(__file__).resolve().parent.parent / "ansible_callback"
 
 
-class Unsafe(str):
-    """A string Ansible passes on verbatim instead of rendering it.
-
-    Ansible renders every string in an inventory file as a Jinja template, so
-    ``{{ … }}`` in a value would run on the control node and ``{# … #}`` would
-    vanish. Values that come from the project, such as .env contents or build
-    args, are data: the inventory tags them ``!unsafe``.
-    """
+class _Verbatim(str):
+    """A string Ansible passes on as it is, tagged ``!unsafe`` in YAML."""
 
 
-class _InventoryDumper(yaml.SafeDumper):
+class _VarsDumper(yaml.SafeDumper):
     pass
 
 
-_InventoryDumper.add_representer(
-    Unsafe, lambda dumper, value: dumper.represent_scalar("!unsafe", str(value))
+_VarsDumper.add_representer(
+    _Verbatim, lambda dumper, value: dumper.represent_scalar("!unsafe", str(value))
 )
+
+
+def _verbatim(value: Any) -> Any:
+    """``value`` with every string in it, dictionary keys aside, kept verbatim.
+
+    Ansible renders each string it is given as a Jinja template, so ``{{ … }}``
+    in one would run on the control node and ``{# … #}`` would vanish. What
+    depp passes is data, never a template: depp.toml, .env, ``$DEPP_ACTOR``.
+    """
+    if isinstance(value, dict):
+        return {key: _verbatim(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_verbatim(item) for item in value]
+    return _Verbatim(value) if isinstance(value, str) else value
+
+
+def _write_vars(path: Path, data: dict[str, Any]) -> None:
+    text = yaml.dump(_verbatim(data), Dumper=_VarsDumper, default_flow_style=False)
+    path.write_text(text, encoding="utf-8")
 
 
 def ansible_env() -> dict[str, str]:
@@ -84,7 +96,8 @@ def run_ansible_playbook(
     Args:
         playbook_path: Path to the Ansible playbook YAML file
         inventory: Ansible inventory dictionary (converted to YAML format)
-        extra_vars: Extra variables to pass to the playbook
+        extra_vars: Extra variables to pass to the playbook; they win over
+            the play's own vars
         check_mode: If True, run in check mode (dry-run without making changes)
         verbose: 0 for depp's compact output, 1 for Ansible's default
             output, 2 or more for the default output with -vvv
@@ -114,24 +127,22 @@ def run_ansible_playbook(
     if private_vars:
         all_vars.update(private_vars)
 
-    # Create temporary inventory file using YAML. NamedTemporaryFile creates it
-    # owner-only, so sensitive variables do not need a second temporary file.
-    with tempfile.NamedTemporaryFile(
-        mode="w", suffix=".yml", prefix="podman_deploy_inv_", delete=False
-    ) as tmp:
-        yaml.dump(
-            inventory_data, tmp, Dumper=_InventoryDumper, default_flow_style=False
-        )
-        tmp_path = tmp.name
+    # Owner-only, and a directory of its own: Ansible also loads group_vars/ and
+    # host_vars/ from the inventory's directory. In a shared /tmp any local user
+    # could put them there, and they win over the inventory.
+    with tempfile.TemporaryDirectory(prefix="depp-vars-") as vars_dir:
+        inventory_file = Path(vars_dir) / "inventory.yml"
+        extra_vars_file = Path(vars_dir) / "extra_vars.yml"
+        _write_vars(inventory_file, inventory_data)
+        _write_vars(extra_vars_file, extra_vars)
 
-    try:
         # Build ansible-playbook command
         cmd = [
             *ANSIBLE_PLAYBOOK,
             "-i",
-            tmp_path,
+            str(inventory_file),
             "-e",
-            json.dumps(extra_vars),
+            f"@{extra_vars_file}",
         ]
 
         if verbose >= 2:
@@ -169,6 +180,3 @@ def run_ansible_playbook(
         env["ANSIBLE_PIPELINING"] = "True"
         result = subprocess.run(cmd, env=env, check=False)
         return result.returncode
-    finally:
-        # Clean up temporary inventory file
-        Path(tmp_path).unlink(missing_ok=True)

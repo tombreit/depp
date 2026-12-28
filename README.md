@@ -1160,9 +1160,11 @@ can break Ansible on release day. Adding one means raising `requires-python`,
 
 depp builds every subprocess invocation as an argument list — there is no
 `shell=True`, `os.system`, or `eval` anywhere — and passes `.env`-derived
-secrets to Ansible through a `0600` inventory file rather than on the command
-line, so they never appear in `ps` output or shell history. SSH host key
-checking is strict by default, and `become` is used only during provisioning.
+secrets to Ansible through files in an owner-only temporary directory rather
+than on the command line, so they never appear in `ps` output or shell history.
+Every value is marked as data, so a template in `depp.toml` or an environment
+variable is never evaluated. SSH host key checking is strict by default, and
+`become` is used only during provisioning.
 
 If you find a security issue, please report it privately to <mail@thms.de>
 rather than opening a public issue.

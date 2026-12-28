@@ -9,7 +9,6 @@ import yaml
 import depp
 from depp import cli
 from depp.ansible_common.inventory import DeppConfig
-from depp.ansible_common.runner import Unsafe
 from tests.playbook_tasks import PACKAGE, all_tasks
 
 DEPLOY_MANIFEST = {
@@ -102,8 +101,6 @@ def test_deployment_routes_configmap_through_private_vars(
     assert captured["extra_vars"]["auto_rollback"] is True
     assert captured["extra_vars"]["local_kube_file"] == str(tmp_path / "kube.yaml")
     assert "do-not-expose" in captured["private_vars"]["configmap_yaml"]
-    # Rendered by Ansible otherwise: a secret containing {# would be cut.
-    assert isinstance(captured["private_vars"]["configmap_yaml"], Unsafe)
     assert captured["host_key_policy"] == "strict"
     output = capsys.readouterr()
     assert "chmod 600" in output.err

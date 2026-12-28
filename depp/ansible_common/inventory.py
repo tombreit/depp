@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from depp.ansible_common.runner import Unsafe
 from depp.ansible_common.ssh import depp_ssh_key, identity_options
 from depp.layout import (
     ENV_FILENAME,
@@ -574,8 +573,7 @@ def build_inventory(config: DeppConfig, connection: str = "ssh") -> dict[str, An
         "host_loopback_port": config.host.loopback_port,
         "health_path": config.deploy.health_path,
         "health_timeout": config.deploy.health_timeout,
-        # !unsafe: Ansible would otherwise render {{ ... }} in a value.
-        "build_extra_args": Unsafe(build_extra_args(config.build.args)),
+        "build_extra_args": build_extra_args(config.build.args),
     }
     _apply_connection(host_vars, config.host.user, connection, as_deploy_user=True)
 

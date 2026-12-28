@@ -55,7 +55,7 @@ failing test first.
 
 One commit per item, with its test, README and UPGRADING text.
 
-- [ ] **H1 + H2, `runner.py`** (~+20 net). Write the inventory and the extra vars
+- [x] **H1 + H2, `runner.py`** (~+20 net). Write the inventory and the extra vars
   into one private `TemporaryDirectory` (0700). Mark every string value
   `!unsafe` there with a small recursive helper, using the existing `Unsafe`
   dumper; pass extra vars as `-e @file`, which keeps their precedence. The two

@@ -11,6 +11,7 @@ project data in the inventory reaches a task verbatim instead of rendered.
 import json
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -20,7 +21,6 @@ import depp
 from depp.ansible_common.runner import (
     ANSIBLE_DOC,
     ANSIBLE_PLAYBOOK,
-    Unsafe,
     ansible_env,
     run_ansible_playbook,
 )
@@ -93,49 +93,80 @@ def test_force_color_reaches_ansible(monkeypatch):
     assert ansible_env()["ANSIBLE_FORCE_COLOR"] == "false"
 
 
-def test_unsafe_values_reach_the_task_verbatim(tmp_path):
-    # Without !unsafe, Ansible renders the value: {{ 6 * 7 }} became 42, the
-    # comment vanished, and a lookup would run on the control node.
-    value = "x={{ 6 * 7 }} y={# gone #} z={% raw %}"
+def run_locally(tmp_path, content, host_vars, **kwargs):
+    """Run real Ansible on localhost; return what ``content`` rendered to."""
+    out = tmp_path / "out"
     playbook = tmp_path / "playbook.yml"
     playbook.write_text(
-        """\
----
-- hosts: all
-  gather_facts: false
-  tasks:
-    - ansible.builtin.copy:
-        content: "{{ host_value }}"
-        dest: "{{ out_dir }}/host"
-        mode: "0600"
-    - ansible.builtin.copy:
-        content: "{{ private_value }}"
-        dest: "{{ out_dir }}/private"
-        mode: "0600"
-"""
-    )
-    inventory = {
-        "all": {
-            "hosts": {
-                "localhost": {
-                    "ansible_connection": "local",
-                    "ansible_python_interpreter": sys.executable,
-                    "host_value": Unsafe(value),
+        yaml.safe_dump(
+            [
+                {
+                    "hosts": "all",
+                    "gather_facts": False,
+                    "tasks": [
+                        {
+                            "ansible.builtin.copy": {
+                                "content": content,
+                                "dest": str(out),
+                                "mode": "0600",
+                            }
+                        }
+                    ],
                 }
-            }
-        }
+            ]
+        )
+    )
+    local = {
+        "ansible_connection": "local",
+        "ansible_python_interpreter": sys.executable,
     }
-
     result = run_ansible_playbook(
         playbook_path=playbook,
-        inventory=inventory,
-        extra_vars={"out_dir": str(tmp_path)},
-        private_vars={"private_value": Unsafe(value)},
+        inventory={"all": {"hosts": {"localhost": {**local, **host_vars}}}},
+        **kwargs,
+    )
+    assert result == 0
+    return out.read_text()
+
+
+def test_values_reach_the_task_verbatim(tmp_path):
+    # Ansible renders every string it is given as a template: {{ 6 * 7 }} would
+    # become 42, a comment would vanish, and a lookup would run on the control
+    # node. depp passes data only: health_path, $DEPP_ACTOR, .env and the like.
+    value = "x={{ 6 * 7 }} y={# gone #} z={% raw %}"
+
+    rendered = run_locally(
+        tmp_path,
+        "{{ host_value }}\n{{ private_value }}\n{{ extra_value }}\n{{ nested[0].key }}",
+        {"host_value": value},
+        extra_vars={"extra_value": value, "nested": [{"key": value}]},
+        private_vars={"private_value": value},
     )
 
-    assert result == 0
-    assert (tmp_path / "host").read_text() == value
-    assert (tmp_path / "private").read_text() == value
+    assert rendered.splitlines() == [value] * 4
+
+
+def test_vars_next_to_the_temporary_directory_are_not_loaded(tmp_path, monkeypatch):
+    # Ansible loads host_vars/ and group_vars/ from the inventory's directory,
+    # and they win over the inventory. In the shared /tmp, any local user could
+    # put them there and run code as the operator.
+    shared = tmp_path / "tmp"
+    for name in ("host_vars/localhost.yml", "group_vars/all.yml"):
+        planted = shared / name
+        planted.parent.mkdir(parents=True)
+        planted.write_text("host_value: planted\nprivate_value: planted\n")
+    monkeypatch.setattr(tempfile, "tempdir", str(shared))
+
+    rendered = run_locally(
+        tmp_path,
+        "{{ host_value }} {{ private_value }}",
+        {"host_value": "depp"},
+        extra_vars={},
+        private_vars={"private_value": "depp"},
+    )
+
+    assert rendered == "depp depp"
+    assert sorted(path.name for path in shared.iterdir()) == ["group_vars", "host_vars"]
 
 
 @pytest.mark.parametrize("name", ["ansible.py", "yaml.py"])

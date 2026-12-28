@@ -95,10 +95,15 @@ not listed here keeps working unchanged; the commit history has the rest.
   volume listing on screen; before, it only reached the `-v` output and the
   run log.
 
-- `deploy/.env` values now reach the pod's ConfigMap exactly as written.
-  Before, Ansible rendered them as templates: `{{ … }}` was evaluated and
+- Every value depp hands to Ansible now arrives exactly as written: `.env`,
+  `depp.toml`, `$DEPP_ACTOR`, `--to`. Before, Ansible rendered them as
+  templates: `{{ … }}` was evaluated, on the machine running depp, and
   `{# … #}` dropped, so a generated secret containing `{#` arrived cut short.
-  Redeploy if a value contains `{{`, `{%` or `{#`.
+  Redeploy if a value in `.env` contains `{{`, `{%` or `{#`.
+- depp's temporary inventory has a private directory of its own. Before, it
+  was a file in `/tmp`, and Ansible also loaded `/tmp/host_vars/` and
+  `/tmp/group_vars/`: on a shared machine, another user could run code as the
+  one running depp. Update depp there.
 
 - New optional `[build.args]` table in `depp.toml`: per-deployment values that
   `depp deploy` passes to the image build as `--build-arg NAME=value` (not

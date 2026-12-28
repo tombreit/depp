@@ -10,13 +10,13 @@
 #   local_kube_file — passed as extra vars (-e); the kube.yaml location is the
 #   CLI's decision (see depp/layout.py), not re-derived here
 #   pvc_volumes — passed as an extra var when applicable
-#   configmap_yaml — passed privately through the temporary inventory, tagged
-#   !unsafe
+#   configmap_yaml — passed privately through the temporary inventory
 #   release_actor, depp_version — extra vars for the release history
 #   auto_rollback — extra var, false with --no-rollback
 #   app_name, image_name, app_listen_port, host_loopback_port,
-#   build_extra_args ([build.args] as shell-quoted --build-arg options, tagged
-#   !unsafe) — embedded in the inventory
+#   build_extra_args ([build.args] as shell-quoted --build-arg options) —
+#   embedded in the inventory
+#   (Every string is tagged !unsafe by the runner: Ansible never renders one.)
 
 - name: Deploy Application with Rootless Podman
   hosts: all
@@ -80,7 +80,7 @@
               # label (constant, so it keeps the build cache) marks depp's
               # images: the prune below leaves them to the release retention.
               # The project's [build.args] follow, already shell-quoted by the
-              # CLI and tagged !unsafe, so Ansible never renders a value.
+              # CLI.
               extra_args: >-
                 --build-arg VERSION={{ app_version }} --build-arg COMMIT={{ app_commit }}
                 --label depp.app={{ app_name }}{{

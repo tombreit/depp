@@ -1,6 +1,6 @@
 """Tests for the Ansible playbook subprocess runner."""
 
-import os
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -10,6 +10,21 @@ import yaml
 
 import depp
 from depp.ansible_common import runner
+
+
+class VarsLoader(yaml.SafeLoader):
+    """Reads the files depp writes for Ansible; !unsafe strings as strings."""
+
+
+VarsLoader.add_constructor(
+    "!unsafe", lambda loader, node: loader.construct_scalar(node)
+)
+
+
+def read_vars(command, option):
+    """The data in the file ``option`` (-i or -e) names in Ansible's argv."""
+    path = Path(command[command.index(option) + 1].removeprefix("@"))
+    return yaml.load(path.read_text(encoding="utf-8"), VarsLoader)
 
 
 def test_runner_invokes_only_ansible_playbook(tmp_path, monkeypatch):
@@ -34,23 +49,27 @@ def test_runner_invokes_only_ansible_playbook(tmp_path, monkeypatch):
     assert calls[0][0][:5] == [sys.executable, "-P", "-m", "ansible", "playbook"]
 
 
-def test_extra_vars_use_private_inventory_not_process_arguments(tmp_path, monkeypatch):
+def test_variables_go_through_private_files_not_process_arguments(
+    tmp_path, monkeypatch
+):
     playbook = tmp_path / "playbook.yml"
     playbook.write_text("---\n- hosts: all\n  tasks: []\n")
     inventory = {"all": {"hosts": {"example.com": {"app_name": "example"}}}}
     secret = "do-not-expose"
+    seen = {}
 
     def fake_run(command, **_kwargs):
-        inventory_path = command[command.index("-i") + 1]
-        inventory_mode = os.stat(inventory_path).st_mode & 0o777
-        inventory_data = yaml.safe_load(
-            Path(inventory_path).read_text(encoding="utf-8")
-        )
+        files = [
+            Path(command[command.index(option) + 1].removeprefix("@"))
+            for option in ("-i", "-e")
+        ]
+        (seen["dir"],) = {path.parent for path in files}
 
         assert secret not in " ".join(command)
-        assert command[command.index("-e") + 1] == '{"app_version": "abc123"}'
-        assert inventory_mode == 0o600
-        assert inventory_data["all"]["vars"]["configmap_yaml"] == secret
+        assert "abc123" not in " ".join(command)
+        assert stat.S_IMODE(seen["dir"].stat().st_mode) == 0o700
+        assert read_vars(command, "-e") == {"app_version": "abc123", "keep": False}
+        assert read_vars(command, "-i")["all"]["vars"]["configmap_yaml"] == secret
         return subprocess.CompletedProcess(command, 0)
 
     monkeypatch.setattr(runner.subprocess, "run", fake_run)
@@ -58,48 +77,13 @@ def test_extra_vars_use_private_inventory_not_process_arguments(tmp_path, monkey
     result = runner.run_ansible_playbook(
         playbook_path=playbook,
         inventory=inventory,
-        extra_vars={"app_version": "abc123"},
+        extra_vars={"app_version": "abc123", "keep": False},
         private_vars={"configmap_yaml": secret},
     )
 
     assert result == 0
     assert "vars" not in inventory["all"]
-
-
-def test_unsafe_values_are_tagged_in_the_inventory(tmp_path, monkeypatch):
-    # Ansible renders inventory strings as templates unless they are !unsafe.
-    playbook = tmp_path / "playbook.yml"
-    playbook.write_text("---\n- hosts: all\n  tasks: []\n")
-    value = "a {{ b }} {# c #}"
-    inventory = {"all": {"hosts": {"example.com": {"data": runner.Unsafe(value)}}}}
-
-    class Loader(yaml.SafeLoader):
-        pass
-
-    Loader.add_constructor(
-        "!unsafe", lambda loader, node: ("unsafe", loader.construct_scalar(node))
-    )
-
-    def fake_run(command, **_kwargs):
-        inventory_path = command[command.index("-i") + 1]
-        data = yaml.load(Path(inventory_path).read_text(encoding="utf-8"), Loader)
-
-        assert data["all"]["hosts"]["example.com"]["data"] == ("unsafe", value)
-        assert data["all"]["vars"]["secret"] == ("unsafe", value)
-        # depp's own values stay plain strings.
-        assert isinstance(data["all"]["vars"]["ansible_ssh_common_args"], str)
-        return subprocess.CompletedProcess(command, 0)
-
-    monkeypatch.setattr(runner.subprocess, "run", fake_run)
-
-    result = runner.run_ansible_playbook(
-        playbook_path=playbook,
-        inventory=inventory,
-        extra_vars={},
-        private_vars={"secret": runner.Unsafe(value)},
-    )
-
-    assert result == 0
+    assert not seen["dir"].exists()
 
 
 def test_configmap_copy_suppresses_sensitive_output():
@@ -135,10 +119,7 @@ def test_ansible_uses_host_key_policy(
     playbook.write_text("---\n- hosts: all\n  tasks: []\n")
 
     def fake_run(command, **kwargs):
-        inventory_path = command[command.index("-i") + 1]
-        inventory_data = yaml.safe_load(
-            Path(inventory_path).read_text(encoding="utf-8")
-        )
+        inventory_data = read_vars(command, "-i")
         ssh_args = inventory_data["all"]["vars"]["ansible_ssh_common_args"]
 
         assert expected_option in ssh_args
@@ -163,10 +144,7 @@ def test_local_connection_omits_ssh_policy(tmp_path, monkeypatch):
     monkeypatch.setenv("ANSIBLE_HOST_KEY_CHECKING", "False")
 
     def fake_run(command, **kwargs):
-        inventory_path = command[command.index("-i") + 1]
-        inventory_data = yaml.safe_load(
-            Path(inventory_path).read_text(encoding="utf-8")
-        )
+        inventory_data = read_vars(command, "-i")
 
         assert "ansible_ssh_common_args" not in inventory_data["all"]["vars"]
         assert "ANSIBLE_HOST_KEY_CHECKING" not in kwargs["env"]

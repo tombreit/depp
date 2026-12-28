@@ -49,7 +49,7 @@ from depp.ansible_common.inventory import (
     build_provisioning_inventory,
     build_restore_inventory,
 )
-from depp.ansible_common.runner import Unsafe, run_ansible_playbook
+from depp.ansible_common.runner import run_ansible_playbook
 from depp.ansible_common.ssh import (
     HOST_KEY_POLICIES,
     depp_ssh_key,
@@ -234,10 +234,11 @@ def release_actor() -> str:
     """Who deploys, for the host's release history: ``$DEPP_ACTOR`` or user@host.
 
     A CI job sets ``DEPP_ACTOR`` to something a reader can follow up, such as
-    the pipeline user and run; the runner's own account says little.
+    the pipeline user and run; the runner's own account says little. One line,
+    whatever it is set to: the history has a line per release.
     """
-    if os.environ.get("DEPP_ACTOR"):
-        return os.environ["DEPP_ACTOR"]
+    if actor := " ".join(os.environ.get("DEPP_ACTOR", "").split()):
+        return actor
     try:
         user = getpass.getuser()
     except Exception:  # no USER/LOGNAME and no passwd entry (some containers)
@@ -584,8 +585,7 @@ def run_deployment(args: argparse.Namespace) -> int:
 
     private_vars = {}
     if configmap_yaml is not None:
-        # .env values are data: a secret containing {# must reach the pod as is.
-        private_vars["configmap_yaml"] = Unsafe(configmap_yaml)
+        private_vars["configmap_yaml"] = configmap_yaml
 
     # Private per-run directory for the image archive: deploy.yml writes the
     # tar here instead of a predictable, shared /tmp path. Removed after the
