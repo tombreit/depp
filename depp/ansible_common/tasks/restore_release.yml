@@ -1,7 +1,8 @@
 ---
 # Put a recorded release back: its files to the live paths and its image as
 # :latest (see record_release.yml for what a release is). Does not restart
-# the pod; the importing playbook follows with restart_and_check.yml. Needs:
+# the pod; the importing playbook follows with restart_and_check.yml and then
+# removes the mark set here. Needs:
 #   restore_from — the release directory to put back
 #   app_name, image_name, remote_config_dir, systemd_user_dir
 
@@ -49,3 +50,11 @@
     target_names:
       - "localhost/{{ image_name }}:latest"
   when: not ansible_check_mode
+
+# What runs from the restart on is not the newest recorded release: should it
+# fail its health check too, the next rollback must know.
+- name: "Mark the release as failed until it serves: {{ restore_from | basename }}"
+  ansible.builtin.copy:
+    content: "{{ restore_from | basename }}\n"
+    dest: "{{ remote_config_dir }}/failed-release"
+    mode: "0600"

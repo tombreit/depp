@@ -45,10 +45,11 @@
       register: recorded_releases
       when: releases_dir.stat.isdir | default(false)
 
-    - name: Check whether a failed release was kept and runs now
-      ansible.builtin.stat:
-        path: "{{ remote_config_dir }}/failed-release"
+    - name: Check whether a release runs that failed its health check
+      ansible.builtin.slurp:
+        src: "{{ remote_config_dir }}/failed-release"
       register: failed_release
+      failed_when: false
 
     - name: "Check for a release history at {{ remote_config_dir ~ '/history.log' }}"
       ansible.builtin.stat:
@@ -79,10 +80,10 @@
 
     - name: Releases, newest first; the first one runs
       ansible.builtin.debug:
-        msg: "{{ kept_failed + (names or ['none recorded']) }}"
+        msg: "{{ failed + (names or ['none recorded']) }}"
       vars:
         names: "{{ (recorded_releases.files | default([])) | map(attribute='path') | map('basename') | sort | reverse | list }}"
-        kept_failed: "{{ ['a release that failed its health check, so it is not recorded'] if failed_release.stat.exists else [] }}"
+        failed: "{{ [failed_release.content | b64decode | trim ~ ' (failed its health check)'] if failed_release.content is defined else [] }}"
 
     - name: History, last 10 lines
       ansible.builtin.debug:

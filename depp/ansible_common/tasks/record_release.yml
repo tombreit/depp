@@ -5,9 +5,9 @@
 # A release is a snapshot of the files the unit runs with — kube.yaml, the
 # ConfigMap when the app has one, and the unit itself — plus the image tag
 # localhost/<image_name>:<version>. The newest directory under releases/ is
-# what runs, unless a file failed-release says that a release runs which
-# failed its health check: one kept by `deploy --no-rollback`, or one that
-# `depp rollback` put back. `depp rollback` copies an older one back.
+# what runs, unless a file failed-release names another that runs after failing
+# its health check: one kept by `deploy --no-rollback`, or one put back by a
+# rollback. `depp rollback` copies an older one back.
 # Imported after a pod passed its health gate. Needs:
 #   app_name, image_name, remote_config_dir, systemd_user_dir
 #   release_version — the image tag of what runs now: <version>-<image ID>

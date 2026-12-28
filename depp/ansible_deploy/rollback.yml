@@ -24,9 +24,10 @@
     systemd_user_dir: "{{ ansible_facts['env']['HOME'] }}/.config/systemd/user"
     rollback_to: ""
     # <UTC time>-<version>, oldest first. The last one is what runs now, unless
-    # a deploy kept a release that failed its health check and is not recorded.
+    # failed-release names another (see record_release.yml).
     release_names: "{{ (recorded_releases.files | default([])) | map(attribute='path') | map('basename') | sort }}"
-    earlier_names: "{{ release_names if failed_release.stat.exists else release_names[:-1] }}"
+    running_name: "{{ failed_release.content | default('') | b64decode | trim or release_names | last | default('') }}"
+    earlier_names: "{{ release_names | reject('equalto', running_name) | list }}"
     matching_names: "{{ earlier_names | select('search', '^[^-]+-' ~ (rollback_to | regex_escape)) | list }}"
     target_name: "{{ (matching_names if rollback_to else earlier_names) | last | default('') }}"
 
@@ -45,10 +46,11 @@
       register: recorded_releases
       when: releases_dir.stat.isdir | default(false)
 
-    - name: Check whether a failed release was kept and runs now
-      ansible.builtin.stat:
-        path: "{{ remote_config_dir }}/failed-release"
+    - name: Check whether a release runs that failed its health check
+      ansible.builtin.slurp:
+        src: "{{ remote_config_dir }}/failed-release"
       register: failed_release
+      failed_when: false
 
     - name: Fail when there is no release to roll back to
       ansible.builtin.fail:
@@ -60,16 +62,7 @@
 
     - name: Report the rollback
       ansible.builtin.debug:
-        msg: "Rolling back from {{ 'the failed release' if failed_release.stat.exists else release_names[-1] }} to {{ target_name }}"
-
-    # Until it serves, and for good if it never does: what runs then is no
-    # recorded release, and the next rollback must not skip the newest one.
-    # record_release.yml removes the mark.
-    - name: "Mark the release as failed until it serves: {{ target_name }}"
-      ansible.builtin.copy:
-        content: "{{ target_name }}\n"
-        dest: "{{ remote_config_dir }}/failed-release"
-        mode: "0600"
+        msg: "Rolling back from {{ running_name }} to {{ target_name }}"
 
     - name: Put back the earlier release
       ansible.builtin.import_tasks: ../ansible_common/tasks/restore_release.yml

@@ -290,7 +290,7 @@ deployment of the same project are two config dirs (`depp/staging/`,
 depp never passes the `.env` and `backups/` next to a `depp.toml` to the image
 build, whatever the project's ignore file says: a `COPY . .` would otherwise
 bake them into a layer. That holds for every config dir in the project, not only
-the one deployed. Keep the rest of the config dir out as well with a
+the one deployed, and for all below a directory named `depp`. Keep the rest of the config dir out as well with a
 `.containerignore`, which also covers a `podman build` by hand, and its
 secrets and backups out of git:
 
@@ -477,9 +477,9 @@ what they logged stays in the user journal only when podman logs to journald.
 diagnosis;
 [`depp rollback`](#depp-rollback) then puts the previous one back in seconds.
 A file `~/config/<app>/failed-release` marks this state on the host until a
-rollback or a deploy ends it. A rollback to a release that fails its health
-check leaves the same mark, and the next `depp rollback` puts back the newest
-recorded release.
+rollback or a deploy ends it, and `depp status` names the release. A rollback
+to a release that fails its health check as well leaves the same mark, and the
+next `depp rollback` puts back the newest other release.
 The very first deploy with a depp that records releases has nothing to roll
 back to and leaves a failed release in place.
 

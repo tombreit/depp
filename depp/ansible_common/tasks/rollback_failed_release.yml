@@ -49,7 +49,7 @@
 - name: Restart the previous release and wait until it serves
   ansible.builtin.import_tasks: restart_and_check.yml
 
-- name: Forget a failed release kept earlier, which no longer runs
+- name: Remove the mark, as the previous release serves
   ansible.builtin.file:
     path: "{{ remote_config_dir }}/failed-release"
     state: absent

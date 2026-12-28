@@ -419,23 +419,41 @@ def test_rollback_after_a_kept_failed_release(
     rc, out = rollback_check(tmp_path, monkeypatch, capfd, RELEASES, rollback_to)
 
     assert rc == 0, out
-    assert f"Rolling back from the failed release to {target}" in out
+    assert f"Rolling back from new1 to {target}" in out
 
 
-def test_the_failed_mark_stays_until_another_release_serves():
-    # A rollback that fails its health check as well leaves a release running
-    # that is not recorded. Without the mark, the next `depp rollback` would
-    # skip the last good release.
+@pytest.mark.parametrize(
+    ("running", "target"), [(RELEASES[0], RELEASES[2]), (RELEASES[2], RELEASES[1])]
+)
+def test_rollback_after_a_rollback_that_failed(
+    tmp_path, monkeypatch, capfd, running, target
+):
+    # The newest release that is not the failing one: never the same again.
+    (tmp_path / "config" / "app").mkdir(parents=True)
+    (tmp_path / "config" / "app" / "failed-release").write_text(f"{running}\n")
+
+    rc, out = rollback_check(tmp_path, monkeypatch, capfd, RELEASES)
+
+    assert rc == 0, out
+    assert f"Rolling back from {running} to {target}" in out
+
+
+def test_a_restored_release_is_marked_until_it_serves():
+    # Marked once it is in place, not before: a restore that stops half-way,
+    # at a missing image for instance, leaves the running release running.
     def position(tasks, text):
         return next(i for i, task in enumerate(tasks) if text in str(task))
 
-    rollback = yaml.safe_load(ROLLBACK.read_text())[0]["tasks"]
-    mark = position(rollback, "'dest': '{{ remote_config_dir }}/failed-release'")
-    assert mark < position(rollback, "restore_release.yml")
+    restore = yaml.safe_load((TASKS / "restore_release.yml").read_text())
+    assert restore[-1]["ansible.builtin.copy"] == {
+        "content": "{{ restore_from | basename }}\n",
+        "dest": "{{ remote_config_dir }}/failed-release",
+        "mode": "0600",
+    }
     rescue = yaml.safe_load((TASKS / "rollback_failed_release.yml").read_text())
-    forget = position(rescue, "'state': 'absent'")
-    assert forget > position(rescue, "restart_and_check.yml")
-    assert "failed-release" not in (TASKS / "restore_release.yml").read_text()
+    serves = position(rescue, "restart_and_check.yml")
+    assert position(rescue, "restore_release.yml") < serves
+    assert serves < position(rescue, "'state': 'absent'")
 
 
 def test_a_new_release_replaces_the_kept_failed_one(
