@@ -710,8 +710,8 @@ on the host down with it:
 | CPU | none: apps that compete for it get equal shares | `[limits] cpus`, such as `1.5` |
 
 When an app reaches its memory limit, the kernel kills one of its processes, as
-a rule the largest, and `restartPolicy: Always` starts that container again. A
-changed limit applies with the next `depp provision`, also to a running app.
+a rule the largest, and `restartPolicy: Always` starts that container again;
+`depp status` counts the kills. A changed limit applies with the next `depp provision`, also to a running app.
 
 **Not limited:** disk space (a file system of its own for `/home` keeps full
 volumes away from the rest of the host) and network bandwidth. A pod deployed
@@ -851,7 +851,8 @@ elsewhere.
 
 Shows what runs, without changing anything: `systemctl --user status` of the
 unit with its latest log lines, the pod and the state of each container, the
-recorded releases (newest first, the first one runs; the others are
+app's memory (in use, at most, its limit, and how many processes the kernel
+killed for want of it), the recorded releases (newest first, the first one runs; the others are
 `depp rollback` targets) and the last lines of the release history.
 
 ```bash

@@ -62,6 +62,16 @@
       register: history
       when: history_file.stat.exists
 
+    # Set by provision. With --connection local, the slice holds all that the
+    # operator runs.
+    - name: Read what the app takes of its memory limit
+      ansible.builtin.slurp:
+        src: "/sys/fs/cgroup/user.slice/user-{{ ansible_facts['user_uid'] }}.slice/memory.{{ item }}"
+      loop: [current, peak, max, events]
+      register: slice_memory
+      failed_when: false
+      when: ansible_connection != "local"
+
     - name: Unit
       ansible.builtin.debug:
         msg: "{{ unit_status.stdout_lines + unit_status.stderr_lines }}"
@@ -77,6 +87,18 @@
           {% else %}
           {{ pod_name }}: not found
           {% endfor %}
+
+    - name: Memory, file cache included
+      ansible.builtin.debug:
+        msg:
+          - "{{ values[0] | int | human_readable }} now, {{ values[1] | int | human_readable }} at most since boot"
+          - "limit: {{ 'none' if values[2] == 'max' else values[2] | int | human_readable }}"
+          - "processes killed for want of memory since boot: {{ values[3] | regex_search('(?m)^oom_kill (\\d+)', '\\1') | first }}"
+      vars:
+        values: "{{ slice_memory.results | map(attribute='content') | map('b64decode') | map('trim') | list }}"
+      when:
+        - ansible_connection != "local"
+        - slice_memory.results | selectattr('content', 'defined') | length == 4
 
     - name: Releases, newest first; the first one runs
       ansible.builtin.debug:
