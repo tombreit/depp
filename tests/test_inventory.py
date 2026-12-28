@@ -158,7 +158,9 @@ def test_parse_limits_config_accepts_a_share_or_an_amount(memory):
     assert parse_limits_config({"memory": memory}).memory == memory
 
 
-@pytest.mark.parametrize("memory", ["0%", "101%", "2", 2, "512m", "2GB", "2G\n", None])
+@pytest.mark.parametrize(
+    "memory", ["0%", "101%", "2", 2, "512m", "2GB", "2G\n", "9" * 20 + "G", None]
+)
 def test_parse_limits_config_rejects_bad_memory(memory):
     with pytest.raises(ValueError, match=r"'memory' in \[limits\]"):
         parse_limits_config({"memory": memory})
@@ -169,7 +171,9 @@ def test_parse_limits_config_turns_cpus_into_a_quota(cpus, quota):
     assert parse_limits_config({"cpus": cpus}).cpu_quota == quota
 
 
-@pytest.mark.parametrize("cpus", [0, -1, "2", True, float("nan"), float("inf")])
+@pytest.mark.parametrize(
+    "cpus", [0, -1, "2", True, float("nan"), float("inf"), 10**400]
+)
 def test_parse_limits_config_rejects_bad_cpus(cpus):
     with pytest.raises(ValueError, match=r"'cpus' in \[limits\]"):
         parse_limits_config({"cpus": cpus})

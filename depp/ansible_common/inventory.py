@@ -1,6 +1,5 @@
 """Validated project configuration and Ansible inventory generation."""
 
-import math
 import re
 import shlex
 from dataclasses import dataclass, replace
@@ -53,7 +52,8 @@ RESERVED_BUILD_ARG_PREFIX = "DEPP_"
 # Half of the host by default: enough for an app alone on it, and one that leaks
 # memory leaves the other half to Apache and the other apps.
 DEFAULT_MEMORY_LIMIT = "50%"
-MEMORY_LIMIT = re.compile(r"(100|[1-9][0-9]?)%|[1-9][0-9]*[MG]")
+# systemd ignores an amount too large for it, so the digits are bounded.
+MEMORY_LIMIT = re.compile(r"(100|[1-9][0-9]?)%|[1-9][0-9]{0,6}[MG]")
 
 # The deployment user on the host defaults to the fqdn itself (one app, one
 # user, one vhost). useradd caps names at 32 characters, so the fqdn inherits
@@ -438,7 +438,7 @@ def parse_limits_config(limits_cfg: dict[str, Any]) -> LimitsConfig:
     if cpus is not None and (
         isinstance(cpus, bool)
         or not isinstance(cpus, int | float)
-        or not 0.01 <= cpus < math.inf
+        or not 0.01 <= cpus <= 9999
     ):
         raise ValueError(
             "'cpus' in [limits] section must be a positive number, such as 1.5 "
