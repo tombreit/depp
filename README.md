@@ -733,6 +733,7 @@ that asks for dozens of slow answers at once can reach the limit too. For such a
 app, put this into [`depp/vhost.conf`](#customizing-the-apache-vhost-deppvhostconf):
 
 ```apache
+# After every other ProxyPass, as Apache takes the first that matches.
 ProxyPass / ${DEPP_BACKEND}/ max=20 acquire=100
 ```
 
@@ -764,7 +765,8 @@ fragment that `depp provision` installs verbatim and includes from inside the
 Header always set Strict-Transport-Security "max-age=31536000"
 
 # WebSockets: upgrade one path (Apache ≥ 2.4.47), leave the rest as HTTP.
-ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket
+# At most 5 at a time per Apache process, see "Limits".
+ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket max=5 acquire=100
 
 # Restate any of depp's defaults to override them: last directive wins.
 Protocols http/1.1
@@ -792,9 +794,10 @@ Things to know:
   with the trust you give the `sudo` step that installs it. It is applied only
   by `depp provision` (elevated, confirmed), never by `depp deploy`, so a
   change to it cannot ride along the unprivileged deploy path.
-- **A `ProxyPass` of yours has no limit** on requests at a time unless it sets
-  one, as in `ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket max=10
-  acquire=100` (see [Limits](#limits)).
+- **Give every `ProxyPass` of yours a `max` and an `acquire`,** as in the example
+  (see [Limits](#limits)). Without them it can take all of Apache's threads, and one
+  to `${DEPP_BACKEND}/` itself lifts the limit of the whole site: Apache keeps one
+  set of parameters per backend URL, that of the first `ProxyPass`.
 - **Only the `:443` vhost.** The `:80` vhost exists to redirect to HTTPS and to
   answer ACME challenges; there is no hook for it on purpose.
 - **depp validates only what Apache would accept but cannot mean here:** the

@@ -56,7 +56,10 @@ not listed here keeps working unchanged; the commit history has the rest.
 - **A limit on requests at a time.** From the next `depp provision` on, Apache
   passes 15 requests at a time per process to an app, about 90 with Debian's
   settings; it answers more with the 503 page. An app with many long or slow
-  requests raises it in `vhost.conf` (README, "Limits"). That page now says "Back
+  requests raises it in `vhost.conf` (README, "Limits"). Add `max=5 acquire=100` or
+  similar to each `ProxyPass` that is in your `vhost.conf` already: without it, that
+  path has no limit, and one to `${DEPP_BACKEND}/` lifts the limit of the site. That
+  page now says "Back
   in a moment" instead of "Deployment in progress".
 
 ### Worth knowing
