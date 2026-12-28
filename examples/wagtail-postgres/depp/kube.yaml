@@ -63,6 +63,10 @@ spec:
     # "wagtail-demo-app" — which is what `depp exec` targets.
     - name: app
       image: localhost/wagtail-demo:latest
+      # Out of memory, the kernel ends a process in here and not the database.
+      resources:
+        limits:
+          memory: 512Mi
       envFrom:
         - configMapRef:
             name: wagtail-demo-config

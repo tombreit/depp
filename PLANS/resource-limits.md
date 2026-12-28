@@ -43,7 +43,7 @@ cpus = 1.5          # default: no cap
 - [x] **Apache** (~+4): the cap in `apache-vhost.conf.j2` and the expected file.
   Reword `maintenance.html.j2` neutrally ("Back in a moment"), as overload now
   shows that page too.
-- [ ] **Docs**: README section on limits, including per-container
+- [x] **Docs**: README section on limits, including per-container
   `resources.limits` in `kube.yaml` (already works; use it so the app is killed
   before its database), and what is **not** covered: disk space (put `/home` on
   its own filesystem) and bandwidth. UPGRADING: an app using more than half the

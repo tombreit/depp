@@ -714,6 +714,19 @@ When an app reaches its memory limit, the kernel kills one of its processes, as
 a rule the largest, and `restartPolicy: Always` starts that container again;
 `depp status` counts the kills. A changed limit applies with the next `depp provision`, also to a running app.
 
+The largest process may be the database. To spare it, give the app's container a
+lower limit of its own in `kube.yaml`; the kernel then kills only in there:
+
+```yaml
+    - name: app
+      resources:
+        limits:
+          memory: 512Mi
+```
+
+Podman does not count swap in that limit: on a host with swap, the container
+fills the app's share of it before it is killed.
+
 A request over the limit waits 100 ms, then gets the 503 page. Requests that stay
 open, such as downloads and server-sent events, count the whole time, and a page
 that asks for dozens of slow answers at once can reach the limit too. For such an
