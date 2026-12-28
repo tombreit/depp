@@ -290,9 +290,9 @@ deployment of the same project are two config dirs (`depp/staging/`,
 depp never passes the `.env` and `backups/` next to a `depp.toml` to the image
 build, whatever the project's ignore file says: a `COPY . .` would otherwise
 bake them into a layer. That holds for every config dir in the project, not only
-the one deployed, and for everything below the project's `depp/`. Keep the rest of the config dir out as well with a
-`.containerignore`, which also covers a `podman build` by hand, and its
-secrets and backups out of git:
+the one deployed, and for everything below the project's `depp/`. Keep the rest
+of the config dir out as well with a `.containerignore`, which also covers a
+`podman build` by hand, and its secrets and backups out of git:
 
 ```txt
 # .containerignore
@@ -535,9 +535,9 @@ The snapshot holds the ConfigMap, so release directories are owner-only
 
 ### Updating base and sidecar images
 
-Podman pulls an image only when it is missing, so a tag like `caddy:2-alpine`
-stays at the version first pulled, without later security fixes. Pull it again
-from time to time:
+Podman pulls a tag like `caddy:2-alpine` only when it is missing, so it stays at
+the version first pulled, without later security fixes. Pull it again from time
+to time:
 
 ```bash
 # The Containerfile's base image: on the machine that builds
