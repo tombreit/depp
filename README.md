@@ -593,6 +593,41 @@ uses the local one when the registry cannot be reached. So deploy from time to
 time, also without a change of your own: the same commit on a new base image is a
 new release. To stay on one version, name an exact tag or a digest in `FROM`.
 
+**A language runtime**, such as Node, is part of the app's own image, so only a
+deploy renews it. For nightly updates, run the official image instead and let an
+init container copy the code out of the app's image:
+
+```yaml
+metadata:
+  name: myapp
+  annotations:
+    io.containers.autoupdate/app: registry
+spec:
+  restartPolicy: Always
+  initContainers:
+    - name: code
+      image: localhost/myapp:latest
+      command: [cp, -r, /app/., /code]
+      volumeMounts:
+        - name: code
+          mountPath: /code
+  containers:
+    - name: app
+      image: docker.io/library/node:24-trixie-slim
+      command: [node, server.js]
+      workingDir: /app
+      volumeMounts:
+        - name: code
+          mountPath: /app
+          readOnly: true
+  volumes:
+    - name: code
+      emptyDir: {}
+```
+
+Build the app's image `FROM` the same tag, so that compiled dependencies fit, and
+keep everything the app needs below `/app`: nothing else is copied.
+
 ### `depp rollback`
 
 Puts back an earlier release: its image becomes `:latest` again, its

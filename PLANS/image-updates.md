@@ -51,7 +51,7 @@ Each step is one commit, with its tests, README and UPGRADING text.
 - [x] **Base image** (~+3 YAML): `--pull=newer` in the build's `extra_args` in
   `deploy.yml`. UPGRADING: the first deploy may rebuild everything and transfer
   more; to hold a version, name an exact tag or digest in `FROM`.
-- [ ] **README**: rewrite "Updating base and sidecar images":
+- [x] **README**: rewrite "Updating base and sidecar images":
   - the annotation, when updates run (around midnight, each one restarts the
     pod), how to run one now, and the health check limit
   - the manual way, for those who don't want unattended updates
