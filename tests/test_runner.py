@@ -13,11 +13,11 @@ from depp.ansible_common import runner
 
 
 class VarsLoader(yaml.SafeLoader):
-    """Reads the files depp writes for Ansible; !unsafe strings as strings."""
+    """Reads the files depp writes for Ansible, tagged !unsafe as a whole."""
 
 
 VarsLoader.add_constructor(
-    "!unsafe", lambda loader, node: loader.construct_scalar(node)
+    "!unsafe", lambda loader, node: loader.construct_mapping(node, deep=True)
 )
 
 

@@ -29,36 +29,17 @@ _ANSIBLE_CONFIG_PATH = Path(__file__).resolve().parent / "ansible.cfg"
 _CALLBACK_DIR = Path(__file__).resolve().parent.parent / "ansible_callback"
 
 
-class _Verbatim(str):
-    """A string Ansible passes on as it is, tagged ``!unsafe`` in YAML."""
-
-
-class _VarsDumper(yaml.SafeDumper):
-    pass
-
-
-_VarsDumper.add_representer(
-    _Verbatim, lambda dumper, value: dumper.represent_scalar("!unsafe", str(value))
-)
-
-
-def _verbatim(value: Any) -> Any:
-    """``value`` with every string in it, dictionary keys aside, kept verbatim.
+def _write_vars(path: Path, data: dict[str, Any]) -> None:
+    """Write variables for Ansible, with every value in them kept verbatim.
 
     Ansible renders each string it is given as a Jinja template, so ``{{ … }}``
     in one would run on the control node and ``{# … #}`` would vanish. What
     depp passes is data, never a template: depp.toml, .env, ``$DEPP_ACTOR``.
+    One ``!unsafe`` covers all below it. On a single string it would also drop
+    the quotes, and ``"0123456"`` would become a number.
     """
-    if isinstance(value, dict):
-        return {key: _verbatim(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_verbatim(item) for item in value]
-    return _Verbatim(value) if isinstance(value, str) else value
-
-
-def _write_vars(path: Path, data: dict[str, Any]) -> None:
-    text = yaml.dump(_verbatim(data), Dumper=_VarsDumper, default_flow_style=False)
-    path.write_text(text, encoding="utf-8")
+    text = yaml.safe_dump(data, default_flow_style=False)
+    path.write_text(f"--- !unsafe\n{text}", encoding="utf-8")
 
 
 def ansible_env() -> dict[str, str]:

@@ -148,6 +148,24 @@ def test_values_reach_the_task_verbatim(tmp_path):
     assert rendered.splitlines() == [value] * 4
 
 
+def test_strings_stay_strings(tmp_path):
+    # Ansible ignores the quotes of a string that is itself tagged !unsafe:
+    # `depp rollback --to 0123456` then looked for 42798.
+    values = {
+        "strings": ["0123456", "1.10", "on", "null", "", "12:30:45", "2026-12-28"],
+        "others": [810, True, None],
+    }
+
+    rendered = run_locally(
+        tmp_path,
+        "{{ [host_value, extra_value] | to_json }}",
+        {"host_value": values},
+        extra_vars={"extra_value": values},
+    )
+
+    assert json.loads(rendered) == [values, values]
+
+
 def test_vars_next_to_the_temporary_directory_are_not_loaded(tmp_path, monkeypatch):
     # Ansible loads host_vars/ and group_vars/ from the inventory's directory,
     # and they win over the inventory. In the shared /tmp, any local user could
