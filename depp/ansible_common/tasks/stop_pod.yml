@@ -1,0 +1,21 @@
+---
+# Stop the pod to work on its volumes, and nothing else may start it meanwhile.
+#
+# Imported by restore and reset; restart_and_check.yml starts it again. Needs,
+# from the inventory:
+#   app_name — names the systemd user unit
+
+# First: an update that is running restarts the pod once it has pulled an image,
+# and a database would start on files that are being replaced. One that begins
+# later finds no running container. The timer stays on, for the next night.
+- name: End a nightly image update that is running
+  ansible.builtin.systemd_service:
+    name: podman-auto-update.service
+    scope: user
+    state: stopped
+
+- name: "Stop the pod: {{ app_name ~ '.service' }}"
+  ansible.builtin.systemd_service:
+    name: "{{ app_name }}"
+    scope: user
+    state: stopped

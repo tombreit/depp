@@ -36,7 +36,6 @@
 
   vars:
     ansible_python_interpreter: auto_silent
-    service_name: "{{ app_name }}"
 
   tasks:
     - name: Gather info on the volumes to restore
@@ -47,11 +46,8 @@
       loop_control:
         label: "{{ item }}"
 
-    - name: "Stop the pod: {{ service_name ~ '.service' }}"
-      ansible.builtin.systemd_service:
-        name: "{{ service_name }}"
-        scope: user
-        state: stopped
+    - name: Stop the pod
+      ansible.builtin.import_tasks: ../ansible_common/tasks/stop_pod.yml
 
     - name: "Restore each volume from {{ restore_path }}"
       ansible.posix.synchronize:

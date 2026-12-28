@@ -13,6 +13,7 @@ import pytest
 import yaml
 
 import depp
+from tests.playbook_tasks import PACKAGE, all_tasks
 
 PLAYBOOKS = Path(depp.__file__).parent / "ansible_backup"
 UNSHARE_RSYNC = "podman unshare rsync"
@@ -94,16 +95,32 @@ def test_reset_lists_and_deletes_inside_the_user_namespace():
 def test_reset_deletes_only_while_the_pod_is_stopped():
     tasks = _tasks("reset.yml")
     names = [task.get("name") for task in tasks]
-    stop = tasks[
-        names.index("Stop the pod before deleting: {{ app_name ~ '.service' }}")
-    ]
+    stop = tasks[names.index("Stop the pod before deleting")]
     restart = tasks[names.index("Restart the pod and wait until the app serves")]
 
-    assert stop["ansible.builtin.systemd_service"]["state"] == "stopped"
+    assert stop["ansible.builtin.import_tasks"].endswith("stop_pod.yml")
     assert stop["when"] == restart["when"] == "do_delete | bool"
     assert restart["ansible.builtin.import_tasks"].endswith("restart_and_check.yml")
     assert (
-        names.index("Stop the pod before deleting: {{ app_name ~ '.service' }}")
+        names.index("Stop the pod before deleting")
         < names.index("Delete all contents of each volume")
         < names.index("Restart the pod and wait until the app serves")
     )
+
+
+def test_no_image_update_starts_the_pod_while_its_volumes_change():
+    # podman auto-update restarts the pod after its pull, also a pod that was
+    # stopped meanwhile: a database would start on half-restored files.
+    stops = [
+        task["ansible.builtin.systemd_service"]
+        for task in all_tasks(PACKAGE / "ansible_common" / "tasks" / "stop_pod.yml")
+    ]
+
+    assert [(stop["name"], stop["state"]) for stop in stops] == [
+        ("podman-auto-update.service", "stopped"),
+        ("{{ app_name }}", "stopped"),
+    ]
+    for playbook in ("restore.yml", "reset.yml"):
+        names = str(_tasks(playbook))
+        assert "tasks/stop_pod.yml" in names
+        assert "systemd_service" not in names
