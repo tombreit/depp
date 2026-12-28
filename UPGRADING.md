@@ -74,9 +74,9 @@ not listed here keeps working unchanged; the commit history has the rest.
   each such line. A line that ends in `!` stays as it is.
 - **Nightly image updates.** From the next `depp deploy` on, Podman looks for newer
   images of these containers in `kube.yaml` every night, and restarts the pod when it
-  finds one, a database in it included: `caddy`, `debian`, `nginx`, `node` and
-  `python` with a version in the tag, and `postgres` with version and system
-  (`docker.io/library/postgres:18-alpine`). Before, they stayed at the version first
+  finds one, a database in it included: `caddy`, `nginx`, `node` and `python` with a
+  version in the tag, `debian` with a version or codename, and `postgres` with
+  version and system (`docker.io/library/postgres:18-alpine`). Before, they stayed at the version first
   pulled. To leave a container alone, set the Pod annotation
   `io.containers.autoupdate/<container>: disabled`. The deployment summary lists
   what is updated and which public images are not: update those by hand, or opt them

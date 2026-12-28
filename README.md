@@ -557,7 +557,8 @@ These official images of Docker Hub are, with their full name, such as
 
 | Image | Tag |
 | --- | --- |
-| `caddy`, `debian`, `nginx`, `node`, `python` | starts with a version: `caddy:2-alpine`, `debian:13-slim` |
+| `caddy`, `nginx`, `node`, `python` | starts with a version: `caddy:2-alpine` |
+| `debian` | version or codename: `debian:13-slim`, `debian:trixie-slim`, not `stable` |
 | `postgres` | names version and system: `postgres:18-alpine`, `postgres:18-trixie` |
 
 The tag is the limit: `postgres:18-alpine` gets later 18 releases, never 19.
