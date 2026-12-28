@@ -62,6 +62,15 @@
       ansible.builtin.debug:
         msg: "Rolling back from {{ 'the failed release' if failed_release.stat.exists else release_names[-1] }} to {{ target_name }}"
 
+    # Until it serves, and for good if it never does: what runs then is no
+    # recorded release, and the next rollback must not skip the newest one.
+    # record_release.yml removes the mark.
+    - name: "Mark the release as failed until it serves: {{ target_name }}"
+      ansible.builtin.copy:
+        content: "{{ target_name }}\n"
+        dest: "{{ remote_config_dir }}/failed-release"
+        mode: "0600"
+
     - name: Put back the earlier release
       ansible.builtin.import_tasks: ../ansible_common/tasks/restore_release.yml
       vars:

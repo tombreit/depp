@@ -82,7 +82,7 @@
         msg: "{{ kept_failed + (names or ['none recorded']) }}"
       vars:
         names: "{{ (recorded_releases.files | default([])) | map(attribute='path') | map('basename') | sort | reverse | list }}"
-        kept_failed: "{{ ['a release that failed its health check, not recorded (see the history)'] if failed_release.stat.exists else [] }}"
+        kept_failed: "{{ ['a release that failed its health check, so it is not recorded'] if failed_release.stat.exists else [] }}"
 
     - name: History, last 10 lines
       ansible.builtin.debug:

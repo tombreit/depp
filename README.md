@@ -477,7 +477,9 @@ what they logged stays in the user journal only when podman logs to journald.
 diagnosis;
 [`depp rollback`](#depp-rollback) then puts the previous one back in seconds.
 A file `~/config/<app>/failed-release` marks this state on the host until a
-rollback or a deploy ends it.
+rollback or a deploy ends it. A rollback to a release that fails its health
+check leaves the same mark, and the next `depp rollback` puts back the newest
+recorded release.
 The very first deploy with a depp that records releases has nothing to roll
 back to and leaves a failed release in place.
 
@@ -1125,7 +1127,7 @@ After deployment, files are placed as:
   kube.yaml                      # Copied from depp/kube.yaml
   configmap.yaml                 # Rendered from depp/.env, injected via --configmap
   history.log                    # One line per deploy, never pruned
-  failed-release                 # Only while a failed release is kept running
+  failed-release                 # Only while a release runs that failed its check
   releases/<time>-<version>/     # The five newest releases (see Releases)
 podman volume (myapp-private)/   # A named volume declared in kube.yaml
 podman volume (myapp-media)/     # Another named volume declared in kube.yaml

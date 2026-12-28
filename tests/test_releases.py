@@ -13,6 +13,7 @@ from tests.playbook_tasks import PACKAGE, all_tasks
 
 TASKS = PACKAGE / "ansible_common" / "tasks"
 DEPLOY = PACKAGE / "ansible_deploy" / "deploy.yml"
+ROLLBACK = PACKAGE / "ansible_deploy" / "rollback.yml"
 LOCALHOST = {
     "all": {
         "hosts": {
@@ -259,7 +260,7 @@ def rollback_check(tmp_path, monkeypatch, capfd, names, rollback_to=""):
         }
     }
     rc = runner.run_ansible_playbook(
-        playbook_path=PACKAGE / "ansible_deploy" / "rollback.yml",
+        playbook_path=ROLLBACK,
         inventory=inventory,
         extra_vars={
             "rollback_to": rollback_to,
@@ -419,6 +420,22 @@ def test_rollback_after_a_kept_failed_release(
 
     assert rc == 0, out
     assert f"Rolling back from the failed release to {target}" in out
+
+
+def test_the_failed_mark_stays_until_another_release_serves():
+    # A rollback that fails its health check as well leaves a release running
+    # that is not recorded. Without the mark, the next `depp rollback` would
+    # skip the last good release.
+    def position(tasks, text):
+        return next(i for i, task in enumerate(tasks) if text in str(task))
+
+    rollback = yaml.safe_load(ROLLBACK.read_text())[0]["tasks"]
+    mark = position(rollback, "'dest': '{{ remote_config_dir }}/failed-release'")
+    assert mark < position(rollback, "restore_release.yml")
+    rescue = yaml.safe_load((TASKS / "rollback_failed_release.yml").read_text())
+    forget = position(rescue, "'state': 'absent'")
+    assert forget > position(rescue, "restart_and_check.yml")
+    assert "failed-release" not in (TASKS / "restore_release.yml").read_text()
 
 
 def test_a_new_release_replaces_the_kept_failed_one(
