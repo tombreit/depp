@@ -14,6 +14,12 @@ from pathlib import Path
 # Case-insensitive, like Apache's own parser.
 FORBIDDEN_SECTIONS = re.compile(r"<\s*/?\s*(VirtualHost|MDomainSet)\b", re.IGNORECASE)
 
+# `ProxyPass … !` proxies nothing, and the members of a balancer have limits of
+# their own.
+PROXY_PASS = re.compile(
+    r"^\s*ProxyPass(?:Match)?\s(?!.*(?:\s!\s*$|balancer://)).*", re.IGNORECASE | re.M
+)
+
 
 class VhostSnippetError(ValueError):
     """The vhost snippet cannot be installed as is."""
@@ -44,3 +50,17 @@ def validate_vhost_snippet(path: Path) -> None:
             f"{path} contains <{match.group(1)}>: the snippet is spliced inside "
             "depp's <VirtualHost *:443> and must not open or close one itself"
         )
+
+
+def unlimited_proxy_passes(path: Path) -> list[str]:
+    """The ProxyPass lines that let requests take all of Apache's threads.
+
+    Without ``max``, nothing limits the requests at a time; without ``acquire``,
+    those over the limit wait, and hold their threads, for as long as it takes.
+    """
+    text = path.read_text(encoding="utf-8").replace("\\\n", " ")
+    return [
+        " ".join(line.split())
+        for line in PROXY_PASS.findall(text)
+        if not (re.search(r"\bmax=", line) and re.search(r"\bacquire=", line))
+    ]

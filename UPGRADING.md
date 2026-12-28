@@ -56,11 +56,22 @@ not listed here keeps working unchanged; the commit history has the rest.
 - **A limit on requests at a time.** From the next `depp provision` on, Apache
   passes 15 requests at a time per process to an app, about 90 with Debian's
   settings; it answers more with the 503 page. An app with many long or slow
-  requests raises it in `vhost.conf` (README, "Limits"). Add `max=5 acquire=100` or
-  similar to each `ProxyPass` that is in your `vhost.conf` already: without it, that
-  path has no limit, and one to `${DEPP_BACKEND}/` lifts the limit of the site. That
-  page now says "Back
-  in a moment" instead of "Deployment in progress".
+  requests raises it in `vhost.conf` (README, "Limits"). That page now says "Back in
+  a moment" instead of "Deployment in progress".
+- **Every `ProxyPass` in your `vhost.conf` needs a limit of its own.** Add `max` and
+  `acquire` to each of them before the next `depp provision`:
+
+  ```apache
+  # before
+  ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket
+  # after: at most 5 requests at a time per Apache process
+  ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket max=5 acquire=100
+  ```
+
+  A line without them still works, but its path can take all of Apache's threads
+  from the other sites on the host, and one to `${DEPP_BACKEND}/` itself also lifts
+  the new limit of the whole site. `depp provision` and `depp doctor` warn about
+  each such line. A line that ends in `!` stays as it is.
 
 ### Worth knowing
 

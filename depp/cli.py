@@ -71,7 +71,11 @@ from depp.manifest import (
     parse_kube_manifest,
     validate_deploy_manifest,
 )
-from depp.vhost import VhostSnippetError, validate_vhost_snippet
+from depp.vhost import (
+    VhostSnippetError,
+    unlimited_proxy_passes,
+    validate_vhost_snippet,
+)
 
 EXIT_SUCCESS = 0
 EXIT_ERROR = 1
@@ -319,6 +323,17 @@ def require_confirmation_input(*, skip: bool) -> None:
 # ---------------------------------------------------------------------------
 
 
+def check_vhost_snippet(snippet: Path) -> None:
+    """Raise VhostSnippetError on an unusable vhost.conf; warn of missing limits."""
+    validate_vhost_snippet(snippet)
+    for line in unlimited_proxy_passes(snippet):
+        log.warn(
+            f"{snippet.name}: '{line}' can take all of Apache's threads from the "
+            "other sites on the host. Add a limit to that line, such as "
+            "max=5 acquire=100 (UPGRADING.md)."
+        )
+
+
 def apache_snippet_path(fqdn: str) -> str:
     """Where provision.yml installs the project's vhost.conf; mirrors its play vars."""
     return f"/etc/apache2/depp/{fqdn}.vhost.conf"
@@ -345,7 +360,7 @@ def run_provisioning(args: argparse.Namespace) -> int:
     snippet = config.vhost_snippet
     if snippet.exists():
         try:
-            validate_vhost_snippet(snippet)
+            check_vhost_snippet(snippet)
         except VhostSnippetError as error:
             log.error(str(error))
             return EXIT_ERROR
@@ -1140,7 +1155,7 @@ def run_doctor(args: argparse.Namespace) -> int:
     snippet = config.vhost_snippet
     if snippet.exists():
         try:
-            validate_vhost_snippet(snippet)
+            check_vhost_snippet(snippet)
         except VhostSnippetError as error:
             log.error(str(error))
             return EXIT_ERROR

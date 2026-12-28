@@ -135,6 +135,18 @@ def test_provisioning_rejects_snippet_opening_a_vhost(tmp_path, monkeypatch, cap
     assert "VirtualHost" in capsys.readouterr().err
 
 
+def test_provisioning_names_a_proxypass_without_a_limit(tmp_path, monkeypatch, capsys):
+    toml_path, _config, captured = prepare_provisioning(monkeypatch, tmp_path)
+    write_snippet(tmp_path, "ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket\n")
+
+    assert cli.run_provisioning(provision_args(toml_path)) == 0
+
+    assert "vhost_extra_src" in captured["extra_vars"]
+    err = capsys.readouterr().err
+    assert "'ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket'" in err
+    assert "max=5 acquire=100" in err
+
+
 def test_provisioning_names_the_limits(tmp_path, monkeypatch, capsys):
     data = {"limits": {"memory": "2G", "cpus": 1.5}}
     toml_path, _config, _captured = prepare_provisioning(monkeypatch, tmp_path, data)

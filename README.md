@@ -801,6 +801,7 @@ Things to know:
   (see [Limits](#limits)). Without them it can take all of Apache's threads, and one
   to `${DEPP_BACKEND}/` itself lifts the limit of the whole site: Apache keeps one
   set of parameters per backend URL, that of the first `ProxyPass`.
+  `depp provision` and `depp doctor` warn about such a line.
 - **Only the `:443` vhost.** The `:80` vhost exists to redirect to HTTPS and to
   answer ACME challenges; there is no hook for it on purpose.
 - **depp validates only what Apache would accept but cannot mean here:** the
