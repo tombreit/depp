@@ -474,7 +474,7 @@ possible and makes it graceful:
 - **Image is preloaded.** The image is built, transferred, loaded, and tagged
   `:latest` *before* the pod is restarted, so no pull or transfer happens inside
   the window.
-- **A clean "deployment in progress" page** is served during the gap. Host Apache
+- **A clean "back in a moment" page** is served during the gap. Host Apache
   (which stays up across deploys) returns a branded page with `Retry-After: 5`
   via `ErrorDocument 503` instead of a raw proxy error, so browsers and uptime
   monitors see an intentional, retryable state. The page is provisioned to
@@ -700,18 +700,31 @@ provision looks for.
 #### Limits
 
 Every app has a Linux user of its own, and `depp provision` limits what that
-user may take, so that an app that leaks memory does not take the other sites
-on the host down with it:
+user and its site may take, so that an app that leaks memory or is flooded with
+requests does not take the other sites on the host down with it:
 
 | What | Limit | To change it |
 | --- | --- | --- |
 | Memory | half of the host's | `[limits] memory`: a share (`"75%"`) or an amount (`"512M"`, `"2G"`) |
 | Swap | half of the host's | not configurable |
 | CPU | none: apps that compete for it get equal shares | `[limits] cpus`, such as `1.5` |
+| Requests at a time | 15 per Apache process: about 90 with Debian's settings, of 150 for all sites | `ProxyPass` in `depp/vhost.conf` |
 
 When an app reaches its memory limit, the kernel kills one of its processes, as
 a rule the largest, and `restartPolicy: Always` starts that container again;
 `depp status` counts the kills. A changed limit applies with the next `depp provision`, also to a running app.
+
+A request over the limit waits 100 ms, then gets the 503 page. Requests that stay
+open, such as downloads and server-sent events, count the whole time, and a page
+that asks for dozens of slow answers at once can reach the limit too. For such an
+app, put this into [`depp/vhost.conf`](#customizing-the-apache-vhost-deppvhostconf):
+
+```apache
+ProxyPass / ${DEPP_BACKEND}/ max=20 acquire=100
+```
+
+Leave some of the 25 threads of each process to the other sites, and keep the wait
+short: the waiting requests hold threads as well.
 
 **Not limited:** disk space (a file system of its own for `/home` keeps full
 volumes away from the rest of the host) and network bandwidth. A pod deployed
@@ -765,6 +778,9 @@ Things to know:
   with the trust you give the `sudo` step that installs it. It is applied only
   by `depp provision` (elevated, confirmed), never by `depp deploy`, so a
   change to it cannot ride along the unprivileged deploy path.
+- **A `ProxyPass` of yours has no limit** on requests at a time unless it sets
+  one, as in `ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket max=10
+  acquire=100` (see [Limits](#limits)).
 - **Only the `:443` vhost.** The `:80` vhost exists to redirect to HTTPS and to
   answer ACME challenges; there is no hook for it on purpose.
 - **depp validates only what Apache would accept but cannot mean here:** the
@@ -1246,7 +1262,7 @@ Provisioning (as root) additionally writes:
 /etc/systemd/system/user-<uid>.slice.d/50-depp.conf  # The app's limits
 /etc/apache2/sites-available/<fqdn>.conf   # Generated vhost (enabled via sites-enabled)
 /etc/apache2/depp/<fqdn>.vhost.conf        # Copy of depp/vhost.conf, when present
-/var/www/depp/maintenance.html             # Page served while the pod restarts
+/var/www/depp/maintenance.html             # Page served while the pod restarts or is busy
 ```
 
 ## Design Principles

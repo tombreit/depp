@@ -26,7 +26,7 @@ cpus = 1.5          # default: no cap
 | No default CPU cap | The kernel already shares CPU equally between users (weight 100 each); a cap only wastes idle CPU. |
 | No process limit from depp | Debian already caps a user at 33 % of the host's tasks. |
 | Names `memory` and `cpus` | The same as Compose and Kamal. |
-| Apache `max=15 acquire=100` on depp's ProxyPass | About 90 of Debian's 150 threads per app; beyond that an immediate 503. A project restates ProxyPass in `vhost.conf` to change it. |
+| Apache `max=15 acquire=100` on depp's ProxyPass | About 90 of Debian's 150 threads per app; beyond that a 503. Measured: a wait of 10 ms refuses 9 of the 60 requests of one page over HTTP/2, one of 300 ms lets a flood of site A take site B down again. A project restates ProxyPass in `vhost.conf` to change it. |
 
 
 ## Steps
@@ -40,7 +40,7 @@ cpus = 1.5          # default: no cap
   `tests/expected/`. Must work in `--check`, where a new user has no uid yet.
 - [x] **Status** (~+20 YAML): memory now, peak and limit, plus the number of OOM
   kills. Otherwise a killed app only shows up as an unexplained restart.
-- [ ] **Apache** (~+4): the cap in `apache-vhost.conf.j2` and the expected file.
+- [x] **Apache** (~+4): the cap in `apache-vhost.conf.j2` and the expected file.
   Reword `maintenance.html.j2` neutrally ("Back in a moment"), as overload now
   shows that page too.
 - [ ] **Docs**: README section on limits, including per-container

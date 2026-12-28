@@ -3,9 +3,9 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <!-- Auto-retry: the pod is only down for the brief deploy cutover. -->
+    <!-- Auto-retry: the pod restarts during a deploy, or is busy. -->
     <meta http-equiv="refresh" content="5">
-    <title>Deployment in progress</title>
+    <title>Back in a moment</title>
     <style>
         body {
             font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -39,8 +39,8 @@
 <body>
     <main>
         <div class="spinner" role="status" aria-label="Loading"></div>
-        <h1>Deployment in progress</h1>
-        <p>We're rolling out a new version and will be back in a moment.
+        <h1>Back in a moment</h1>
+        <p>This site is being updated or is very busy.
            This page refreshes automatically.</p>
     </main>
 </body>

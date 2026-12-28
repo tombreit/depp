@@ -76,9 +76,10 @@ Define DEPP_BACKEND http://127.0.0.1:{{ host_loopback_port }}
     ProxyPreserveHost On
 
     # During a deploy the pod is briefly down (single-pod model: stop-then-start),
-    # so the backend is unreachable and mod_proxy returns 503. Serve a clean
-    # "deployment in progress" page with Retry-After instead of the raw proxy
-    # error. The page is served locally, so it must be excluded from the proxy.
+    # so the backend is unreachable and mod_proxy returns 503, as it does when the
+    # app has too many requests at a time. Serve a clean "back in a moment" page
+    # with Retry-After instead of the raw proxy error. The page is served locally,
+    # so it must be excluded from the proxy.
     ProxyPass /__depp_maintenance.html !
     Alias /__depp_maintenance.html /var/www/depp/maintenance.html
     <Directory "/var/www/depp">
@@ -121,7 +122,12 @@ Define DEPP_BACKEND http://127.0.0.1:{{ host_loopback_port }}
     # localhost. 127.0.0.1 forces IPv4 (Apache resolves "localhost" to [::1]).
     # Last on purpose: ProxyPass directives match in order, so the maintenance
     # exclusion above and any project ProxyPass must come before this one.
-    ProxyPass / "http://127.0.0.1:{{ host_loopback_port }}/"
+    # max: requests to the app at a time, per Apache process, of its 25 threads.
+    # Without it, an app that hangs or is flooded takes them all, and every site on
+    # the host stops answering. Further requests wait 100 ms, then get the 503 page:
+    # a shorter wait refuses parts of an ordinary page, which HTTP/2 sends to one
+    # process, and a longer one holds up the threads of the other sites.
+    ProxyPass / "http://127.0.0.1:{{ host_loopback_port }}/" max=15 acquire=100
     ProxyPassReverse / "http://127.0.0.1:{{ host_loopback_port }}/"
 </VirtualHost>
 

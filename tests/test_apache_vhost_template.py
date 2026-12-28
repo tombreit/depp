@@ -110,7 +110,10 @@ def test_host_is_preserved_to_the_backend():
 
 def test_loopback_port_is_templated_into_the_proxy():
     conf = render(host_loopback_port=9123)
-    assert 'ProxyPass / "http://127.0.0.1:9123/"' in directives(conf, "ProxyPass")
+    # Capped, so that one app cannot take all of Apache's threads.
+    assert 'ProxyPass / "http://127.0.0.1:9123/" max=15 acquire=100' in directives(
+        conf, "ProxyPass"
+    )
 
 
 def test_external_account_binding_is_optional():
