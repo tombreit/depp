@@ -21,8 +21,8 @@ involved: the image is transferred directly.
   the directory holding `depp.toml` (`depp/` in the project by convention, or
   anywhere, named with `-c`; the required `project_root` names the build
   context, never the config dir itself; see `depp/layout.py`). An optional
-  `vhost.conf` there is root-parsed Apache config installed by `provision`. depp generates only the systemd unit and
-  the Apache vhost, from Jinja2 templates pinned by expected renders in
+  `vhost.conf` there is root-parsed Apache config installed by `provision`. depp generates only the systemd unit,
+  the Apache vhost and the drop-in with the app's limits, from Jinja2 templates pinned by expected renders in
   `tests/expected/`.
 - depp has few users, so breaking changes are allowed when UPGRADING.md
   documents them and depp itself names the fix (an error or notice that says

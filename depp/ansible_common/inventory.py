@@ -1,5 +1,6 @@
 """Validated project configuration and Ansible inventory generation."""
 
+import math
 import re
 import shlex
 from dataclasses import dataclass, replace
@@ -49,6 +50,11 @@ BUILD_ARG_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 RESERVED_BUILD_ARGS = frozenset({"VERSION", "COMMIT"})
 RESERVED_BUILD_ARG_PREFIX = "DEPP_"
 
+# Half of the host by default: enough for an app alone on it, and one that leaks
+# memory leaves the other half to Apache and the other apps.
+DEFAULT_MEMORY_LIMIT = "50%"
+MEMORY_LIMIT = re.compile(r"(100|[1-9][0-9]?)%|[1-9][0-9]*[MG]")
+
 # The deployment user on the host defaults to the fqdn itself (one app, one
 # user, one vhost). useradd caps names at 32 characters, so the fqdn inherits
 # that cap unless [host] user names the account explicitly.
@@ -96,6 +102,13 @@ class BuildConfig:
 
 
 @dataclass(frozen=True)
+class LimitsConfig:
+    # What the app's user may take from the host, as systemd writes it.
+    memory: str
+    cpu_quota: str | None
+
+
+@dataclass(frozen=True)
 class DeppConfig:
     source_path: Path
     # The directory of depp.toml, where kube.yaml, .env and vhost.conf live;
@@ -109,6 +122,7 @@ class DeppConfig:
     # by the CLI so a legacy depp.toml keeps working while saying what to rename.
     deprecations: tuple[str, ...] = ()
     build: BuildConfig = BuildConfig()
+    limits: LimitsConfig = LimitsConfig(DEFAULT_MEMORY_LIMIT, None)
 
     @classmethod
     def from_mapping(cls, source_path: Path, data: dict[str, Any]) -> "DeppConfig":
@@ -116,12 +130,15 @@ class DeppConfig:
         source_path = source_path.parent.resolve() / source_path.name
         if not isinstance(data, dict):
             raise ValueError("depp.toml root must be a table")
-        _reject_unknown(data, {"app", "host", "acme", "deploy", "build"}, "depp.toml")
+        _reject_unknown(
+            data, {"app", "host", "acme", "deploy", "build", "limits"}, "depp.toml"
+        )
         host_data = _table(data, "host")
         app_data = _table(data, "app")
         acme_data = _table(data, "acme")
         deploy_data = _table(data, "deploy", required=False)
         build_data = _table(data, "build", required=False)
+        limits_data = _table(data, "limits", required=False)
         _reject_unknown(
             app_data,
             {"name", "project_root", "image_name", "containerfile", "listen_port"},
@@ -139,6 +156,7 @@ class DeppConfig:
         )
         _reject_unknown(deploy_data, {"health_path", "health_timeout"}, "[deploy]")
         _reject_unknown(build_data, {"args"}, "[build]")
+        _reject_unknown(limits_data, {"memory", "cpus"}, "[limits]")
 
         user = parse_host_user(host_data)
         fqdn = parse_host_fqdn(
@@ -193,6 +211,7 @@ class DeppConfig:
             deploy=DeployConfig(**deploy_values),
             deprecations=tuple(deprecations),
             build=BuildConfig(args=parse_build_args(build_data)),
+            limits=parse_limits_config(limits_data),
         )
 
     @property
@@ -398,6 +417,36 @@ def parse_deploy_config(deploy_cfg: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def parse_limits_config(limits_cfg: dict[str, Any]) -> LimitsConfig:
+    """Parse the optional [limits] section from TOML.
+
+    Applied to the deployment user as a whole, so to everything the app runs.
+
+    Optional:
+        memory  — a share of the host's memory ("50%", the default) or an amount
+                  with a unit ("512M", "2G").
+        cpus    — how many CPUs' worth of time, e.g. 1.5 (default: no cap).
+    """
+    memory = limits_cfg.get("memory", DEFAULT_MEMORY_LIMIT)
+    if not isinstance(memory, str) or not MEMORY_LIMIT.fullmatch(memory):
+        raise ValueError(
+            "'memory' in [limits] section must be a share of the host's memory from "
+            f'"1%" to "100%", or an amount such as "512M" or "2G" (got {memory!r}).'
+        )
+
+    cpus = limits_cfg.get("cpus")
+    if cpus is not None and (
+        isinstance(cpus, bool)
+        or not isinstance(cpus, int | float)
+        or not 0.01 <= cpus < math.inf
+    ):
+        raise ValueError(
+            "'cpus' in [limits] section must be a positive number, such as 1.5 "
+            f"(got {cpus!r})."
+        )
+    return LimitsConfig(memory, None if cpus is None else f"{cpus:.0%}")
+
+
 def parse_build_args(build_cfg: dict[str, Any]) -> tuple[tuple[str, str], ...]:
     """Parse the optional [build.args] table from TOML.
 
@@ -593,6 +642,8 @@ def build_provisioning_inventory(
         "app_name": config.app.name,
         "host_loopback_port": config.host.loopback_port,
         "server_aliases": list(config.host.server_aliases),
+        "limit_memory": config.limits.memory,
+        "limit_cpu_quota": config.limits.cpu_quota,
         "acme_contact_email": config.acme.contact_email,
         "acme_certificate_authority": config.acme.certificate_authority,
         "acme_external_account_binding": config.acme.external_account_binding,

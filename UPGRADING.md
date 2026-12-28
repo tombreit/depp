@@ -49,6 +49,10 @@ not listed here keeps working unchanged; the commit history has the rest.
   proxy that trusts private ranges keeps working, one that names the old
   address must change. Containers of a pod still meet on `127.0.0.1`, and
   `host.containers.internal` still names the host.
+- **A memory limit.** The next `depp provision` limits each app to half of the
+  host's memory and half of its swap. An app that needs more is killed and
+  restarted: set `memory` in the new `[limits]` section of `depp.toml` before that
+  provision (`"100%"` for no limit in effect). README, "Limits", has the rest.
 
 ### Worth knowing
 

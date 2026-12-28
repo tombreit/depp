@@ -23,6 +23,7 @@ systemd service unit from a bundled template.
 - Per-project Apache directives (IP allow-lists, HSTS, WebSockets) via an
   optional `depp/vhost.conf`
 - Systemd integration via a generated service unit
+- A memory limit per app, so that one app cannot take the host from the others
 - Backup and restore of named podman volumes
 
 ## Quick Start
@@ -124,6 +125,11 @@ contact_email = "admin@example.com"  # Required for Apache mod_md.
 certificate_authority = "https://acme-staging-v02.api.letsencrypt.org/directory"
 # Secret; prefer the operator config instead of committing it here.
 # external_account_binding = "kid hmac"
+
+# Optional. What the app may take from the host, see "Limits".
+# [limits]
+# memory = "50%"  # The default. Or an amount: "512M", "2G".
+# cpus = 1.5      # Default: no cap.
 
 # Optional. Values for the image build, see "Build args" below.
 # [build.args]
@@ -661,13 +667,14 @@ not remember which ones failed earlier. Two things a rollback does not do:
    generated vhost records it (`Define DEPP_USER`), and a later run naming a
    different user is refused. So is an account that exists already and is not
    this site's, such as an administrator's: depp would lock its password
-3. Enables systemd lingering
-4. Installs Apache, ensures it is running, and writes the vhost for `fqdn`.
+3. Limits what that user may take from the host (see [Limits](#limits))
+4. Enables systemd lingering
+5. Installs Apache, ensures it is running, and writes the vhost for `fqdn`.
    A `loopback_port` that another site on the host proxies to is refused
-5. Installs the project's `depp/vhost.conf`, when present, to
+6. Installs the project's `depp/vhost.conf`, when present, to
    `/etc/apache2/depp/<fqdn>.vhost.conf` (and removes it when the project no
    longer ships one)
-6. Waits up to two minutes for the site's first certificate and reloads
+7. Waits up to two minutes for the site's first certificate and reloads
    Apache, so that it serves it
 
 Apache is only reloaded after `apachectl configtest` passes. When it fails,
@@ -689,6 +696,26 @@ certificate in mod_md's default store, `/etc/apache2/md`. On a host whose
 shows the notice. The vhost pins mod_md's default key, `MDPrivateKeys RSA
 2048`, so that a host-wide `MDPrivateKeys` does not change the file name
 provision looks for.
+
+#### Limits
+
+Every app has a Linux user of its own, and `depp provision` limits what that
+user may take, so that an app that leaks memory does not take the other sites
+on the host down with it:
+
+| What | Limit | To change it |
+| --- | --- | --- |
+| Memory | half of the host's | `[limits] memory`: a share (`"75%"`) or an amount (`"512M"`, `"2G"`) |
+| Swap | half of the host's | not configurable |
+| CPU | none: apps that compete for it get equal shares | `[limits] cpus`, such as `1.5` |
+
+When an app reaches its memory limit, the kernel kills one of its processes, as
+a rule the largest, and `restartPolicy: Always` starts that container again. A
+changed limit applies with the next `depp provision`, also to a running app.
+
+**Not limited:** disk space (a file system of its own for `/home` keeps full
+volumes away from the rest of the host) and network bandwidth. A pod deployed
+with `--connection local` runs under your own account, which depp does not limit.
 
 #### Customizing the Apache vhost (`depp/vhost.conf`)
 
@@ -1215,6 +1242,7 @@ podman volume (myapp-media)/     # Another named volume declared in kube.yaml
 Provisioning (as root) additionally writes:
 
 ```txt
+/etc/systemd/system/user-<uid>.slice.d/50-depp.conf  # The app's limits
 /etc/apache2/sites-available/<fqdn>.conf   # Generated vhost (enabled via sites-enabled)
 /etc/apache2/depp/<fqdn>.vhost.conf        # Copy of depp/vhost.conf, when present
 /var/www/depp/maintenance.html             # Page served while the pod restarts
@@ -1260,7 +1288,7 @@ the others. With a umask of `0002`, it refuses to start because it finds its own
 `(umask 022; .venv/bin/tox)`, after removing any `.tox` left behind; later runs
 work under the normal umask.
 
-`tests/expected/` holds the rendered systemd unit and Apache vhost for a
+`tests/expected/` holds the rendered systemd unit, Apache vhost and limits for a
 project that uses no newer option. A template change that alters what an
 existing host gets shows up there as a reviewable diff; update the expected
 file only when that change is intended.

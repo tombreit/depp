@@ -2,6 +2,7 @@
 # This playbook runs with elevated privileges (become: true) to:
 #   - Install podman for rootless operation, and rsync for the transfers
 #   - Create a dedicated deployment user ([host] user, default: the fqdn)
+#   - Limit what that user may take from the host ([limits])
 #   - Create Apache reverse proxy configuration for the host
 #   - Apache reverse proxies to the pod's published loopback port
 #   - Reload Apache once mod_md has the site's first certificate
@@ -183,6 +184,36 @@
         key: "{{ depp_keypair.public_key }}"
         state: present
       when: not ansible_check_mode
+
+    # On the user's slice, which holds all it runs: the pod, Podman and SSH
+    # sessions. A limit on the app's own unit would miss the containers, and that
+    # file is the app's to change. A dry run knows no uid for a user it would create.
+    - name: Limit what the deployment user may take from the host
+      when: user_creation.uid is defined
+      vars:
+        user_slice_dir: "/etc/systemd/system/user-{{ user_creation.uid }}.slice.d"
+      block:
+        - name: "Ensure the directory for the limits exists: {{ user_slice_dir }}"
+          ansible.builtin.file:
+            path: "{{ user_slice_dir }}"
+            state: directory
+            owner: root
+            group: root
+            mode: "0755"
+
+        - name: "Generate the limits {{ user_slice_dir ~ '/50-depp.conf' }}"
+          ansible.builtin.template:
+            src: user-slice.conf.j2
+            dest: "{{ user_slice_dir }}/50-depp.conf"
+            owner: root
+            group: root
+            mode: "0644"
+          notify: Apply the limits
+
+    # Now, not at the end: a later failure would leave them unapplied, and the
+    # next run would find the file unchanged.
+    - name: Apply changed limits
+      ansible.builtin.meta: flush_handlers
 
     # enable lingering so that user-scoped systemd services can start without an active login
     - name: "Enable lingering for {{ deploy_user_name }}"
@@ -491,12 +522,31 @@
           - "Host preparation complete for {{ inventory_hostname }}"
           - "Deployment user: {{ deploy_user_name }} ({{ deploy_user_home }})"
           - "Lingering enabled for user {{ deploy_user_name }}"
+          - "Limits: {{ limit_memory }} of memory{{ ', CPU ' ~ limit_cpu_quota if limit_cpu_quota else '' }}"
           - "Loopback port: {{ host_loopback_port }} (Apache → 127.0.0.1:{{ host_loopback_port }})"
           - "Apache config: {{ apache_conf_path }}"
           - "Vhost snippet: {{ apache_extra_conf_path if vhost_extra_src is defined else 'none' }}"
           - "Podman and rsync: installed"
 
   handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      listen: Apply the limits
+
+    # A slice in use takes over what the reload read only once a unit in it
+    # starts: this one does nothing else.
+    - name: "Start a unit in the slice of {{ deploy_user_name }}"
+      ansible.builtin.command:
+        argv:
+          - systemd-run
+          - --quiet
+          - --wait
+          - "--slice=user-{{ user_creation.uid }}.slice"
+          - /bin/true
+      changed_when: false
+      listen: Apply the limits
+
     - name: Reload Apache
       ansible.builtin.service:
         name: apache2

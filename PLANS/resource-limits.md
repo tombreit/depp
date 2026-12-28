@@ -31,11 +31,12 @@ cpus = 1.5          # default: no cap
 
 ## Steps
 
-- [ ] **Config** (~+45 Python): `LimitsConfig` and `parse_limits_config` in
+- [x] **Config** (~+45 Python): `LimitsConfig` and `parse_limits_config` in
   `inventory.py`, following `DeployConfig`/`parse_deploy_config`; passed on by
   `build_provisioning_inventory`; one line in the provisioning summary.
-- [ ] **Provision** (~+25 YAML, +10 template): new `user-slice.conf.j2`, installed
-  after the user is created, with a handler that reloads systemd. Pinned in
+- [x] **Provision** (~+25 YAML, +10 template): new `user-slice.conf.j2`, installed
+  after the user is created, with a handler that reloads systemd and starts a unit
+  in the slice: the reload alone leaves a running slice at its old limits. Pinned in
   `tests/expected/`. Must work in `--check`, where a new user has no uid yet.
 - [ ] **Status** (~+20 YAML): memory now, peak and limit, plus the number of OOM
   kills. Otherwise a killed app only shows up as an unexplained restart.

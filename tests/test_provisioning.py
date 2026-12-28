@@ -2,8 +2,13 @@
 
 from argparse import Namespace
 
+import yaml
+
 from depp import cli
 from depp.ansible_common.inventory import DeppConfig
+from tests.playbook_tasks import PACKAGE
+
+PROVISION = "ansible_provisioning/provision.yml"
 
 
 def make_config(toml_path, data=None):
@@ -128,3 +133,27 @@ def test_provisioning_rejects_snippet_opening_a_vhost(tmp_path, monkeypatch, cap
 
     assert captured == {}
     assert "VirtualHost" in capsys.readouterr().err
+
+
+def test_provisioning_names_the_limits(tmp_path, monkeypatch, capsys):
+    data = {"limits": {"memory": "2G", "cpus": 1.5}}
+    toml_path, _config, _captured = prepare_provisioning(monkeypatch, tmp_path, data)
+
+    assert cli.run_provisioning(provision_args(toml_path)) == 0
+
+    assert "Limit example.com to 2G of memory and 150% of a CPU" in (
+        capsys.readouterr().out
+    )
+
+
+def test_changed_limits_apply_to_a_running_app():
+    # systemd's reload alone leaves a slice in use at its old limits, until a
+    # unit starts in it.
+    (play,) = yaml.safe_load((PACKAGE / PROVISION).read_text(encoding="utf-8"))
+    names = [task["name"] for task in play["tasks"]]
+    applied = [h for h in play["handlers"] if h.get("listen") == "Apply the limits"]
+
+    assert applied[0]["ansible.builtin.systemd_service"] == {"daemon_reload": True}
+    assert applied[1]["ansible.builtin.command"]["argv"][0] == "systemd-run"
+    limit = names.index("Limit what the deployment user may take from the host")
+    assert play["tasks"][limit + 1]["ansible.builtin.meta"] == "flush_handlers"

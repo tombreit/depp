@@ -1,0 +1,11 @@
+# Managed by depp (https://github.com/tombreit/depp): rewritten on every
+# `depp provision`. Limits all that the deployment user {{ deploy_user_name }}
+# runs, so that this app cannot take the host from the others. Set [limits] in
+# depp.toml to change it.
+[Slice]
+MemoryMax={{ limit_memory }}
+# Of the host's swap: a leak would fill it next.
+MemorySwapMax=50%
+{% if limit_cpu_quota %}
+CPUQuota={{ limit_cpu_quota }}
+{% endif %}

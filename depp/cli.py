@@ -352,6 +352,7 @@ def run_provisioning(args: argparse.Namespace) -> int:
         extra_vars["vhost_extra_src"] = str(snippet)
 
     deploy_user = config.host.user
+    limits = config.limits
     # Provisioning runs as the operator with sudo; the deploy user is what it
     # creates, not what it connects as.
     connection = ssh_connection_string(hostname, args.host_key_policy, args.connection)
@@ -364,6 +365,8 @@ def run_provisioning(args: argparse.Namespace) -> int:
         f"  ✓ Create deployment user {deploy_user}",
         f"  ✓ Authorize {depp_ssh_key()} (generated locally if missing) "
         f"for user {deploy_user}",
+        f"  ✓ Limit {deploy_user} to {limits.memory} of memory"
+        + (f" and {limits.cpu_quota} of a CPU" if limits.cpu_quota else ""),
         "  ✓ Install podman for rootless containers, and rsync",
         "  ✓ Configure Apache reverse proxy → "
         f"127.0.0.1:{host_vars['host_loopback_port']}",

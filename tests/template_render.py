@@ -13,6 +13,7 @@ import depp
 PACKAGE_DIR = Path(depp.__file__).parent
 VHOST_TEMPLATE_DIR = PACKAGE_DIR / "ansible_provisioning" / "templates"
 VHOST_TEMPLATE = "apache-vhost.conf.j2"
+SLICE_TEMPLATE = "user-slice.conf.j2"
 UNIT_TEMPLATE_DIR = PACKAGE_DIR / "ansible_deploy" / "templates"
 UNIT_TEMPLATE = "kube-pod.service.j2"
 

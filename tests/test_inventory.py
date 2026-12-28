@@ -17,6 +17,7 @@ from depp.ansible_common.inventory import (
     parse_acme_config,
     parse_build_args,
     parse_deploy_config,
+    parse_limits_config,
     parse_listen_port,
     parse_loopback_port,
     parse_server_aliases,
@@ -142,6 +143,36 @@ def test_parse_deploy_config_rejects_bad_health_path(bad_path):
 def test_parse_deploy_config_rejects_bad_health_timeout(bad_timeout):
     with pytest.raises(ValueError, match="health_timeout"):
         parse_deploy_config({"health_timeout": bad_timeout})
+
+
+def test_an_app_gets_half_of_the_memory_and_no_cpu_cap_by_default():
+    host_vars = build_provisioning_inventory(config())["all"]["hosts"][
+        "app.example.com"
+    ]
+    assert host_vars["limit_memory"] == "50%"
+    assert host_vars["limit_cpu_quota"] is None
+
+
+@pytest.mark.parametrize("memory", ["1%", "100%", "512M", "2G"])
+def test_parse_limits_config_accepts_a_share_or_an_amount(memory):
+    assert parse_limits_config({"memory": memory}).memory == memory
+
+
+@pytest.mark.parametrize("memory", ["0%", "101%", "2", 2, "512m", "2GB", "2G\n", None])
+def test_parse_limits_config_rejects_bad_memory(memory):
+    with pytest.raises(ValueError, match=r"'memory' in \[limits\]"):
+        parse_limits_config({"memory": memory})
+
+
+@pytest.mark.parametrize("cpus, quota", [(1.5, "150%"), (2, "200%"), (0.25, "25%")])
+def test_parse_limits_config_turns_cpus_into_a_quota(cpus, quota):
+    assert parse_limits_config({"cpus": cpus}).cpu_quota == quota
+
+
+@pytest.mark.parametrize("cpus", [0, -1, "2", True, float("nan"), float("inf")])
+def test_parse_limits_config_rejects_bad_cpus(cpus):
+    with pytest.raises(ValueError, match=r"'cpus' in \[limits\]"):
+        parse_limits_config({"cpus": cpus})
 
 
 def test_build_provisioning_inventory_defaults_to_staging_ca():

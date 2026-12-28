@@ -267,7 +267,7 @@ def test_apache_files_are_put_back_when_apache_rejects_them():
     guarded = next(
         task
         for task in play["tasks"]
-        if any("ansible.builtin.template" in step for step in task.get("block", []))
+        if any("apache_conf_path" in str(step) for step in task.get("block", []))
     )
     writers = (
         "ansible.builtin.copy",
