@@ -538,7 +538,7 @@ def run_deployment(args: argparse.Namespace) -> int:
             manifest,
             configmap_yaml,
         ) = validate_project_inputs(config)
-        ignore = build_ignore(config.config_dir, project_root, containerfile)
+        ignore = build_ignore(project_root, project_root / config.app.containerfile)
     except (OSError, ValueError) as error:
         log.error(str(error))
         return EXIT_ERROR
@@ -617,14 +617,15 @@ def run_deployment(args: argparse.Namespace) -> int:
     if pvc_volumes:
         extra_vars["pvc_volumes"] = pvc_volumes
 
-    if ignore is not None:
-        ignorefile = Path(local_archive_dir) / "containerignore"
-        ignorefile.write_text(ignore)
-        extra_vars["build_ignore_args"] = shlex.join(["--ignorefile", str(ignorefile)])
-
     log.info(f"Deploying {app_name}@{app_version} to {fqdn}...")
 
     try:
+        if ignore is not None:
+            ignorefile = Path(local_archive_dir) / "containerignore"
+            ignorefile.write_text(ignore)
+            extra_vars["build_ignore_args"] = shlex.join(
+                ["--ignorefile", str(ignorefile)]
+            )
         rc = run_ansible_playbook(
             playbook_path=playbook,
             inventory=inventory,

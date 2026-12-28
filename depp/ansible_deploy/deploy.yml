@@ -10,7 +10,7 @@
 #   local_kube_file — passed as extra vars (-e); the kube.yaml location is the
 #   CLI's decision (see depp/layout.py), not re-derived here
 #   pvc_volumes — passed as an extra var when applicable
-#   build_ignore_args — extra var, a shell-quoted --ignorefile option when the
+#   build_ignore_args — extra var, a shell-quoted --ignorefile option when a
 #   config dir is in the build context (see build_ignore() in depp/layout.py)
 #   configmap_yaml — passed privately through the temporary inventory
 #   release_actor, depp_version — extra vars for the release history
@@ -18,7 +18,7 @@
 #   app_name, image_name, app_listen_port, host_loopback_port,
 #   build_extra_args ([build.args] as shell-quoted --build-arg options) —
 #   embedded in the inventory
-#   (Every string is tagged !unsafe by the runner: Ansible never renders one.)
+#   (The runner tags them all !unsafe: Ansible never renders one.)
 
 - name: Deploy Application with Rootless Podman
   hosts: all

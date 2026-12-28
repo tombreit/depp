@@ -145,8 +145,8 @@ not listed here keeps working unchanged; the commit history has the rest.
   `depp rollback --to <commit>` finds both. Update a script that compares
   these names with a commit. Images that lost their tag this way were never
   removed; the next deploy does it.
-- `depp deploy` keeps the config dir's `.env` and `backups/` out of the image
-  build, also for a project without a `.containerignore`, whose `COPY . .` put
+- `depp deploy` keeps the `.env` and `backups/` of every config dir in the
+  project out of the image build, also for a project without a `.containerignore`, whose `COPY . .` put
   them into the image until now. If yours did, rotate those secrets when others
   can read the image. A Containerfile that copies `depp/.env` on purpose fails:
   pass the value through `[build.args]`, or at runtime through `.env`.

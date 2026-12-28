@@ -478,6 +478,7 @@ def test_in_project_config_dir_resolves_files_next_to_the_toml(
     project_root = tmp_path / "project"
     write_project(project_root / "depp", project_root, "KEY=value\n")
     toml_path = project_root / "depp" / "depp.toml"
+    toml_path.touch()
     captured = {}
 
     monkeypatch.setattr(

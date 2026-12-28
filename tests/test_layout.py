@@ -108,24 +108,38 @@ def test_display_path_inside_and_outside_root(tmp_path):
     assert layout.display_path(outside, root) == str(outside)
 
 
+def make_config_dirs(root, *names):
+    for name in names:
+        (root / name).mkdir(parents=True, exist_ok=True)
+        (root / name / "depp.toml").touch()
+
+
 def test_the_build_never_sees_secrets_and_backups(tmp_path):
     containerfile = tmp_path / "Containerfile"
+    assert layout.build_ignore(tmp_path, containerfile) is None
 
-    lines = layout.build_ignore(tmp_path / "depp", tmp_path, containerfile)
+    # Whichever is deployed: staging must not ship the secrets of production.
+    make_config_dirs(tmp_path, "depp", "depp/staging", "demo [1]")
 
-    assert lines.split() == ["/depp/.env", "/depp/backups"]
-    # One of several instances: the others' secrets stay out as well.
-    lines = layout.build_ignore(tmp_path / "depp" / "staging", tmp_path, containerfile)
-    assert lines.split() == ["/depp/*/.env", "/depp/*/backups"]
-    # Not in the build context: the project's own ignore file is enough.
-    outside = tmp_path.parent / "configs"
-    assert layout.build_ignore(outside, tmp_path, containerfile) is None
+    assert layout.build_ignore(tmp_path, containerfile).splitlines() == [
+        "",
+        r"/demo \[1]/.env",
+        r"/demo \[1]/backups",
+        "/depp/.env",
+        "/depp/backups",
+        "/depp/staging/.env",
+        "/depp/staging/backups",
+    ]
 
 
 def test_the_projects_ignore_file_applies_first(tmp_path):
     # --ignorefile replaces it, so its lines are taken over. depp's follow:
     # the last matching line wins, so the project cannot bring .env back.
+    make_config_dirs(tmp_path, "depp")
+    (tmp_path / "docker").mkdir()
+    (tmp_path / "docker" / "prod").write_text("FROM scratch\n")
     containerfile = tmp_path / "Containerfile"
+    containerfile.symlink_to("docker/prod")
     ignore_files = [
         ".dockerignore",
         ".containerignore",
@@ -135,6 +149,6 @@ def test_the_projects_ignore_file_applies_first(tmp_path):
     for name in ignore_files:  # in rising precedence, as podman reads them
         (tmp_path / name).write_text(f"{name}\n!/depp/.env")
 
-        lines = layout.build_ignore(tmp_path / "depp", tmp_path, containerfile)
+        lines = layout.build_ignore(tmp_path, containerfile)
 
         assert lines.split() == [name, "!/depp/.env", "/depp/.env", "/depp/backups"]

@@ -287,9 +287,10 @@ One config dir is one deployed instance. A staging and a production
 deployment of the same project are two config dirs (`depp/staging/`,
 `depp/production/`, each with `project_root = "../.."`), named with `-c`.
 
-depp never passes the config dir's `.env` and `backups/` to the image build,
-whatever the project's ignore file says: a `COPY . .` would otherwise bake them
-into a layer. Keep the rest of the config dir out as well with a
+depp never passes the `.env` and `backups/` next to a `depp.toml` to the image
+build, whatever the project's ignore file says: a `COPY . .` would otherwise
+bake them into a layer. That holds for every config dir in the project, not only
+the one deployed. Keep the rest of the config dir out as well with a
 `.containerignore`, which also covers a `podman build` by hand, and its
 secrets and backups out of git:
 

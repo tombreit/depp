@@ -15,10 +15,11 @@ on disk::
 
 ``[app] project_root``, the build context, is required: no directory name is
 special. It must not be the config dir itself, and depp keeps the ``.env`` and
-backups of a config dir inside it out of the build (``build_ignore``): they
+backups of every config dir inside it out of the build (``build_ignore``): they
 would otherwise go into the image.
 """
 
+import re
 from pathlib import Path
 
 # Where depp looks for the config dir without -c: ./depp/.
@@ -88,23 +89,24 @@ def missing_default_hint(cwd: Path) -> str:
     return f"create {CONFIG_DIR_NAME}/{TOML_FILENAME}, or name the config dir with -c"
 
 
-def build_ignore(
-    config_dir: Path, project_root: Path, containerfile: Path
-) -> str | None:
+def build_ignore(project_root: Path, containerfile: Path) -> str | None:
     """The ignore file for the image build: the project's, plus depp's lines.
 
-    None when the config dir is not in the build context. ``COPY . .`` in a
-    project whose ignore file misses the config dir would otherwise bake its
-    secrets and database backups into the image. The last matching line wins,
-    so depp's hold whatever the project's file says.
+    None when the project holds no config dir. ``COPY . .`` in a project whose
+    ignore file misses one would otherwise bake its secrets and database backups
+    into the image. All of them count, not only the one deployed: staging must
+    not ship the secrets of production. The last matching line wins, so depp's
+    hold whatever the project's file says.
     """
-    if not config_dir.is_relative_to(project_root):
+    secrets = [
+        (toml.parent / name).relative_to(project_root).as_posix()
+        for toml in sorted(project_root.rglob(TOML_FILENAME))
+        for name in (ENV_FILENAME, BACKUPS_DIR_NAME)
+    ]
+    if not secrets:
         return None
-    secrets = config_dir.relative_to(project_root)
-    if len(secrets.parts) > 1:
-        # depp/staging/ has siblings: depp/production/ holds secrets as well.
-        secrets = secrets.parent / "*"
-    # Podman's own order; --ignorefile replaces them all.
+    # Podman's own order, next to the Containerfile as it is configured, link
+    # or not; --ignorefile replaces them all.
     candidates = [
         Path(f"{containerfile}.containerignore"),
         Path(f"{containerfile}.dockerignore"),
@@ -112,8 +114,8 @@ def build_ignore(
         project_root / ".dockerignore",
     ]
     own = next((path.read_text() for path in candidates if path.is_file()), "")
-    names = (ENV_FILENAME, BACKUPS_DIR_NAME)
-    return "\n".join([own, *(f"/{secrets}/{name}" for name in names), ""])
+    escaped = [re.sub(r"([*?[\\])", r"\\\1", path) for path in secrets]
+    return "\n".join([own, *(f"/{path}" for path in escaped), ""])
 
 
 def display_path(path: Path, project_root: Path) -> str:
