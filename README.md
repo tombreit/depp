@@ -557,14 +557,16 @@ These official images of Docker Hub are, with their full name, such as
 
 | Image | Tag |
 | --- | --- |
-| `caddy`, `nginx`, `node`, `python` | starts with a version: `caddy:2-alpine` |
+| `caddy`, `nginx`, `node` | starts with a version: `caddy:2-alpine` |
+| `python` | starts with a minor version: `python:3.13-slim`, not `python:3` |
 | `debian` | version or codename: `debian:13-slim`, `debian:trixie-slim`, not `stable` |
 | `postgres` | names version and system: `postgres:18-alpine`, `postgres:18-trixie` |
 
 The tag is the limit: `postgres:18-alpine` gets later 18 releases, never 19.
 `latest` can become another major version, and plain `postgres:18` moves to the
 next Debian release, whose sorting order can break text indexes, so depp leaves
-both alone. The deployment summary lists the containers that are updated, and those
+both alone. The Alpine image sorts without such a library by default; if your
+database uses ICU collations, name a Debian release instead. The deployment summary lists the containers that are updated, and those
 with a public image that are not.
 
 An annotation of the Pod changes that for one container:

@@ -23,10 +23,12 @@ AUTO_UPDATE_POLICIES = ("registry", "local", "disabled", "image")
 # watches at night, so a newer image must stay on the tag's version and run on the
 # data of the older one. PostgreSQL's tag names the system too, as plain
 # `postgres:18` moves to the next Debian release, whose sorting breaks indexes.
+# Python 3.15 does not run what was compiled for 3.14, so `python:3` is no version.
 # Debian's codenames are versions, but not the names that move between releases.
 AUTO_UPDATED_IMAGES = re.compile(
     r"""docker\.io/(library/)?(
-        (caddy|nginx|node|python):[0-9][\w.-]*
+        (caddy|nginx|node):[0-9][\w.-]*
+        | python:[0-9]+\.[0-9][\w.-]*
         | postgres:[0-9.]+-[\w.-]+
         | debian:(?!latest|(old)*stable|testing|unstable|sid|experimental|rc-)\w[\w.-]*
     )""",

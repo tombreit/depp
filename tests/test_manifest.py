@@ -267,6 +267,9 @@ def test_suitable_images_are_updated_by_default(tmp_path, image):
         "docker.io/library/postgres:alpine",
         "docker.io/library/postgres:trixie",
         "docker.io/library/node:trixie-slim",
+        # Moves to the next minor release, which breaks compiled packages.
+        "docker.io/library/python:3-slim",
+        "docker.io/library/python:3",
         # Moves to the next Debian release.
         "docker.io/library/debian",
         "docker.io/library/debian:latest",
