@@ -353,7 +353,7 @@ def run_provisioning(args: argparse.Namespace) -> int:
         f"  ✓ Create deployment user {deploy_user}",
         f"  ✓ Authorize {depp_ssh_key()} (generated locally if missing) "
         f"for user {deploy_user}",
-        "  ✓ Install podman for rootless containers",
+        "  ✓ Install podman for rootless containers, and rsync",
         "  ✓ Configure Apache reverse proxy → "
         f"127.0.0.1:{host_vars['host_loopback_port']}",
     ]

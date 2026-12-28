@@ -548,7 +548,7 @@ The rollback is itself recorded as the newest release, so running
 
 ### `depp provision`
 
-1. Installs podman on the remote host
+1. Installs podman and rsync on the remote host
 2. Creates the deployment user (`[host] user`, default: the fqdn). The
    generated vhost records it (`Define DEPP_USER`), and a later run naming a
    different user is refused
@@ -1077,8 +1077,7 @@ config dir, for example.
 ### Target Host
 
 - Debian 13 Trixie
-- Rootless podman 5.4+
-- Apache 2
+- Rootless podman 5.4+, rsync and Apache 2 (`depp provision` installs them)
 - Systemd (user scope)
 - SSH access when using `--connection ssh`
 

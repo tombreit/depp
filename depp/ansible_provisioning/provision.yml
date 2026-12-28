@@ -1,6 +1,6 @@
 # Host provisioning playbook for rootless-podman deployments.
 # This playbook runs with elevated privileges (become: true) to:
-#   - Install and configure podman for rootless operation
+#   - Install podman for rootless operation, and rsync for the transfers
 #   - Create a dedicated deployment user ([host] user, default: the fqdn)
 #   - Create Apache reverse proxy configuration for the host
 #   - Apache reverse proxies to the pod's published loopback port
@@ -63,13 +63,16 @@
 
   tasks:
     ###################################################################
-    # Podman Installation
+    # Podman and rsync
     ###################################################################
 
-    - name: Ensure Podman is installed
+    # rsync carries the image on deploy, and volumes on backup and restore; a
+    # minimal Debian does not have it.
+    - name: Ensure Podman and rsync are installed
       ansible.builtin.apt:
         name:
           - podman
+          - rsync
         state: present
         update_cache: true
 
@@ -443,7 +446,7 @@
           - "Loopback port: {{ host_loopback_port }} (Apache → 127.0.0.1:{{ host_loopback_port }})"
           - "Apache config: {{ apache_conf_path }}"
           - "Vhost snippet: {{ apache_extra_conf_path if vhost_extra_src is defined else 'none' }}"
-          - "Podman: Installed"
+          - "Podman and rsync: installed"
 
   handlers:
     - name: Reload Apache

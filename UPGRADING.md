@@ -145,6 +145,8 @@ not listed here keeps working unchanged; the commit history has the rest.
   `depp rollback --to <commit>` finds both. Update a script that compares
   these names with a commit. Images that lost their tag this way were never
   removed; the next deploy does it.
+- `depp provision` installs rsync, without which the first deploy failed on a
+  minimal Debian after the whole build.
 - `depp deploy --connection local` no longer prunes unused images, which are
   the operator's own there.
 - `depp rollback` after a failed `depp deploy --no-rollback` puts back the last
