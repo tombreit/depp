@@ -61,7 +61,7 @@ One commit per item, with its test, README and UPGRADING text.
   dumper; pass extra vars as `-e @file`, which keeps their precedence. The two
   `Unsafe(...)` calls in `cli.py:588` and `inventory.py:578` go away.
   `release_actor()` collapses line breaks.
-- [ ] **H3** (~+15 YAML). A kept failed release leaves a marker file in
+- [x] **H3** (~+15 YAML). A kept failed release leaves a marker file in
   `~/config/<app>/`. While it exists, `rollback.yml` treats all recorded
   releases as earlier ones, and `status.yml` names the failed version.
   `record_release.yml` and `restore_release.yml` remove it.

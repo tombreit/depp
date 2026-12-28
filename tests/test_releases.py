@@ -200,11 +200,11 @@ def test_deploy_records_the_release_after_the_health_gate():
 
 def rollback_check(tmp_path, monkeypatch, capfd, names, rollback_to=""):
     """Run rollback.yml in check mode: selects and reports, changes nothing."""
-    home = tmp_path / "home"
+    home = tmp_path
     (home / ".config" / "systemd" / "user").mkdir(parents=True)
     for name in names:
         release = home / "config" / "app" / "releases" / name
-        release.mkdir(parents=True)
+        release.mkdir(parents=True, exist_ok=True)
         (release / "kube.yaml").write_text("kind: Pod\n")
         (release / "app.service").write_text("[Unit]\n")
     monkeypatch.setenv("HOME", str(home))
@@ -283,7 +283,7 @@ def test_rollback_without_a_releases_directory(tmp_path, monkeypatch, capfd):
     assert "WARNING" not in out
 
 
-def failed_deploy_check(tmp_path, capfd, names, auto_rollback=True):
+def failed_deploy_check(tmp_path, capfd, names, auto_rollback=True, check_mode=True):
     """A health gate that fails, rescued by rollback_failed_release.yml.
 
     Check mode: the rescue selects, reports and fails, changing nothing.
@@ -339,7 +339,7 @@ def failed_deploy_check(tmp_path, capfd, names, auto_rollback=True):
             "health_path": "/",
             "health_timeout": 2,
         },
-        check_mode=True,
+        check_mode=check_mode,
     )
     return rc, capfd.readouterr().out
 
@@ -365,3 +365,38 @@ def test_failed_first_deploy_has_nothing_to_roll_back_to(tmp_path, capfd):
 
     assert rc != 0
     assert "no earlier release is recorded on this host yet" in out
+
+
+@pytest.mark.parametrize(
+    ("rollback_to", "target"), [("", RELEASES[-1]), ("aaa", RELEASES[0])]
+)
+def test_rollback_after_a_kept_failed_release(
+    tmp_path, monkeypatch, capfd, rollback_to, target
+):
+    # deploy --no-rollback leaves a release running that is not recorded, so
+    # the newest recorded one is the last good release, not what runs now.
+    failed_deploy_check(
+        tmp_path, capfd, RELEASES, auto_rollback=False, check_mode=False
+    )
+
+    rc, out = rollback_check(tmp_path, monkeypatch, capfd, RELEASES, rollback_to)
+
+    assert rc == 0, out
+    assert f"Rolling back from the failed release to {target}" in out
+
+
+def test_a_new_release_replaces_the_kept_failed_one(
+    tmp_path, monkeypatch, capfd, podman
+):
+    failed_deploy_check(
+        tmp_path, capfd, RELEASES, auto_rollback=False, check_mode=False
+    )
+    podman(["localhost/app:ddd4", "localhost/app:latest"])
+    config = tmp_path / "config" / "app"
+    assert record(tmp_path, config, tmp_path / "systemd", "ddd4") == 0
+    names = sorted(path.name for path in (config / "releases").iterdir())
+
+    rc, out = rollback_check(tmp_path, monkeypatch, capfd, names)
+
+    assert rc == 0, out
+    assert f"Rolling back from {names[-1]} to {RELEASES[-1]}" in out

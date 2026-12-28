@@ -138,6 +138,9 @@ not listed here keeps working unchanged; the commit history has the rest.
   running; `depp deploy --no-rollback` keeps that behaviour. A release is
   recorded on each successful deploy, so this works from the second deploy
   with this version on.
+- `depp rollback` after a failed `depp deploy --no-rollback` puts back the last
+  release that passed its health check. Before, it skipped that one and put
+  back the release before it, as if the last good release were the one running.
 - `depp deploy` and `depp restore` no longer end with the `systemctl status`
   output; `depp status` shows it, with the pod, releases and history.
 - Output is one line per task now. `-v` shows what depp printed before

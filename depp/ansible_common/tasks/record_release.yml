@@ -5,8 +5,9 @@
 # A release is a snapshot of the files the unit runs with — kube.yaml, the
 # ConfigMap when the app has one, and the unit itself — plus the image tag
 # localhost/<image_name>:<version>. The newest directory under releases/ is
-# what runs; `depp rollback` copies an older one back. Imported after a pod
-# passed its health gate. Needs:
+# what runs, unless a file failed-release says that a deploy kept a release
+# which failed its health check; `depp rollback` copies an older one back.
+# Imported after a pod passed its health gate. Needs:
 #   app_name, image_name, remote_config_dir, systemd_user_dir
 #   release_version — the image tag of what runs now
 #   release_action  — deploy or rollback, for the history
@@ -74,6 +75,11 @@
     insertafter: EOF
     create: true
     mode: "0600"
+
+- name: Forget a failed release kept earlier, which no longer runs
+  ansible.builtin.file:
+    path: "{{ remote_config_dir }}/failed-release"
+    state: absent
 
 - name: "Find the recorded releases in {{ remote_config_dir ~ '/releases' }}"
   ansible.builtin.find:

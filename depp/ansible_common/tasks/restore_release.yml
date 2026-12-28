@@ -41,6 +41,11 @@
     state: absent
   when: not release_configmap.stat.exists
 
+- name: Forget a failed release kept earlier, which no longer runs
+  ansible.builtin.file:
+    path: "{{ remote_config_dir }}/failed-release"
+    state: absent
+
 - name: "Tag the release image as latest: {{ release_image }}"
   vars:
     release_image: "localhost/{{ image_name }}:{{ restore_from | basename | regex_replace('^[^-]+-', '') }}"
