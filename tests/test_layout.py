@@ -143,8 +143,8 @@ def test_the_projects_ignore_file_applies_first(tmp_path):
     ignore_files = [
         ".dockerignore",
         ".containerignore",
-        "Containerfile.dockerignore",
         "Containerfile.containerignore",
+        "Containerfile.dockerignore",
     ]
     for name in ignore_files:  # in rising precedence, as podman reads them
         (tmp_path / name).write_text(f"{name}\n!/depp/.env")

@@ -108,8 +108,8 @@ def build_ignore(project_root: Path, containerfile: Path) -> str:
     # Podman's own order, next to the Containerfile as it is configured, link
     # or not; --ignorefile replaces them all.
     candidates = [
-        Path(f"{containerfile}.containerignore"),
         Path(f"{containerfile}.dockerignore"),
+        Path(f"{containerfile}.containerignore"),
         project_root / ".containerignore",
         project_root / ".dockerignore",
     ]
