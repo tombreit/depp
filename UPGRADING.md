@@ -152,6 +152,10 @@ not listed here keeps working unchanged; the commit history has the rest.
   put them into the image. If yours did, rotate those secrets when others can
   read the image. A Containerfile that copies `depp/.env` on purpose fails: pass
   the value through `[build.args]`, or at runtime through `.env`.
+- `podman auto-update` works for a pod deployed by depp: the generated systemd
+  unit now tells Podman its name. The next `depp deploy` writes the line, and a
+  drop-in that sets `PODMAN_SYSTEMD_UNIT` can go. `depp rollback` to a release
+  from before drops the line again until the next deploy.
 - Base and sidecar images are not updated by a deploy, which README now says,
   with the commands that do it ("Updating base and sidecar images"). On a host
   that has run for a while, run them once.

@@ -32,7 +32,7 @@ Each step is one commit, with its tests, README and UPGRADING text.
 
 - [x] **Plan**: `PLANS/image-updates.md`, first commit. The `--pull` idea moves
   from the backlog into it.
-- [ ] **Unit** (~+4 lines): `Environment=PODMAN_SYSTEMD_UNIT=%n` in
+- [x] **Unit** (~+4 lines): `Environment=PODMAN_SYSTEMD_UNIT=%n` in
   `depp/ansible_deploy/templates/kube-pod.service.j2` and in
   `tests/expected/kube-pod.legacy.service`. UPGRADING: the next deploy writes the
   line. The drop-in workaround from the issue can go. Rolling back to an older

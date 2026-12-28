@@ -13,6 +13,9 @@ After=network-online.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+# `podman kube play` puts this name on the pod, so that `podman auto-update`
+# knows which unit to restart after it pulled a newer image.
+Environment=PODMAN_SYSTEMD_UNIT=%n
 # Redundant with ExecStop on a `systemctl restart` (the pod is already down by
 # then), but kept as the only teardown on a cold `start` after an unclean
 # shutdown — a stale pod would otherwise make `kube play` below fail. The `-`
