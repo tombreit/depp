@@ -1,8 +1,9 @@
 """A stand-in for the podman commands the image modules run, for tests.
 
 Images live in the JSON file named by $FAKE_PODMAN_STATE as a list of
-{"Id": ..., "RepoTags": [...]}; ``rmi`` removes a tag there. Anything else
-fails loudly, so a test notices when a playbook starts using more of podman.
+{"Id": ..., "RepoTags": [...]}; ``rmi`` removes a tag there and ``tag`` moves
+one. Anything else fails loudly, so a test notices when a playbook starts using
+more of podman.
 """
 
 import json
@@ -32,6 +33,13 @@ def main(args):
             image["RepoTags"].remove(args[1])
         with open(STATE, "w") as fh:
             json.dump([image for image in images if image["RepoTags"]], fh)
+    elif args[0] == "tag":
+        (source,) = find(args[1])
+        for image in find(args[2]):
+            image["RepoTags"].remove(args[2])
+        source["RepoTags"].append(args[2])
+        with open(STATE, "w") as fh:
+            json.dump(images, fh)
     else:
         print(f"fake podman: unexpected command {args}", file=sys.stderr)
         return 2

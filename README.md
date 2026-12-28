@@ -567,7 +567,9 @@ depp rollback --to 3f2a91c    # a recorded release, by version or its start
 ```
 
 The rollback is itself recorded as the newest release, so running
-`depp rollback` again returns to where it started. Two things it does not do:
+`depp rollback` again returns to where it started. Only after a release that
+failed its health check does it go back further, to the release before.
+Two things a rollback does not do:
 
 - **Volumes are not rolled back.** Data written since, and database
   migrations applied since, stay. Roll back the schema first, or restore a

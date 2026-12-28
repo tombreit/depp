@@ -235,10 +235,18 @@ def test_deploy_records_the_release_after_the_health_gate():
     assert prune_untagged == {"image": True}
 
 
-def rollback_check(tmp_path, monkeypatch, capfd, names, rollback_to=""):
+def rollback_check(
+    tmp_path,
+    monkeypatch,
+    capfd,
+    names,
+    rollback_to="",
+    playbook=ROLLBACK,
+    check_mode=True,
+):
     """Run rollback.yml in check mode: selects and reports, changes nothing."""
     home = tmp_path
-    (home / ".config" / "systemd" / "user").mkdir(parents=True)
+    (home / ".config" / "systemd" / "user").mkdir(parents=True, exist_ok=True)
     for name in names:
         release = home / "config" / "app" / "releases" / name
         release.mkdir(parents=True, exist_ok=True)
@@ -260,14 +268,14 @@ def rollback_check(tmp_path, monkeypatch, capfd, names, rollback_to=""):
         }
     }
     rc = runner.run_ansible_playbook(
-        playbook_path=ROLLBACK,
+        playbook_path=playbook,
         inventory=inventory,
         extra_vars={
             "rollback_to": rollback_to,
             "release_actor": "tester",
             "depp_version": "0",
         },
-        check_mode=True,
+        check_mode=check_mode,
     )
     captured = capfd.readouterr()
     return rc, captured.out + captured.err
@@ -441,6 +449,55 @@ def test_rollback_after_a_rollback_that_failed(
 
     assert rc == 0, out
     assert f"Rolling back from {running} to {target}" in out
+
+
+def test_rollbacks_after_a_kept_failed_release_go_further_back(
+    tmp_path, monkeypatch, capfd, podman
+):
+    # The first one puts back the newest recorded release. Recorded once more,
+    # it would be its own predecessor, and every further rollback would restart
+    # it until the retention had dropped the good ones.
+    failed_deploy_check(
+        tmp_path, capfd, RELEASES, auto_rollback=False, check_mode=False
+    )
+    podman(["localhost/app:aaa1"], ["localhost/app:bbb2"], ["localhost/app:ccc3"])
+    # Everything for real but the restart, which needs systemd and a pod.
+    (tmp_path / "no-restart.yml").write_text("[]")
+    playbook = tmp_path / "rollback.yml"
+    playbook.write_text(
+        ROLLBACK.read_text()
+        .replace(
+            "../ansible_common/tasks/restart_and_check.yml",
+            str(tmp_path / "no-restart.yml"),
+        )
+        .replace("../ansible_common/tasks", str(TASKS))
+    )
+    config = tmp_path / "config" / "app"
+
+    def rollback():
+        return rollback_check(
+            tmp_path, monkeypatch, capfd, [], playbook=playbook, check_mode=False
+        )
+
+    rc, out = rollback()
+
+    assert rc == 0, out
+    assert f"Rolling back from new1 to {RELEASES[2]}" in out
+    assert sorted(path.name for path in (config / "releases").iterdir()) == RELEASES
+    assert not (config / "failed-release").exists()
+
+    rc, out = rollback()
+
+    assert rc == 0, out
+    assert f"Rolling back from {RELEASES[2]} to {RELEASES[1]}" in out
+    names = sorted(path.name for path in (config / "releases").iterdir())
+    assert names[:-1] == RELEASES
+    assert names[-1].endswith("-bbb2")
+    history = (config / "history.log").read_text().splitlines()
+    assert [line.split()[1:3] for line in history[-2:]] == [
+        ["rollback", "ccc3"],
+        ["rollback", "bbb2"],
+    ]
 
 
 def test_a_restored_release_is_marked_until_it_serves():

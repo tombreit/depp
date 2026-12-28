@@ -2,7 +2,9 @@
 # Roll back to an earlier release recorded by deploy (see
 # ansible_common/tasks/record_release.yml): put its files and image back,
 # restart behind the health gate, and record the result as the newest
-# release, so a second rollback returns to where this one started.
+# release, so a second rollback returns to where this one started. Back from a
+# release that failed its health check, the newest one stays as it is, and a
+# second rollback goes further back.
 #
 # Volumes are not touched: data and applied database migrations stay.
 #
@@ -79,4 +81,5 @@
       vars:
         release_version: "{{ target_name | regex_replace('^[^-]+-', '') }}"
         release_action: rollback
+        release_name: "{{ target_name if target_name == release_names | last else '' }}"
       when: not ansible_check_mode
