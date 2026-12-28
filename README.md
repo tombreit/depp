@@ -315,6 +315,10 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: myapp
+  annotations:
+    # Podman updates this container's image every night (see "Updating base and
+    # sidecar images").
+    io.containers.autoupdate/caddy: registry
 spec:
   restartPolicy: Always
   containers:
@@ -446,6 +450,8 @@ check runs from the host through the loopback port and does not require
     [Deployment downtime](#deployment-downtime))
 12. Records the release on the host and removes unused images, except those
     of the five newest releases (see [Releases](#releases))
+13. Enables Podman's nightly update when `kube.yaml` opts a container in (see
+    [Updating base and sidecar images](#updating-base-and-sidecar-images))
 
 ### Deployment downtime
 
@@ -539,23 +545,54 @@ The snapshot holds the ConfigMap, so release directories are owner-only
 ### Updating base and sidecar images
 
 Podman pulls a tag like `caddy:2-alpine` only when it is missing, so it stays at
-the version first pulled, without later security fixes. Pull it again from time
-to time:
+the version first pulled, without later security fixes.
+
+**Images named in `kube.yaml`**, such as Caddy or PostgreSQL, can be updated
+every night. A container opts in with an annotation of the Pod:
+
+```yaml
+metadata:
+  name: myapp
+  annotations:
+    io.containers.autoupdate/caddy: registry
+```
+
+`depp deploy` then enables Podman's own `podman-auto-update.timer` for the
+deployment user. In the first quarter of an hour after midnight, host time,
+Podman looks for a newer image under the same tag, pulls it and restarts the pod.
+Before you opt in:
+
+- The tag is the limit: `postgres:18-alpine` gets later 18 releases, never 19.
+- An update of one container restarts the whole pod, a database included.
+- depp's health check does not run. Podman puts the old image back when the pod
+  cannot be started, not when the app fails after that, so monitor the site.
+
+See what the next run would do, or run it now:
 
 ```bash
-# The Containerfile's base image: on the machine that builds
-podman pull docker.io/library/python:3.13-slim
-depp deploy
+depp exec --host -- podman auto-update --dry-run
+depp exec --host -- systemctl --user start podman-auto-update.service
+```
 
-# Images named in kube.yaml, such as Caddy or PostgreSQL: on the host
+Without the annotation, update from time to time by hand; `depp restart` waits
+until the app serves:
+
+```bash
 depp exec --host -- podman pull docker.io/library/caddy:2-alpine
 depp restart
 ```
 
-A CI runner with empty image storage always builds on the current base image.
 `depp rollback` puts back the app's own image only: a sidecar stays at the
-version pulled last. To choose its version yourself, name an exact tag in
-`kube.yaml`.
+version pulled last. To choose its version yourself, name an exact tag. With
+`--connection local` the timer is your own, and depp leaves it alone.
+
+**The `Containerfile`'s base image**: pull it on the machine that builds, then
+deploy. A CI runner with empty image storage always builds on the current one.
+
+```bash
+podman pull docker.io/library/python:3.13-slim
+depp deploy
+```
 
 ### `depp rollback`
 

@@ -37,13 +37,13 @@ Each step is one commit, with its tests, README and UPGRADING text.
   `tests/expected/kube-pod.legacy.service`. UPGRADING: the next deploy writes the
   line. The drop-in workaround from the issue can go. Rolling back to an older
   release drops the line until the next deploy.
-- [ ] **Annotation check** (~+30 Python): `inspect_kube_manifest` in
+- [x] **Annotation check** (~+30 Python): `inspect_kube_manifest` in
   `depp/manifest.py` reads `io.containers.autoupdate` and
   `io.containers.autoupdate/<container>` from the Pod's annotations. A new
   `ManifestInfo.auto_update` lists the containers covered. A `ManifestError`
   names the fix for the two traps above. `depp doctor` reports them too, as it
   already runs the same validation.
-- [ ] **Timer** (~+12 YAML, +5 Python): `run_deployment` in `depp/cli.py` passes
+- [x] **Timer** (~+12 YAML, +5 Python): `run_deployment` in `depp/cli.py` passes
   `auto_update` as an extra var and adds a line to the deployment summary
   ("Auto-update: caddy (nightly)"). After the health check and the release
   record, `deploy.yml` enables and starts the user timer with

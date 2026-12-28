@@ -160,6 +160,10 @@ not listed here keeps working unchanged; the commit history has the rest.
   annotation names no container, which Podman ignores silently, or that asks a
   registry for the image depp builds: `io.containers.autoupdate: registry` for
   the whole Pod does. Name the containers with a public image one by one.
+- `depp deploy` enables `podman-auto-update.timer` for the deployment user when
+  `kube.yaml` has such an annotation: from then on Podman updates these images
+  every night and restarts the pod. Remove the annotation if you do not want
+  that. A `kube.yaml` without it changes nothing.
 - Base and sidecar images are not updated by a deploy, which README now says,
   with the commands that do it ("Updating base and sidecar images"). On a host
   that has run for a while, run them once.

@@ -15,6 +15,8 @@
 #   configmap_yaml — passed privately through the temporary inventory
 #   release_actor, depp_version — extra vars for the release history
 #   auto_rollback — extra var, false with --no-rollback
+#   auto_update — extra var, true when kube.yaml has containers that Podman
+#   shall update
 #   app_name, image_name, app_listen_port, host_loopback_port,
 #   build_extra_args ([build.args] as shell-quoted --build-arg options) —
 #   embedded in the inventory
@@ -304,6 +306,16 @@
           vars:
             release_action: deploy
           when: not ansible_check_mode
+
+        # Podman ships the timer with every user's units, switched off. Never
+        # switched off here: without such a container it updates nothing.
+        - name: Let Podman update the containers that opt in, every night
+          ansible.builtin.systemd_service:
+            name: podman-auto-update.timer
+            scope: user
+            enabled: true
+            state: started
+          when: auto_update
 
         # Every unused image goes except depp's own, which carry the depp.app
         # label: the retained releases are what `depp rollback` switches to.

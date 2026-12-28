@@ -221,6 +221,8 @@ def test_pod_restarts_go_through_the_health_gate():
     for playbook in PLAYBOOKS:
         for task in all_tasks(playbook):
             module = task.get("ansible.builtin.systemd_service", {})
+            if str(module.get("name")).endswith(".timer"):
+                continue  # Podman's update timer, not the pod
             assert module.get("state") not in ("started", "restarted"), playbook
 
 
