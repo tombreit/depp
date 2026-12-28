@@ -712,7 +712,8 @@ requests does not take the other sites on the host down with it:
 
 When an app reaches its memory limit, the kernel kills one of its processes, as
 a rule the largest, and `restartPolicy: Always` starts that container again;
-`depp status` counts the kills. A changed limit applies with the next `depp provision`, also to a running app.
+`depp status` counts the kills. A changed limit applies with the next
+`depp provision`, also to a running app.
 
 The largest process may be the database. To spare it, give the app's container a
 lower limit of its own in `kube.yaml`; the kernel then kills only in there:
@@ -738,12 +739,14 @@ ProxyPass / ${DEPP_BACKEND}/ max=20 acquire=100
 ```
 
 Leave some of the 25 threads of each process to the other sites, and keep the wait
-short: the waiting requests hold threads as well.
+short: the waiting requests hold threads as well. The limit holds against one
+flooded site; two at the same time can still take all threads.
 
 **Not limited:** disk space (a file system of its own for `/home` keeps full
 volumes away from the rest of the host), network bandwidth, and cron jobs of the
-app's user, which Debian runs outside its limits: use a systemd user timer. A pod deployed
-with `--connection local` runs under your own account, which depp does not limit.
+app's user, which Debian runs outside its limits: use a systemd user timer. A pod
+deployed with `--connection local` runs under your own account, which depp does
+not limit.
 
 #### Customizing the Apache vhost (`depp/vhost.conf`)
 
