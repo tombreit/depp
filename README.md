@@ -836,7 +836,8 @@ Everything the pod owns — the podman storage and named volumes, the systemd
 units, `~/config/<app>` — lives in the deployment user's home. Changing
 `[host] user` on a host that is already provisioned is therefore a migration,
 not a setting, and `depp provision` refuses it. To migrate by hand, as root,
-with the service stopped (`systemctl --user stop <app>` as the old user):
+with the service and the nightly image updates stopped (`systemctl --user stop
+podman-auto-update.timer podman-auto-update.service <app>` as the old user):
 `usermod -l NEW -d /home/NEW -m OLD`, `loginctl disable-linger OLD`,
 `loginctl enable-linger NEW`, change the `Define DEPP_USER` line in
 `/etc/apache2/sites-available/<fqdn>.conf` to NEW (or delete that file), then
@@ -957,8 +958,15 @@ backups/
 > For a *running* database, the on-disk data directory is not guaranteed to be
 > crash-consistent. For databases prefer a logical dump into a backed-up volume,
 > e.g. `depp exec -- pg_dump … > /app/data/media/dump.sql`, or stop the pod for
-> the backup: `depp exec --host -- systemctl --user stop <app>`, `depp backup`,
-> `depp restart`.
+> the backup, together with a nightly image update that would start it again:
+>
+> ```bash
+> for unit in <app> podman-auto-update.service <app>; do
+>   depp exec --host -- systemctl --user stop "$unit"
+> done
+> depp backup
+> depp restart
+> ```
 
 ### `depp restore`
 
