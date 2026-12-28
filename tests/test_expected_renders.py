@@ -40,6 +40,7 @@ DEFAULT_SLICE_VARS = {
     "deploy_user_name": "app.example.com",
     "limit_memory": "50%",
     "limit_cpu_quota": None,
+    "ansible_facts": {"swaptotal_mb": 2047},
 }
 
 

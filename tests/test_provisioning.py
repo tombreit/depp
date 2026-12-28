@@ -148,12 +148,16 @@ def test_provisioning_names_the_limits(tmp_path, monkeypatch, capsys):
 
 def test_changed_limits_apply_to_a_running_app():
     # systemd's reload alone leaves a slice in use at its old limits, until a
-    # unit starts in it.
-    (play,) = yaml.safe_load((PACKAGE / PROVISION).read_text(encoding="utf-8"))
-    names = [task["name"] for task in play["tasks"]]
-    applied = [h for h in play["handlers"] if h.get("listen") == "Apply the limits"]
+    # unit starts in it. On every run, as one that broke off in between finds the
+    # file unchanged the next time.
+    *_, template, reload, start = next(
+        task["block"]
+        for task in yaml.safe_load((PACKAGE / PROVISION).read_text())[0]["tasks"]
+        if "user_slice_dir" in task.get("vars", {})
+    )
 
-    assert applied[0]["ansible.builtin.systemd_service"] == {"daemon_reload": True}
-    assert applied[1]["ansible.builtin.command"]["argv"][0] == "systemd-run"
-    limit = names.index("Limit what the deployment user may take from the host")
-    assert play["tasks"][limit + 1]["ansible.builtin.meta"] == "flush_handlers"
+    assert template["ansible.builtin.template"]["src"] == "user-slice.conf.j2"
+    assert "notify" not in template
+    assert reload["ansible.builtin.systemd_service"] == {"daemon_reload": True}
+    assert start["ansible.builtin.command"]["argv"][0] == "systemd-run"
+    assert "when" not in reload and "when" not in start

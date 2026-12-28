@@ -24,9 +24,9 @@
 - name: Prepare Host for Rootless Podman Deployment
   hosts: all
   gather_facts: true
-  # The minimal subset still has env (HOME) and platform; the full set costs
-  # hardware and network probes on every run that nothing here reads.
-  gather_subset: [min]
+  # The minimal subset has env (HOME) and platform, hardware the size of the swap;
+  # the full set costs network and other probes that nothing here reads.
+  gather_subset: [min, hardware]
   become: true
 
   vars:
@@ -185,9 +185,10 @@
         state: present
       when: not ansible_check_mode
 
-    # On the user's slice, which holds all it runs: the pod, Podman and SSH
-    # sessions. A limit on the app's own unit would miss the containers, and that
-    # file is the app's to change. A dry run knows no uid for a user it would create.
+    # On the user's slice, which holds the pod, Podman and SSH sessions (but not the
+    # user's cron jobs, which Debian runs in cron's own unit). A limit on the app's
+    # unit would miss the containers, and that file is the app's to change. A dry run
+    # knows no uid for a user it would create.
     - name: Limit what the deployment user may take from the host
       when: user_creation.uid is defined
       vars:
@@ -208,12 +209,24 @@
             owner: root
             group: root
             mode: "0644"
-          notify: Apply the limits
 
-    # Now, not at the end: a later failure would leave them unapplied, and the
-    # next run would find the file unchanged.
-    - name: Apply changed limits
-      ansible.builtin.meta: flush_handlers
+        # Not as handlers, but on every run: one that broke off here would leave
+        # the limits unapplied, and the next finds the file unchanged.
+        - name: Make systemd read the limits
+          ansible.builtin.systemd_service:
+            daemon_reload: true
+
+        # A slice in use takes over what systemd read only once a unit in it
+        # starts: this one does nothing else.
+        - name: "Apply the limits to the running processes of {{ deploy_user_name }}"
+          ansible.builtin.command:
+            argv:
+              - systemd-run
+              - --quiet
+              - --wait
+              - "--slice=user-{{ user_creation.uid }}.slice"
+              - /bin/true
+          changed_when: false
 
     # enable lingering so that user-scoped systemd services can start without an active login
     - name: "Enable lingering for {{ deploy_user_name }}"
@@ -529,24 +542,6 @@
           - "Podman and rsync: installed"
 
   handlers:
-    - name: Reload systemd
-      ansible.builtin.systemd_service:
-        daemon_reload: true
-      listen: Apply the limits
-
-    # A slice in use takes over what the reload read only once a unit in it
-    # starts: this one does nothing else.
-    - name: "Start a unit in the slice of {{ deploy_user_name }}"
-      ansible.builtin.command:
-        argv:
-          - systemd-run
-          - --quiet
-          - --wait
-          - "--slice=user-{{ user_creation.uid }}.slice"
-          - /bin/true
-      changed_when: false
-      listen: Apply the limits
-
     - name: Reload Apache
       ansible.builtin.service:
         name: apache2

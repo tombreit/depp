@@ -706,7 +706,7 @@ requests does not take the other sites on the host down with it:
 | What | Limit | To change it |
 | --- | --- | --- |
 | Memory | half of the host's | `[limits] memory`: a share (`"75%"`) or an amount (`"512M"`, `"2G"`) |
-| Swap | half of the host's | not configurable |
+| Swap | half of what the host has when you provision | not configurable |
 | CPU | none: apps that compete for it get equal shares | `[limits] cpus`, such as `1.5` |
 | Requests at a time | 15 per Apache process: about 90 with Debian's settings, of 150 for all sites | `ProxyPass` in `depp/vhost.conf` |
 
@@ -740,7 +740,8 @@ Leave some of the 25 threads of each process to the other sites, and keep the wa
 short: the waiting requests hold threads as well.
 
 **Not limited:** disk space (a file system of its own for `/home` keeps full
-volumes away from the rest of the host) and network bandwidth. A pod deployed
+volumes away from the rest of the host), network bandwidth, and cron jobs of the
+app's user, which Debian runs outside its limits: use a systemd user timer. A pod deployed
 with `--connection local` runs under your own account, which depp does not limit.
 
 #### Customizing the Apache vhost (`depp/vhost.conf`)

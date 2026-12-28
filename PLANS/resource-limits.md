@@ -20,9 +20,9 @@ cpus = 1.5          # default: no cap
 
 | Decision | Why |
 | --- | --- |
-| Limit the user's slice: `/etc/systemd/system/user-<uid>.slice.d/50-depp.conf` | One app is one user, so this covers the pod, podman and SSH sessions. It is root-owned: a compromised app cannot lift it. Limits on depp's own unit would not work, as podman puts the containers outside it. |
+| Limit the user's slice: `/etc/systemd/system/user-<uid>.slice.d/50-depp.conf` | One app is one user, so this covers the pod, podman and SSH sessions. It is root-owned: a compromised app cannot lift it (one that also breaks out of its container can get around it with a cron job, which Debian runs in cron's own unit; checked). Limits on depp's own unit would not work, as podman puts the containers outside it. |
 | `MemoryMax`, no `MemoryHigh` | An app over the limit is killed and restarted by `restartPolicy`; throttled, it would hang. |
-| Swap capped at 50 %, a constant | Otherwise a leak fills the host's swap next. |
+| Swap capped at half of the host's, a constant | Otherwise a leak fills the host's swap next. Written in megabytes: systemd takes a percentage in `MemorySwapMax` of the memory, not of the swap (measured with 257). |
 | No default CPU cap | The kernel already shares CPU equally between users (weight 100 each); a cap only wastes idle CPU. |
 | No process limit from depp | Debian already caps a user at 33 % of the host's tasks. |
 | Names `memory` and `cpus` | The same as Compose and Kamal. |
@@ -35,8 +35,8 @@ cpus = 1.5          # default: no cap
   `inventory.py`, following `DeployConfig`/`parse_deploy_config`; passed on by
   `build_provisioning_inventory`; one line in the provisioning summary.
 - [x] **Provision** (~+25 YAML, +10 template): new `user-slice.conf.j2`, installed
-  after the user is created, with a handler that reloads systemd and starts a unit
-  in the slice: the reload alone leaves a running slice at its old limits. Pinned in
+  after the user is created; then every run reloads systemd and starts a unit in
+  the slice, as the reload alone leaves a running slice at its old limits. Pinned in
   `tests/expected/`. Must work in `--check`, where a new user has no uid yet.
 - [x] **Status** (~+20 YAML): memory now, peak and limit, plus the number of OOM
   kills. Otherwise a killed app only shows up as an unexplained restart.
