@@ -329,7 +329,6 @@ def test_transfer_is_skipped_when_the_host_has_the_image():
     } <= modules
     # Tagged by ID: a skipped transfer leaves the host without the new tag.
     assert tag["image"] == "{{ image_id }}"
-    assert tag["target_names"] == ["{{ image_tag }}", "{{ image_latest }}"]
 
 
 def test_dirty_deployment_requires_explicit_override(tmp_path, monkeypatch, capsys):

@@ -138,6 +138,13 @@ not listed here keeps working unchanged; the commit history has the rest.
   running; `depp deploy --no-rollback` keeps that behaviour. A release is
   recorded on each successful deploy, so this works from the second deploy
   with this version on.
+- A release on the host is named `<commit>-<image ID>` instead of `<commit>`:
+  in `releases/`, `history.log`, `depp status` and the image's tag. Before, a
+  rebuild of the same commit took the running release's tag, so a rollback put
+  the failed image back. Releases recorded earlier keep their names;
+  `depp rollback --to <commit>` finds both. Update a script that compares
+  these names with a commit. Images that lost their tag this way were never
+  removed; the next deploy does it.
 - `depp rollback` after a failed `depp deploy --no-rollback` puts back the last
   release that passed its health check. Before, it skipped that one and put
   back the release before it, as if the last good release were the one running.

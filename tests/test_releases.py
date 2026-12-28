@@ -174,13 +174,38 @@ def test_release_without_configmap_snapshots_none(tmp_path, podman):
     assert not (newest / "configmap.yaml").exists()
 
 
+def test_a_release_names_its_image_not_only_its_commit():
+    # A rebuild of the same commit (newer base image, other build args, no
+    # cache) is another image. Under the commit's tag alone it would replace
+    # the running release's image before the health gate, and the rollback
+    # would put the failed image back.
+    play = yaml.safe_load(DEPLOY.read_text())[0]
+    (tag,) = [
+        task["containers.podman.podman_tag"]
+        for task in all_tasks(DEPLOY)
+        if "containers.podman.podman_tag" in task
+    ]
+    (record_task,) = [
+        task
+        for task in all_tasks(DEPLOY)
+        if str(task.get("ansible.builtin.import_tasks")).endswith("record_release.yml")
+    ]
+
+    assert play["vars"]["release_version"] == "{{ app_version }}-{{ image_id[:12] }}"
+    assert tag["target_names"] == [
+        "localhost/{{ image_name }}:{{ release_version }}",
+        "{{ image_latest }}",
+    ]
+    assert "release_version" not in record_task["vars"]
+
+
 def test_deploy_records_the_release_after_the_health_gate():
     imports = [
         task["ansible.builtin.import_tasks"].rsplit("/", 1)[-1]
         for task in all_tasks(DEPLOY)
         if "ansible.builtin.import_tasks" in task
     ]
-    (prune,) = [
+    prune, prune_untagged = [
         task["containers.podman.podman_prune"]
         for task in all_tasks(DEPLOY)
         if "containers.podman.podman_prune" in task
@@ -196,6 +221,8 @@ def test_deploy_records_the_release_after_the_health_gate():
     # labelled, and the label must not change per release (build cache).
     assert prune["image_filters"] == {"dangling_only": False, "label!": "depp.app"}
     assert "--label depp.app={{ app_name }}" in build["build"]["extra_args"]
+    # Nothing else removes a depp image that lost its tag.
+    assert prune_untagged == {"image": True}
 
 
 def rollback_check(tmp_path, monkeypatch, capfd, names, rollback_to=""):

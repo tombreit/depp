@@ -242,7 +242,7 @@ reports when the host already has the built image, so the real deploy would
 skip the transfer.
 
 Deployments require a valid Git HEAD and a clean working tree. Clean releases
-use the full commit SHA as their immutable image tag. `--yes` skips confirmation
+use the full commit SHA as their version. `--yes` skips confirmation
 only; it does not bypass this provenance check. For deliberate local testing,
 `--allow-dirty` permits uncommitted source and assigns a unique
 `<commit>-dirty-<id>` tag that cannot be confused with the clean commit.
@@ -409,7 +409,7 @@ check runs from the host through the loopback port and does not require
   `--allow-dirty` is explicit
 2. Builds the container image locally with `podman build`, using the configured
   `containerfile` or the default `Containerfile`. Passes the build args
-  `VERSION` (the image tag: the SHA, plus `-dirty-<id>` with `--allow-dirty`)
+  `VERSION` (the SHA, plus `-dirty-<id>` with `--allow-dirty`)
   and `COMMIT` (the SHA). `.git` is not in the build context, so a Containerfile
   that wants to know what it was built from declares `ARG VERSION` and
   `ARG COMMIT`. Do not use those two names for anything else: depp overrides
@@ -501,7 +501,10 @@ than blocking pod startup on them.
 Every successful deploy is recorded on the host as a release: a snapshot of
 the files the pod runs with (`kube.yaml`, the ConfigMap, the systemd unit) in
 `~/config/<app>/releases/<UTC time>-<version>/`, and the image
-`localhost/<image_name>:<version>`. depp keeps the five newest releases and
+`localhost/<image_name>:<version>`. On the host, a version is the commit SHA
+followed by the first characters of the image's ID: a rebuild of the same
+commit (a newer base image, other build args) is another image, and rolling
+back must find the one that ran. depp keeps the five newest releases and
 their images; it removes older release directories and every other tag of the
 app's image, such as that of a deploy that never passed its health check. The
 image is built with the label
@@ -516,7 +519,7 @@ machine running depp. On an ephemeral CI runner this is the record that
 survives.
 
 ```txt
-2026-11-03T10:15:03Z deploy 3f2a91c… by alice@laptop (depp 26.11.3)
+2026-11-03T10:15:03Z deploy 3f2a91c…-5d0e8a1c7b92 by alice@laptop (depp 26.11.3)
 ```
 
 The snapshot holds the ConfigMap, so release directories are owner-only

@@ -9,7 +9,8 @@
 # which failed its health check; `depp rollback` copies an older one back.
 # Imported after a pod passed its health gate. Needs:
 #   app_name, image_name, remote_config_dir, systemd_user_dir
-#   release_version — the image tag of what runs now
+#   release_version — the image tag of what runs now: <version>-<image ID>
+#                     (<version> alone for a release of an older depp)
 #   release_action  — deploy or rollback, for the history
 #   release_actor, depp_version — who and which depp, for the history
 

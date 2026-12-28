@@ -65,7 +65,7 @@ One commit per item, with its test, README and UPGRADING text.
   `~/config/<app>/`. While it exists, `rollback.yml` treats all recorded
   releases as earlier ones, and `status.yml` names the failed version.
   `record_release.yml` and `restore_release.yml` remove it.
-- [ ] **M1** (~+10 YAML). Host tag and release name become
+- [x] **M1** (~+10 YAML). Host tag and release name become
   `<version>-<image id, 12 chars>`. Prefix matching with `--to <sha>` and
   existing releases keep working. A second prune removes untagged leftovers.
 - [ ] **M2** (~+20 Python). For a config dir inside the project, depp builds with

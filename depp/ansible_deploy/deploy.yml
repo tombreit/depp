@@ -33,6 +33,11 @@
     image_tag: "localhost/{{ image_name }}:{{ app_version }}"
     image_latest: "localhost/{{ image_name }}:latest"
     image_id: "{{ podman_image_inspect.images[0].Id }}"
+    # What the host calls this release and tags its image with. A commit does
+    # not name one image: a newer base image, other build args or a build
+    # without cache give another one. Under the commit's tag alone, that one
+    # would replace the running release's image, and a rollback restore it.
+    release_version: "{{ app_version }}-{{ image_id[:12] }}"
     # The archive lives in a per-run private temp dir locally (created and
     # removed by the CLI wrapper) and under the deploy user's home remotely —
     # never in a shared, predictable /tmp path.
@@ -270,11 +275,11 @@
         # under an earlier tag only. Check mode loads nothing on the host, so
         # there is no image to tag; podman_tag (containers.podman >= 1.21)
         # fails on a missing source image instead of skipping it.
-        - name: "Tag image {{ image_id[:12] ~ ' as ' ~ image_tag ~ ' and latest' }}"
+        - name: "Tag image {{ image_id[:12] ~ ' as ' ~ image_name ~ ':' ~ release_version ~ ' and latest' }}"
           containers.podman.podman_tag:
             image: "{{ image_id }}"
             target_names:
-              - "{{ image_tag }}"
+              - "localhost/{{ image_name }}:{{ release_version }}"
               - "{{ image_latest }}"
           when: not ansible_check_mode
 
@@ -292,7 +297,6 @@
         - name: Record the release and keep the newest five
           ansible.builtin.import_tasks: ../ansible_common/tasks/record_release.yml
           vars:
-            release_version: "{{ app_version }}"
             release_action: deploy
           when: not ansible_check_mode
 
@@ -304,6 +308,13 @@
             image_filters:
               dangling_only: false
               "label!": depp.app
+          when: not ansible_check_mode
+
+        # Label or not, an image without a tag belongs to no release: every
+        # retained one has its own.
+        - name: Prune images without a tag
+          containers.podman.podman_prune:
+            image: true
           when: not ansible_check_mode
 
       always:
