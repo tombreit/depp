@@ -145,6 +145,8 @@ not listed here keeps working unchanged; the commit history has the rest.
   `depp rollback --to <commit>` finds both. Update a script that compares
   these names with a commit. Images that lost their tag this way were never
   removed; the next deploy does it.
+- `depp deploy --connection local` no longer prunes unused images, which are
+  the operator's own there.
 - `depp rollback` after a failed `depp deploy --no-rollback` puts back the last
   release that passed its health check. Before, it skipped that one and put
   back the release before it, as if the last good release were the one running.

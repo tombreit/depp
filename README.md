@@ -920,7 +920,8 @@ depp exec --connection local -- python manage.py check
 Local mode keeps the configured FQDN as the Ansible inventory and application
 identity, but executes as the current local user. It does not use SSH, the depp
 SSH key, or host-key policy. Image transfer and loading are skipped because the
-locally built image is already available to local Podman. `depp exec` invokes
+locally built image is already available to local Podman, and unused images are
+not pruned: they are your own. `depp exec` invokes
 Podman directly; `depp exec --host` invokes the requested command directly.
 
 Use local provisioning carefully: `depp provision --connection local` runs the

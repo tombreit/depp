@@ -302,20 +302,25 @@
 
         # Every unused image goes except depp's own, which carry the depp.app
         # label: the retained releases are what `depp rollback` switches to.
+        # Not with --connection local: there, the images are the operator's own.
         - name: Prune unused images other than retained releases
           containers.podman.podman_prune:
             image: true
             image_filters:
               dangling_only: false
               "label!": depp.app
-          when: not ansible_check_mode
+          when:
+            - ansible_connection != "local"
+            - not ansible_check_mode
 
         # Label or not, an image without a tag belongs to no release: every
         # retained one has its own.
         - name: Prune images without a tag
           containers.podman.podman_prune:
             image: true
-          when: not ansible_check_mode
+          when:
+            - ansible_connection != "local"
+            - not ansible_check_mode
 
       always:
         - name: "Remove the local image archive {{ local_image_archive_path }}"

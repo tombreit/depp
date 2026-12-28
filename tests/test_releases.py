@@ -205,10 +205,11 @@ def test_deploy_records_the_release_after_the_health_gate():
         for task in all_tasks(DEPLOY)
         if "ansible.builtin.import_tasks" in task
     ]
+    prune_tasks = [
+        task for task in all_tasks(DEPLOY) if "containers.podman.podman_prune" in task
+    ]
     prune, prune_untagged = [
-        task["containers.podman.podman_prune"]
-        for task in all_tasks(DEPLOY)
-        if "containers.podman.podman_prune" in task
+        task["containers.podman.podman_prune"] for task in prune_tasks
     ]
     (build,) = [
         task["containers.podman.podman_image"]
@@ -221,6 +222,9 @@ def test_deploy_records_the_release_after_the_health_gate():
     # labelled, and the label must not change per release (build cache).
     assert prune["image_filters"] == {"dangling_only": False, "label!": "depp.app"}
     assert "--label depp.app={{ app_name }}" in build["build"]["extra_args"]
+    # With --connection local, these would be the operator's own images.
+    for task in prune_tasks:
+        assert 'ansible_connection != "local"' in task["when"]
     # Nothing else removes a depp image that lost its tag.
     assert prune_untagged == {"image": True}
 
