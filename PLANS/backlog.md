@@ -59,8 +59,8 @@ the plan that follows up.
   deploy with the in-pod Postgres and look for "database system was not
   properly shut down" in its log. Decides "Graceful stop" below. Podman 5.8
   sends SIGTERM and waits 10 seconds; check Debian's 5.4.
-- [ ] **Image updates**: a deploy with `io.containers.autoupdate/caddy` in
-  `kube.yaml` enables `podman-auto-update.timer`, and `podman auto-update
+- [ ] **Image updates**: a deploy of a `kube.yaml` with Caddy and without an
+  annotation enables `podman-auto-update.timer`, and `podman auto-update
   --dry-run` lists the container. With an older image in place, starting
   `podman-auto-update.service` brings the pod back on the new one, and the app's
   own image is still there, also when only an init container uses it (README, "A
@@ -211,7 +211,12 @@ the plan that follows up.
 | depp builds with its own ignore file: the project's plus the `.env` and `backups/` next to every `depp.toml` and below `depp/` | A warning is missed in CI; `vhost.conf` or a `Caddyfile` next to them may be wanted in the build. Patterns such as `/*/backups` would hit an app's own package of that name | 2026-12-28 |
 | The build and the transfer use the tag `build-<commit>` | The tag moves on the host before the health gate, so no release may go by it | 2026-12-28 |
 | `provision` knows its accounts by their comment (`Deployment user for <fqdn>`) | Written since the first release, so existing sites pass, and an administrator can set it to hand an account over | 2026-12-28 |
-| `depp deploy` enables `podman-auto-update.timer` when `kube.yaml` opts a container in, and never disables it | The annotation is the opt-in; a warning would leave a step to forget on every host. Without such a container the timer updates nothing | 2026-12-28 |
+| `depp deploy` enables `podman-auto-update.timer` when there is a container to update, and never disables it | A warning would leave a step to forget on every host. Without such a container the timer updates nothing | 2026-12-28 |
+| Suitable images are updated every night by default, from a short list in `depp/manifest.py`; the Pod annotation opts others in and these out | Without the annotation, Caddy stayed at the version first pulled and nobody noticed. A list, as the tag alone does not tell: Meilisearch refuses to start on the data of another patch release (read in its source), and Podman does not undo that | 2026-12-29 |
+| PostgreSQL is on the list only with a system in the tag (`18-alpine`, `18-trixie`) | Minor releases keep the data directory. Plain `18` moves to the next Debian release, whose sorting breaks text indexes (PostgreSQL wiki, "Locale data changes"). `18-alpine` moves between Alpine releases, but its default collation does not come from ICU (checked); README names the exception | 2026-12-29 |
+| Python is on the list only with a minor version, Debian also by codename | `python:3` moves to the next minor release, which breaks compiled packages; `debian:trixie-slim` stays on its release, `stable` does not | 2026-12-29 |
+| Redis, Valkey and MariaDB are not on the list | No official statement found that a newer release of the same tag always runs on the old data. Check before adding one | 2026-12-29 |
+| The default goes into the unit (`kube play --annotation`), not into the copied `kube.yaml` | `kube.yaml` on the host stays the developer's. In Podman the option beats the file, so depp leaves containers with a policy out | 2026-12-29 |
 | Every build uses `--pull=newer`, no flag | Docker, Compose and Kamal need one, but an empty CI runner already builds on the current base image. Offline, the local one is used: at once without a connection, after 30 s when the registry never answers | 2026-12-28 |
 | Annotations that Podman ignores or fails on every night stop a deploy, not a backup | Nobody reads the timer's journal; but the pod may run with one already | 2026-12-28 |
 | Limits sit on the user's slice, in a root-owned drop-in | One app is one user, so they cover the pod, Podman and SSH sessions. depp's own unit does not hold the containers, and the app could change it | 2026-12-28 |
@@ -231,6 +236,8 @@ the plan that follows up.
   `ProxyPass`; those of a later one are ignored. Its `max` counts per process, and
   HTTP/2 sends a whole page to one process.
 
+- YAML reads `no` and `off` as false, and Podman starts a pod with such an update
+  policy: compare annotations as strings, and never by whether they are true.
 - `podman auto-update` restarts a unit that was stopped while it pulled: before
   working on volumes, stop the pod, then `podman-auto-update.service`, then the
   pod again (`stop_pod.yml`).
