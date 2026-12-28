@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import zip_longest
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,8 @@ from depp.validation import (
 )
 
 AUTO_UPDATE_ANNOTATION = "io.containers.autoupdate"
+# What Podman accepts; "image" is its old name for "registry".
+AUTO_UPDATE_POLICIES = ("registry", "local", "disabled", "image")
 
 
 class ManifestError(ValueError):
@@ -26,10 +29,10 @@ class ManifestInfo:
     pod_name: str
     container_names: list[str]
     pvc_claim_names: list[str]
+    # Those of the containers, in the same order, then of the init containers.
     images: list[str]
     configmap_refs: set[str]
-    # The containers `podman auto-update` keeps up to date.
-    auto_update: list[str]
+    annotations: dict[str, Any]
 
 
 def _mapping(value: Any, location: str) -> dict[str, Any]:
@@ -44,41 +47,6 @@ def _name(value: Any, location: str, *, dns_label: bool = False) -> str:
         kind = "DNS label" if dns_label else "DNS subdomain"
         raise ManifestError(f"{location} must be a valid lowercase Kubernetes {kind}")
     return value
-
-
-def _auto_update(annotations: dict[str, Any], images: dict[str, str]) -> list[str]:
-    """The containers with an auto-update policy, from their names and images.
-
-    ``io.containers.autoupdate/<container>`` sets it for one container and wins
-    over ``io.containers.autoupdate``, which sets it for all. Two mistakes would
-    show up on the host only, or never, so they stop here: a container that does
-    not exist, and an image that names no registry to look in.
-    """
-    for key in annotations:
-        prefix, _, container = str(key).partition("/")
-        if prefix == AUTO_UPDATE_ANNOTATION and container and container not in images:
-            raise ManifestError(
-                f"Pod annotation {key!r} names no container of the Pod, so Podman "
-                f"would ignore it. Containers: {', '.join(images)}"
-            )
-
-    updated = []
-    for name, image in images.items():
-        policy = annotations.get(
-            f"{AUTO_UPDATE_ANNOTATION}/{name}", annotations.get(AUTO_UPDATE_ANNOTATION)
-        )
-        if not policy or policy == "disabled":
-            continue
-        registry = image.rpartition("/")[0].partition("/")[0]
-        if policy == "registry" and not ("." in registry or ":" in registry):
-            raise ManifestError(
-                f"the Pod's annotations let Podman look for updates of container "
-                f"{name!r} in a registry, but its image {image!r} names none. Set "
-                f"{AUTO_UPDATE_ANNOTATION}/<container>: registry only for public "
-                "images, with their full name such as docker.io/library/caddy:2-alpine"
-            )
-        updated.append(name)
-    return updated
 
 
 def inspect_kube_manifest(kube_file: Path) -> ManifestInfo:
@@ -235,12 +203,58 @@ def inspect_kube_manifest(kube_file: Path) -> ManifestInfo:
         pvc_claim_names=pvc_claim_names,
         images=images,
         configmap_refs=configmap_refs,
-        auto_update=_auto_update(
-            _mapping(metadata.get("annotations") or {}, "Pod metadata.annotations"),
-            # The images of the init containers come last, and stay out.
-            dict(zip(container_names, images, strict=False)),
+        annotations=_mapping(
+            metadata.get("annotations") or {}, "Pod metadata.annotations"
         ),
     )
+
+
+def auto_updated_containers(info: ManifestInfo) -> list[str]:
+    """The containers `podman auto-update` keeps up to date.
+
+    ``io.containers.autoupdate/<container>`` sets the policy of one container and
+    wins over ``io.containers.autoupdate``, which sets it for all, the init
+    containers included. Mistakes that would show up on the host only, or never,
+    are a ManifestError.
+    """
+    for key in info.annotations:
+        prefix, _, container = str(key).partition("/")
+        if (
+            prefix == AUTO_UPDATE_ANNOTATION
+            and container
+            and container not in info.container_names
+        ):
+            raise ManifestError(
+                f"Pod annotation {key!r} names no regular container of the Pod, so "
+                f"Podman would ignore it. Containers: {', '.join(info.container_names)}"
+            )
+
+    updated = []
+    for name, image in zip_longest(info.container_names, info.images):  # init: None
+        policy = (
+            info.annotations.get(
+                f"{AUTO_UPDATE_ANNOTATION}/{name}",
+                info.annotations.get(AUTO_UPDATE_ANNOTATION),
+            )
+            or "disabled"
+        )
+        if policy not in AUTO_UPDATE_POLICIES:
+            raise ManifestError(
+                f"Podman knows no auto-update policy {policy!r}. Set the Pod "
+                f"annotation {AUTO_UPDATE_ANNOTATION}/<container> to one of: "
+                f"{', '.join(AUTO_UPDATE_POLICIES[:3])}"
+            )
+        registry = image.rpartition("/")[0].partition("/")[0]
+        if policy in ("registry", "image") and not ("." in registry or ":" in registry):
+            raise ManifestError(
+                f"the Pod's annotations let Podman look for updates of {image!r} in "
+                f"a registry, but the image names none. Set "
+                f"{AUTO_UPDATE_ANNOTATION}/<container>: registry only for public "
+                "images, with their full name such as docker.io/library/caddy:2-alpine"
+            )
+        if name and policy != "disabled":
+            updated.append(name)
+    return updated
 
 
 def validate_deploy_manifest(
@@ -273,6 +287,7 @@ def validate_deploy_manifest(
             f"{kube_file} references generated ConfigMap {generated_configmap!r} "
             f"but {env_label} does not exist"
         )
+    auto_updated_containers(info)
     return info
 
 

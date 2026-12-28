@@ -4,7 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from depp.manifest import ManifestError, inspect_kube_manifest, validate_deploy_manifest
+from depp.manifest import (
+    ManifestError,
+    auto_updated_containers,
+    inspect_kube_manifest,
+    parse_kube_manifest,
+    validate_deploy_manifest,
+)
 
 PROJECT_ROOT = Path(__file__).parents[1]
 
@@ -215,8 +221,7 @@ def write_auto_update(tmp_path, annotations: str) -> Path:
         ("{io.containers.autoupdate/caddy: registry}", ["caddy"]),
         # Podman lets the container's own annotation win.
         (
-            "{io.containers.autoupdate: registry,"
-            " io.containers.autoupdate/app: disabled}",
+            "{io.containers.autoupdate: local, io.containers.autoupdate/app: disabled}",
             ["caddy"],
         ),
         ("{io.containers.autoupdate: local}", ["caddy", "app"]),
@@ -225,7 +230,7 @@ def write_auto_update(tmp_path, annotations: str) -> Path:
 def test_manifest_lists_the_containers_podman_updates(tmp_path, annotations, updated):
     info = inspect_kube_manifest(write_auto_update(tmp_path, annotations))
 
-    assert info.auto_update == updated
+    assert auto_updated_containers(info) == updated
 
 
 def test_manifest_rejects_an_auto_update_of_an_unknown_container(tmp_path):
@@ -233,7 +238,7 @@ def test_manifest_rejects_an_auto_update_of_an_unknown_container(tmp_path):
     manifest = write_auto_update(tmp_path, "{io.containers.autoupdate/cady: registry}")
 
     with pytest.raises(ManifestError, match="autoupdate/cady.*Containers: caddy, app"):
-        inspect_kube_manifest(manifest)
+        auto_updated_containers(inspect_kube_manifest(manifest))
 
 
 @pytest.mark.parametrize("image", ["caddy:2-alpine", "library/caddy:2-alpine"])
@@ -243,8 +248,8 @@ def test_manifest_rejects_a_registry_update_of_a_short_name(tmp_path, image):
     contents = manifest.read_text()
     manifest.write_text(contents.replace("docker.io/library/caddy:2-alpine", image))
 
-    with pytest.raises(ManifestError, match=f"'caddy'.*'{image}' names none"):
-        inspect_kube_manifest(manifest)
+    with pytest.raises(ManifestError, match=f"'{image}' in a registry"):
+        auto_updated_containers(inspect_kube_manifest(manifest))
 
 
 def test_manifest_accepts_a_registry_update_from_a_local_registry(tmp_path):
@@ -252,12 +257,43 @@ def test_manifest_accepts_a_registry_update_from_a_local_registry(tmp_path):
     contents = manifest.read_text()
     manifest.write_text(contents.replace("docker.io/library", "localhost:5000"))
 
-    assert inspect_kube_manifest(manifest).auto_update == ["caddy"]
+    assert auto_updated_containers(inspect_kube_manifest(manifest)) == ["caddy"]
 
 
-def test_manifest_rejects_a_registry_update_of_the_apps_own_image(tmp_path):
+@pytest.mark.parametrize(
+    "annotations",
+    [
+        "{io.containers.autoupdate: registry}",
+        "{io.containers.autoupdate: image}",  # Podman's old name for registry
+        # Still covers the init container, which has the same image.
+        "{io.containers.autoupdate: registry, io.containers.autoupdate/app: disabled}",
+    ],
+)
+def test_manifest_rejects_a_registry_update_of_the_apps_own_image(
+    tmp_path, annotations
+):
     # It is in no registry, so podman auto-update would fail every night.
+    manifest = write_auto_update(tmp_path, annotations)
+
+    with pytest.raises(ManifestError, match="'localhost/example:latest' in"):
+        auto_updated_containers(inspect_kube_manifest(manifest))
+
+
+@pytest.mark.parametrize("policy", ["registy", "Registry", "true"])
+def test_manifest_rejects_an_unknown_auto_update_policy(tmp_path, policy):
+    # Podman starts the pod and fails on the policy every night.
+    manifest = write_auto_update(
+        tmp_path, f"{{io.containers.autoupdate/caddy: {policy}}}"
+    )
+
+    with pytest.raises(ManifestError, match="one of: registry, local, disabled"):
+        auto_updated_containers(inspect_kube_manifest(manifest))
+
+
+def test_an_auto_update_mistake_stops_a_deploy_only(tmp_path):
+    # The pod may run with it already: backup, logs and exec must still work.
     manifest = write_auto_update(tmp_path, "{io.containers.autoupdate: registry}")
 
-    with pytest.raises(ManifestError, match="'app'.*localhost/example:latest"):
-        inspect_kube_manifest(manifest)
+    assert parse_kube_manifest(manifest)[0] == "example"
+    with pytest.raises(ManifestError, match="in a registry"):
+        validate_deploy_manifest(manifest, image_name="example", has_env_file=True)

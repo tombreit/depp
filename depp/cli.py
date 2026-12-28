@@ -65,7 +65,12 @@ from depp.layout import (
     build_ignore,
     missing_default_hint,
 )
-from depp.manifest import ManifestError, parse_kube_manifest, validate_deploy_manifest
+from depp.manifest import (
+    ManifestError,
+    auto_updated_containers,
+    parse_kube_manifest,
+    validate_deploy_manifest,
+)
 from depp.vhost import VhostSnippetError, validate_vhost_snippet
 
 EXIT_SUCCESS = 0
@@ -553,7 +558,9 @@ def run_deployment(args: argparse.Namespace) -> int:
     containers = manifest.container_names
     pvc_volumes = manifest.pvc_claim_names
     # With --connection local, the timer that updates them is the operator's.
-    auto_update = manifest.auto_update if args.connection != "local" else []
+    auto_update = (
+        auto_updated_containers(manifest) if args.connection != "local" else []
+    )
 
     max_message_length = 60
     display_message = (
