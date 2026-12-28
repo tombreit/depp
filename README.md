@@ -418,7 +418,8 @@ check runs from the host through the loopback port and does not require
 1. Reads the full Git commit SHA and rejects uncommitted source unless
   `--allow-dirty` is explicit
 2. Builds the container image locally with `podman build`, using the configured
-  `containerfile` or the default `Containerfile`. Passes the build args
+  `containerfile` or the default `Containerfile`, on the
+  [current base image](#updating-base-and-sidecar-images). Passes the build args
   `VERSION` (the SHA, plus `-dirty-<id>` with `--allow-dirty`)
   and `COMMIT` (the SHA). `.git` is not in the build context, so a Containerfile
   that wants to know what it was built from declares `ARG VERSION` and
@@ -586,13 +587,11 @@ depp restart
 version pulled last. To choose its version yourself, name an exact tag. With
 `--connection local` the timer is your own, and depp leaves it alone.
 
-**The `Containerfile`'s base image**: pull it on the machine that builds, then
-deploy. A CI runner with empty image storage always builds on the current one.
-
-```bash
-podman pull docker.io/library/python:3.13-slim
-depp deploy
-```
+**The `Containerfile`'s base image**, such as `python:3.13-slim`, is renewed by
+every `depp deploy`: the build looks for a newer image under the same tag, and
+uses the local one when the registry cannot be reached. So deploy from time to
+time, also without a change of your own: the same commit on a new base image is a
+new release. To stay on one version, name an exact tag or a digest in `FROM`.
 
 ### `depp rollback`
 

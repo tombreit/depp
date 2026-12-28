@@ -93,8 +93,10 @@
               # images: the prune below leaves them to the release retention.
               # The project's [build.args] follow, already shell-quoted by the
               # CLI.
+              # Podman would keep the base image it pulled first, without later
+              # security fixes; newer falls back to it when offline.
               extra_args: >-
-                --build-arg VERSION={{ app_version }} --build-arg COMMIT={{ app_commit }}
+                --pull=newer --build-arg VERSION={{ app_version }} --build-arg COMMIT={{ app_commit }}
                 --label depp.app={{ app_name }} --ignorefile {{ build_ignorefile | quote }}{{
                 (' ' ~ build_extra_args) if build_extra_args | default('') else '' }}
 

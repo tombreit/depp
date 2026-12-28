@@ -164,9 +164,14 @@ not listed here keeps working unchanged; the commit history has the rest.
   `kube.yaml` has such an annotation: from then on Podman updates these images
   every night and restarts the pod. Remove the annotation if you do not want
   that. A `kube.yaml` without it changes nothing.
-- Base and sidecar images are not updated by a deploy, which README now says,
-  with the commands that do it ("Updating base and sidecar images"). On a host
-  that has run for a while, run them once.
+- `depp deploy` builds on the current base image: it looks for a newer one under
+  the tag in `FROM`. Before, it stayed at the version first pulled on the machine
+  that builds. The first deploy may therefore rebuild every layer and transfer
+  more than usual. To stay on one version, name an exact tag or a digest.
+- Images named in `kube.yaml`, such as Caddy or PostgreSQL, stay at the version
+  first pulled until you update them: every night by annotation, or by hand
+  (README, "Updating base and sidecar images"). On a host that has run for a
+  while, do one of them.
 - `[deploy] health_timeout` holds for an app that accepts connections but does
   not answer. Before, each of the tries could take 30 seconds, and a gate of 30
   seconds over 8 minutes. A request now has 10 seconds: a `health_path` that

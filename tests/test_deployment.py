@@ -267,7 +267,7 @@ def test_image_build_receives_version_and_commit():
 @pytest.mark.parametrize(
     ("build_extra_args", "expected"),
     [
-        # No [build.args]: only depp's own build args, label and ignore file.
+        # No [build.args]: only depp's own options.
         ("", ""),
         (
             "--build-arg SITE_URL=https://example.org",
@@ -297,7 +297,8 @@ def test_image_build_appends_project_build_args(build_extra_args, expected):
     )
 
     assert rendered == (
-        "--build-arg VERSION=v1 --build-arg COMMIT=abc --label depp.app=example"
+        "--pull=newer --build-arg VERSION=v1 --build-arg COMMIT=abc"
+        " --label depp.app=example"
         f" --ignorefile '/tmp/my dir/containerignore'{expected}"
     )
 

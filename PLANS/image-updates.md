@@ -48,7 +48,7 @@ Each step is one commit, with its tests, README and UPGRADING text.
   ("Auto-update: caddy (nightly)"). After the health check and the release
   record, `deploy.yml` enables and starts the user timer with
   `ansible.builtin.systemd_service`.
-- [ ] **Base image** (~+3 YAML): `--pull=newer` in the build's `extra_args` in
+- [x] **Base image** (~+3 YAML): `--pull=newer` in the build's `extra_args` in
   `deploy.yml`. UPGRADING: the first deploy may rebuild everything and transfer
   more; to hold a version, name an exact tag or digest in `FROM`.
 - [ ] **README**: rewrite "Updating base and sidecar images":
