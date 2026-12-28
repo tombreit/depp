@@ -105,6 +105,11 @@ def build_ignore(project_root: Path, containerfile: Path) -> str | None:
     ]
     if not secrets:
         return None
+    # By convention, depp/ is all depp's. A branch without the depp.toml of one
+    # instance still has its .env, which git ignores, on disk.
+    convention = [
+        f"**/{CONFIG_DIR_NAME}/**/{name}" for name in (ENV_FILENAME, BACKUPS_DIR_NAME)
+    ]
     # Podman's own order, next to the Containerfile as it is configured, link
     # or not; --ignorefile replaces them all.
     candidates = [
@@ -115,7 +120,7 @@ def build_ignore(project_root: Path, containerfile: Path) -> str | None:
     ]
     own = next((path.read_text() for path in candidates if path.is_file()), "")
     escaped = [re.sub(r"([*?[\\])", r"\\\1", path) for path in secrets]
-    return "\n".join([own, *(f"/{path}" for path in escaped), ""])
+    return "\n".join([own, *(f"/{path}" for path in escaped), *convention, ""])
 
 
 def display_path(path: Path, project_root: Path) -> str:

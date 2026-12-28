@@ -529,7 +529,9 @@ def test_in_project_config_dir_resolves_files_next_to_the_toml(
     )
 
     assert result == 0
-    assert captured["ignore"] == ("--ignorefile", ["/depp/.env", "/depp/backups"])
+    option, lines = captured["ignore"]
+    assert option == "--ignorefile"
+    assert lines[:2] == ["/depp/.env", "/depp/backups"]
     assert captured["extra_vars"]["local_repo_path"] == str(project_root.resolve())
     assert captured["extra_vars"]["local_kube_file"] == str(
         (project_root / "depp" / "kube.yaml").resolve()

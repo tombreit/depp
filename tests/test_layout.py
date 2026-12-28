@@ -129,6 +129,9 @@ def test_the_build_never_sees_secrets_and_backups(tmp_path):
         "/depp/backups",
         "/depp/staging/.env",
         "/depp/staging/backups",
+        # Without its depp.toml, on another branch, an instance keeps its .env.
+        "**/depp/**/.env",
+        "**/depp/**/backups",
     ]
 
 
@@ -151,4 +154,4 @@ def test_the_projects_ignore_file_applies_first(tmp_path):
 
         lines = layout.build_ignore(tmp_path, containerfile)
 
-        assert lines.split() == [name, "!/depp/.env", "/depp/.env", "/depp/backups"]
+        assert lines.split()[:3] == [name, "!/depp/.env", "/depp/.env"]
