@@ -93,6 +93,11 @@ the plan that follows up.
 - [ ] **README**: the `createsuperuser` example puts a password on the command
   line; one SSH key for all apps gives a CI job of one app access to all;
   only the last `X-Forwarded-For` entry is Apache's own.
+- [ ] **Secrets after a kill**: SIGTERM, such as a cancelled CI job, ends depp
+  without its clean-up, so `/tmp/depp-vars-*` (all `.env` values, owner-only)
+  and the image archive stay on the runner. A handler that raises `SystemExit`
+  removes them, but it also kills a running `ansible-playbook`: decide what
+  that may leave behind on the host.
 - [ ] **Metadata service**: on a cloud host, pods reach 169.254.169.254. Idea:
   `IPAddressDeny` in the user slice's drop-in, once the limits create one.
 
@@ -100,6 +105,8 @@ the plan that follows up.
 
 - **`depp deploy --pull`**: `podman build --pull=newer`, so a base image is
   refreshed without a `podman pull` by hand. README documents the commands.
+  Public images in `kube.yaml` are issue #9 (`podman auto-update`): plan both
+  together.
 - **PyPI publishing**
 - **Instances sharing a `kube.yaml`** (staging and production), like Kamal's
   destinations. Today each instance is its own config dir
