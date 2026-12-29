@@ -1,6 +1,7 @@
 """Release snapshots and retention on the host, run by real Ansible locally."""
 
 import json
+import os
 import stat
 import sys
 from pathlib import Path
@@ -461,24 +462,14 @@ def test_rollbacks_after_a_kept_failed_release_go_further_back(
         tmp_path, capfd, RELEASES, auto_rollback=False, check_mode=False
     )
     podman(["localhost/app:aaa1"], ["localhost/app:bbb2"], ["localhost/app:ccc3"])
-    # Everything for real but the stop and restart, which need systemd and a pod.
+    # Everything for real but the restart, which needs systemd and a pod.
     (tmp_path / "no-restart.yml").write_text("[]")
-    restore = [
-        task
-        for task in yaml.safe_load((TASKS / "restore_release.yml").read_text())
-        if "ansible.builtin.systemd_service" not in task
-    ]
-    (tmp_path / "no-stop.yml").write_text(yaml.safe_dump(restore))
     playbook = tmp_path / "rollback.yml"
     playbook.write_text(
         ROLLBACK.read_text()
         .replace(
             "../ansible_common/tasks/restart_and_check.yml",
             str(tmp_path / "no-restart.yml"),
-        )
-        .replace(
-            "../ansible_common/tasks/restore_release.yml",
-            str(tmp_path / "no-stop.yml"),
         )
         .replace("../ansible_common/tasks", str(TASKS))
     )
@@ -510,23 +501,62 @@ def test_rollbacks_after_a_kept_failed_release_go_further_back(
     ]
 
 
-@pytest.mark.parametrize(
-    "tasks", [DEPLOY, TASKS / "restore_release.yml"], ids=lambda path: path.stem
-)
-def test_the_pod_stops_while_kube_yaml_still_names_it(tasks):
-    # The unit stops the pod kube.yaml names. After a renamed one is in place, the
-    # old pod's database would run on beside the new one, on the same volume.
-    tasks = list(all_tasks(tasks))
-    (stop,) = [
-        i
-        for i, task in enumerate(tasks)
-        if task.get("ansible.builtin.systemd_service", {}).get("state") == "stopped"
-    ]
-    (tag,) = [i for i, t in enumerate(tasks) if "containers.podman.podman_tag" in t]
+def test_the_pod_stops_by_the_kube_yaml_it_was_started_with(tmp_path, podman):
+    # Started from the new file, `podman kube down` would look for a renamed pod's
+    # new name, and the old one's database would run on beside the new database.
+    podman(["localhost/app:latest"])
+    config, _units = host_dirs(tmp_path)
+    (config / "kube.yaml").unlink()
+    playbook = tmp_path / "switch.yml"
+    playbook.write_text(
+        yaml.safe_dump(
+            [
+                {
+                    "hosts": "all",
+                    "gather_facts": False,
+                    "tasks": [
+                        {
+                            "name": "Switch",
+                            "ansible.builtin.import_tasks": str(
+                                TASKS / "switch_kube.yml"
+                            ),
+                        }
+                    ],
+                }
+            ]
+        )
+    )
 
-    assert "{{ remote_config_dir }}/kube.yaml" in str(tasks[stop + 1])
-    # A missing image must leave the running release running.
-    assert tag < stop
+    # Nothing to stop on the first deploy.
+    for name in ("first", "renamed"):
+        (config / "kube.yaml.new").write_text(f"name: {name}\n")
+        rc = runner.run_ansible_playbook(
+            playbook_path=playbook,
+            inventory=LOCALHOST,
+            extra_vars={"remote_config_dir": str(config)},
+        )
+        assert rc == 0
+        assert (config / "kube.yaml").read_text() == f"name: {name}\n"
+        assert not (config / "kube.yaml.new").exists()
+
+    downs = Path(f"{os.environ['FAKE_PODMAN_STATE']}.down").read_text()
+    assert downs == "name: first\n"
+
+
+@pytest.mark.parametrize(
+    "path", [DEPLOY, TASKS / "restore_release.yml"], ids=lambda path: path.stem
+)
+def test_only_the_switch_replaces_kube_yaml_once_the_image_is_there(path):
+    tasks = list(all_tasks(path))
+
+    def position(text):
+        (index,) = [i for i, task in enumerate(tasks) if text in str(task)]
+        return index
+
+    assert "/kube.yaml'," not in str([t.get("ansible.builtin.copy") for t in tasks])
+    copied = next(i for i, task in enumerate(tasks) if "/kube.yaml.new" in str(task))
+    # A missing image, or a full disk, must leave the running release running.
+    assert copied < position("podman_tag") < position("switch_kube.yml")
 
 
 def test_a_restored_release_is_marked_until_it_serves():

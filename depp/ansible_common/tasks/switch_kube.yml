@@ -1,0 +1,21 @@
+---
+# Stop the pod and put kube.yaml.new in the place of kube.yaml.
+#
+# Imported by deploy and the rollbacks; restart_and_check.yml starts the pod
+# again. Needs:
+#   remote_config_dir — holds both files
+
+# The unit stops the pod that kube.yaml names. With another name in the file, the
+# old pod would run on, on the same volumes: two databases would write to one data
+# directory. So the old pod goes first, and by Podman itself: `systemctl stop` does
+# nothing after a start that failed, which leaves some of the containers running.
+- name: "Stop the pod of {{ remote_config_dir ~ '/kube.yaml' }}"
+  ansible.builtin.command:
+    argv: [podman, kube, down, "{{ remote_config_dir }}/kube.yaml"]
+    removes: "{{ remote_config_dir }}/kube.yaml"
+
+# A rename, as the pod is down now: it needs no space on a full disk.
+- name: Put the new kube.yaml in place
+  ansible.builtin.command:
+    argv: [mv, "{{ remote_config_dir }}/kube.yaml.new", "{{ remote_config_dir }}/kube.yaml"]
+    removes: "{{ remote_config_dir }}/kube.yaml.new"

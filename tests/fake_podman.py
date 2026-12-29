@@ -2,7 +2,8 @@
 
 Images live in the JSON file named by $FAKE_PODMAN_STATE as a list of
 {"Id": ..., "RepoTags": [...]}; ``rmi`` removes a tag there and ``tag`` moves
-one. Anything else fails loudly, so a test notices when a playbook starts using
+one. ``kube down`` appends the file it is given to $FAKE_PODMAN_STATE.down.
+Anything else fails loudly, so a test notices when a playbook starts using
 more of podman.
 """
 
@@ -40,6 +41,9 @@ def main(args):
         source["RepoTags"].append(args[2])
         with open(STATE, "w") as fh:
             json.dump(images, fh)
+    elif args[:2] == ["kube", "down"]:
+        with open(args[2]) as kube, open(f"{STATE}.down", "a") as down:
+            down.write(kube.read())
     else:
         print(f"fake podman: unexpected command {args}", file=sys.stderr)
         return 2

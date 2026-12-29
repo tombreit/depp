@@ -11,6 +11,22 @@
     path: "{{ restore_from }}/configmap.yaml"
   register: release_configmap
 
+- name: Put back kube.yaml and the systemd unit
+  ansible.builtin.copy:
+    src: "{{ restore_from }}/{{ item.file }}"
+    dest: "{{ item.dest }}"
+    remote_src: true
+    mode: "{{ item.mode }}"
+  loop:
+    - file: kube.yaml
+      dest: "{{ remote_config_dir }}/kube.yaml.new"
+      mode: "0640"
+    - file: "{{ app_name }}.service"
+      dest: "{{ systemd_user_dir }}/{{ app_name }}.service"
+      mode: "0644"
+  loop_control:
+    label: "{{ item.file }}"
+
 - name: Put back the ConfigMap
   ansible.builtin.copy:
     src: "{{ restore_from }}/configmap.yaml"
@@ -35,30 +51,8 @@
       - "localhost/{{ image_name }}:latest"
   when: not ansible_check_mode
 
-# As in deploy.yml: a release may name its pod differently. Only now, so that a
-# missing image above leaves the running release running.
-- name: Stop the pod while kube.yaml still names it
-  ansible.builtin.systemd_service:
-    name: "{{ app_name }}"
-    scope: user
-    state: stopped
-  when: not ansible_check_mode
-
-- name: Put back kube.yaml and the systemd unit
-  ansible.builtin.copy:
-    src: "{{ restore_from }}/{{ item.file }}"
-    dest: "{{ item.dest }}"
-    remote_src: true
-    mode: "{{ item.mode }}"
-  loop:
-    - file: kube.yaml
-      dest: "{{ remote_config_dir }}/kube.yaml"
-      mode: "0640"
-    - file: "{{ app_name }}.service"
-      dest: "{{ systemd_user_dir }}/{{ app_name }}.service"
-      mode: "0644"
-  loop_control:
-    label: "{{ item.file }}"
+- name: Switch to the release's kube.yaml
+  ansible.builtin.import_tasks: switch_kube.yml
 
 # What runs from the restart on is not the newest recorded release: should it
 # fail its health check too, the next rollback must know.
