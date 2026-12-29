@@ -53,8 +53,8 @@
     local_image_archive_path: "{{ local_archive_dir }}/{{ image_archive_filename }}"
     remote_image_archive_dir: "{{ ansible_facts['env']['HOME'] }}/.cache/depp"
     # One stable name per image, kept after loading: the next deploy's rsync
-    # finds the previous archive there and sends only the blocks that changed
-    # (layers are stored uncompressed, so unchanged layers match byte for byte).
+    # finds the previous archive there and sends only the layers that changed
+    # (each is gzipped on its own, so an unchanged one matches byte for byte).
     remote_image_archive_path: "{{ remote_image_archive_dir }}/{{ image_name }}.tar"
     systemd_user_dir: "{{ ansible_facts['env']['HOME'] }}/.config/systemd/user"
     remote_config_dir: "{{ ansible_facts['env']['HOME'] }}/config/{{ app_name }}"
