@@ -295,4 +295,7 @@ def _failure_lines(result: dict) -> list[str]:
             lines.append(f"{key}:")
             lines += [f"  {line}" for line in output.splitlines()[-FAILURE_TAIL:]]
             break
+    # "Gathering Facts" only names the module that failed; its error is in here.
+    for failed in (result.get("failed_modules") or {}).values():
+        lines += _failure_lines(failed)
     return lines

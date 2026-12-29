@@ -301,3 +301,33 @@ def test_pipes_keep_the_plain_words(monkeypatch):
     assert re.fullmatch(r"  ok\s+\d+\.\ds  Build", line)
     # Screen and log get the same plain line.
     assert line in cb._display.logged
+
+
+def failed_facts(stderr):
+    """What Ansible returns when gathering facts fails."""
+    return {
+        "msg": "The following modules failed to execute: ansible.legacy.setup.",
+        "failed_modules": {
+            "ansible.legacy.setup": {
+                "failed": True,
+                "msg": "Module result deserialization failed.",
+                "module_stderr": stderr,
+                "module_stdout": "",
+            }
+        },
+    }
+
+
+def test_failed_facts_show_the_modules_own_error(monkeypatch):
+    cb = make_callback(monkeypatch, io.StringIO())
+
+    task = FakeTask("Gathering Facts")
+    cb.v2_playbook_on_task_start(task, False)
+    cb.v2_runner_on_failed(FakeResult(task, failed_facts("no space left\n")))
+
+    assert [line.strip() for line in cb._display.screen[1:]] == [
+        "The following modules failed to execute: ansible.legacy.setup.",
+        "Module result deserialization failed.",
+        "module_stderr:",
+        "no space left",
+    ]
