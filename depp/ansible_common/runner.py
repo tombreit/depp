@@ -176,6 +176,10 @@ def run_ansible_playbook(
         if not verbose:
             env["ANSIBLE_CALLBACK_PLUGINS"] = str(_CALLBACK_DIR)
             env["ANSIBLE_STDOUT_CALLBACK"] = "depp"
+            # ansible-core imports DSA from cryptography, which warns about it
+            # since version 51. By message: Python cannot load a category from an
+            # installed package this early.
+            env.setdefault("PYTHONWARNINGS", "ignore:DSA is deprecated")
         # Whatever depp printed is buffered when stdout is a pipe, as in CI;
         # flush it so it stays above Ansible's output.
         sys.stdout.flush()

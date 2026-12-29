@@ -301,11 +301,13 @@ def test_verbosity_picks_output_and_debug_level(
     playbook = tmp_path / "playbook.yml"
     playbook.write_text("---\n- hosts: all\n  tasks: []\n")
     monkeypatch.delenv("ANSIBLE_STDOUT_CALLBACK", raising=False)
+    monkeypatch.delenv("PYTHONWARNINGS", raising=False)
     captured = {}
 
     def fake_run(command, env):
         captured["command"] = command
         captured["callback"] = env.get("ANSIBLE_STDOUT_CALLBACK")
+        captured["warnings"] = env.get("PYTHONWARNINGS")
         return 0
 
     monkeypatch.setattr(runner, "_run_ansible", fake_run)
@@ -319,3 +321,6 @@ def test_verbosity_picks_output_and_debug_level(
 
     assert captured["callback"] == callback
     assert ("-vvv" in captured["command"]) is debug
+    # Only this one message, and -v shows it too.
+    hidden = None if verbose else "ignore:DSA is deprecated"
+    assert captured["warnings"] == hidden
