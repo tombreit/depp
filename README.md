@@ -761,6 +761,11 @@ app's user, which Debian runs outside its limits: use a systemd user timer. A po
 deployed with `--connection local` runs under your own account, which depp does
 not limit.
 
+**What a pod can reach:** whatever the host can, such as other servers in its
+private network. On a cloud server that includes the provider's metadata service
+(`169.254.169.254`), which may hand out credentials or the setup script. Keep
+secrets out of it, or have the provider require a token for it or switch it off.
+
 #### Customizing the Apache vhost (`depp/vhost.conf`)
 
 depp's vhost is deliberately generic: TLS via mod_md, an HTTPS redirect, a
@@ -827,6 +832,9 @@ Things to know:
   visitor's. depp does not configure `mod_remoteip`; add
   `RemoteIPHeader`/`RemoteIPTrustedProxy` to the fragment yourself if you
   need client addresses behind another proxy.
+- **The visitor's address is the last entry of `X-Forwarded-For`.** Apache appends
+  it to whatever the visitor sent in that header. An app that takes the first entry,
+  for an allow list or a login limit, believes what the visitor wrote.
 - The installed copy is at `/etc/apache2/depp/<fqdn>.vhost.conf` (root, 0640)
   for inspection; `apachectl -S` shows the vhost that includes it.
 
@@ -844,6 +852,30 @@ podman-auto-update.timer podman-auto-update.service <app>` as the old user):
 run `depp provision` and `depp deploy`. Hosts provisioned by 0.0.1 have no
 such line and are recognised by their fqdn-named user instead; they are
 refused the same way.
+
+#### Removing an app
+
+depp has no command for this, as it deletes the app's volumes, releases and secrets
+for good. Run `depp backup` first if you may need the data. Then, as root on the host:
+
+```bash
+FQDN=myapp.example.com
+APP_USER=$(sed -n 's/^Define DEPP_USER //p' "/etc/apache2/sites-available/$FQDN.conf")
+APP_UID=$(id -u "$APP_USER")
+echo "$APP_USER $APP_UID"          # stop here if this is not the app's user
+
+a2dissite "$FQDN"
+rm -f "/etc/apache2/sites-available/$FQDN.conf" "/etc/apache2/depp/$FQDN.vhost.conf"
+apachectl configtest && systemctl reload apache2
+
+loginctl disable-linger "$APP_USER"
+systemctl stop "user@$APP_UID.service"        # stops the pod
+userdel -r "$APP_USER"                        # deletes the volumes
+rm "/etc/systemd/system/user-$APP_UID.slice.d/50-depp.conf" && systemctl daemon-reload
+```
+
+Don't skip the last line: the limits belong to the user's number, and the next
+account that gets this number would inherit them.
 
 ### `depp doctor`
 
@@ -1063,9 +1095,14 @@ Override the detection with `-t`/`--tty` (force allocation) or `-T`/`--no-tty`
 non-interactive mode:
 
 ```bash
-depp exec -- env DJANGO_SUPERUSER_PASSWORD=changeme \
-  python manage.py createsuperuser --noinput --username admin --email admin@example.com
+printf %s "$ADMIN_PASSWORD" | depp exec -- sh -c \
+  'DJANGO_SUPERUSER_PASSWORD=$(cat) exec python manage.py createsuperuser \
+   --noinput --username admin --email admin@example.com'
 ```
+
+A secret goes through the pipe, as here, not into the command: every user of a
+machine can see the command lines of its processes, and depp's
+[journal](#journal) records them.
 
 ### `depp logs`
 
@@ -1221,7 +1258,10 @@ depp runs unattended the way it runs from a terminal:
   uncoloured unless `ANSIBLE_FORCE_COLOR=1` is set.
 - The exit status is `0` only when the new release serves. A release that
   failed its health check and was rolled back exits `1`.
-- `DEPP_SSH_KEY` points at the key the job wrote from a secret. Put the host
+- `DEPP_SSH_KEY` points at the key the job wrote from a secret. Give each app's CI a
+  key of its own: your `~/.ssh/id_ed25519.depp` logs in to every app you provisioned.
+  `DEPP_SSH_KEY=~/.ssh/myapp-ci depp provision`, run once by you, creates the key and
+  adds it to this app's user, beside yours. Put the host
   key into `~/.ssh/known_hosts` from a CI variable — not `ssh-keyscan` during
   the job, which trusts whoever answers, and not `--host-key-policy insecure`.
 - Write `depp/.env` from a secret, mode `600`. It is gitignored, so the
@@ -1241,8 +1281,10 @@ A GitHub Actions job (secrets go through `env`, never into the script text):
 deploy:
   runs-on: ubuntu-24.04          # has podman, rsync and pipx
   concurrency: deploy-myapp
+  permissions:
+    contents: read
   steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     - run: pipx install "git+https://github.com/tombreit/depp.git@<release tag>"
     - name: Deploy
       env:
@@ -1257,7 +1299,7 @@ deploy:
         install -d -m 700 ~/.ssh && printf '%s\n' "$KNOWN_HOSTS" >> ~/.ssh/known_hosts
         install -m 600 /dev/null depp/.env && printf '%s\n' "$DOTENV" > depp/.env
         exec depp deploy -c depp -y
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       if: always()
       with:
         name: depp-run-logs

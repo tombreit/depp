@@ -36,9 +36,9 @@ DNS). For the second, README says what a pod can reach.
 - [x] **Cancelled deploy** (~+25 Python): `runner.py`, `cli.main`; README "CI/CD",
   with `exec` in the example.
 - [x] **Renamed pod** (~+20 YAML): `deploy.yml`, `restore_release.yml`.
-- [ ] **Health gate** (1 line): 204, 303, 307 and 308 show a serving app as well.
-- [ ] **CI workflow**: read-only permissions, checkout and setup-python v7.
-- [ ] **README**: a superuser password through stdin instead of the command line; a
+- [x] **Health gate** (1 line): 204, 303, 307 and 308 show a serving app as well.
+- [x] **CI workflow**: read-only permissions, checkout and setup-python v7.
+- [x] **README**: a superuser password through stdin instead of the command line; a
   key of its own for an app's CI job; which `X-Forwarded-For` entry to trust; the
   metadata service; removing an app, its limits included.
 - [ ] Merge review, backlog, plan file deleted.
