@@ -184,6 +184,8 @@ def run_ansible_playbook(
         # become on Debian, whose sudoers does not set requiretty.
         env["ANSIBLE_PIPELINING"] = "True"
         # Ansible knows a missing sudo password only by sudo's English text. Set
-        # in the command, as the host may ignore the language that ssh sends.
-        env.setdefault("ANSIBLE_BECOME_EXE", "env LC_ALL=C sudo")
+        # in the command, as the host may ignore the language that ssh sends. Other
+        # become methods read ANSIBLE_BECOME_EXE too, and this one would outrank it.
+        if "ANSIBLE_BECOME_EXE" not in env:
+            env.setdefault("ANSIBLE_SUDO_EXE", "env LC_ALL=C sudo")
         return _run_ansible(cmd, env)

@@ -236,8 +236,9 @@ class FakeHost:
 class FakeTask:
     action = "ansible.builtin.command"
 
-    def __init__(self, name):
+    def __init__(self, name, become=False):
         self._name = name
+        self.become = become
 
     def get_name(self):
         return self._name
@@ -362,8 +363,10 @@ def test_a_missing_sudo_password_names_the_option(
         (tmp_path / name).write_text(script)
         (tmp_path / name).chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
-    monkeypatch.setenv("LC_ALL", "de_DE.UTF-8")
-    monkeypatch.delenv("ANSIBLE_BECOME_EXE", raising=False)
+    # Every machine has this one, and the fake sudo takes only C for English.
+    monkeypatch.setenv("LC_ALL", "C.UTF-8")
+    for name in ("ANSIBLE_BECOME_EXE", "ANSIBLE_SUDO_EXE"):
+        monkeypatch.delenv(name, raising=False)
     host = {
         "ansible_connection": connection,
         "ansible_ssh_executable": str(tmp_path / "ssh"),
@@ -389,8 +392,16 @@ def test_a_warning_from_sudo_is_not_a_missing_password(monkeypatch):
     cb = make_callback(monkeypatch, io.StringIO())
 
     warning = "sudo: unable to resolve host example: Name or service not known"
-    cb.v2_runner_on_failed(
-        FakeResult(FakeTask("Gathering Facts"), failed_facts(warning))
-    )
+    task = FakeTask("Gathering Facts", become=True)
+    cb.v2_runner_on_failed(FakeResult(task, failed_facts(warning)))
 
     assert cb._display.screen[-1].strip() == warning
+
+
+def test_sudo_in_an_image_build_is_not_the_hosts(monkeypatch):
+    cb = make_callback(monkeypatch, io.StringIO())
+
+    error = "sudo: a password is required"
+    cb.v2_runner_on_failed(FakeResult(FakeTask("Build"), {"msg": error}))
+
+    assert cb._display.screen[-1].strip() == error

@@ -133,7 +133,10 @@ class CallbackModule(CallbackBase):
         else:
             self._line("FAILED", C.COLOR_ERROR)
         lines = self._item_failures + _failure_lines(result.result)
-        if any(error in line for line in lines for error in SUDO_PASSWORD_ERRORS):
+        # Only where depp itself uses sudo: a RUN line in an image build may, too.
+        if result.task.become and any(
+            error in line for line in lines for error in SUDO_PASSWORD_ERRORS
+        ):
             lines += [
                 f"sudo on {result.host.get_name()} needs a password.",
                 "Run depp provision again with -K, --ask-become-pass.",

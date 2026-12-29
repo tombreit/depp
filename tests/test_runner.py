@@ -234,6 +234,42 @@ def test_ansible_runs_with_pipelining(tmp_path, monkeypatch):
     assert captured["pipelining"] == "True"
 
 
+@pytest.mark.parametrize(
+    ("own", "expected"),
+    [
+        ({}, "env LC_ALL=C sudo"),
+        ({"ANSIBLE_SUDO_EXE": "/opt/sudo"}, "/opt/sudo"),
+        ({"ANSIBLE_BECOME_EXE": "/opt/sudo"}, None),
+    ],
+)
+def test_sudo_answers_in_english_unless_the_operator_names_one(
+    tmp_path, monkeypatch, own, expected
+):
+    playbook = tmp_path / "playbook.yml"
+    playbook.write_text("---\n- hosts: all\n  tasks: []\n")
+    for name in ("ANSIBLE_BECOME_EXE", "ANSIBLE_SUDO_EXE"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in own.items():
+        monkeypatch.setenv(name, value)
+    captured = {}
+
+    def fake_run(command, env):
+        captured.update(env)
+        return 0
+
+    monkeypatch.setattr(runner, "_run_ansible", fake_run)
+
+    runner.run_ansible_playbook(
+        playbook_path=playbook,
+        inventory={"all": {"hosts": {"example.com": {}}}},
+        extra_vars={},
+    )
+
+    assert captured.get("ANSIBLE_SUDO_EXE") == expected
+    # Never set by depp: su and doas read it as well.
+    assert captured.get("ANSIBLE_BECOME_EXE") == own.get("ANSIBLE_BECOME_EXE")
+
+
 def test_own_output_is_flushed_before_ansible_starts(tmp_path, monkeypatch):
     playbook = tmp_path / "playbook.yml"
     playbook.write_text("---\n- hosts: all\n  tasks: []\n")
