@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import os
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
@@ -60,6 +61,26 @@ def ansible_env() -> dict[str, str]:
     if os.environ.get("FORCE_COLOR"):
         env.setdefault("ANSIBLE_FORCE_COLOR", "1")
     return env
+
+
+def _run_ansible(cmd: list[str], env: dict[str, str]) -> int:
+    """Run Ansible, and end it properly when depp itself is interrupted.
+
+    Interrupted, Ansible stops the task that runs and removes its temporary
+    files, which takes it a moment. subprocess.run() would kill it before that.
+    """
+    with subprocess.Popen(cmd, env=env) as process:
+        try:
+            return process.wait()
+        except KeyboardInterrupt:
+            process.send_signal(signal.SIGINT)
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+            finally:
+                process.kill()
+            raise
 
 
 def run_ansible_playbook(
@@ -159,5 +180,4 @@ def run_ansible_playbook(
         # one to a temp file first: one round-trip less per task. Safe for
         # become on Debian, whose sudoers does not set requiretty.
         env["ANSIBLE_PIPELINING"] = "True"
-        result = subprocess.run(cmd, env=env, check=False)
-        return result.returncode
+        return _run_ansible(cmd, env)

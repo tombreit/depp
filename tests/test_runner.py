@@ -1,7 +1,6 @@
 """Tests for the Ansible playbook subprocess runner."""
 
 import stat
-import subprocess
 import sys
 from pathlib import Path
 
@@ -32,11 +31,11 @@ def test_runner_invokes_only_ansible_playbook(tmp_path, monkeypatch):
     playbook.write_text("---\n- hosts: all\n  tasks: []\n")
     calls = []
 
-    def fake_run(command, **kwargs):
-        calls.append((command, kwargs))
-        return subprocess.CompletedProcess(command, 0)
+    def fake_run(command, env):
+        calls.append((command, env))
+        return 0
 
-    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    monkeypatch.setattr(runner, "_run_ansible", fake_run)
 
     result = runner.run_ansible_playbook(
         playbook_path=playbook,
@@ -58,7 +57,7 @@ def test_variables_go_through_private_files_not_process_arguments(
     secret = "do-not-expose"
     seen = {}
 
-    def fake_run(command, **_kwargs):
+    def fake_run(command, _env):
         files = [
             Path(command[command.index(option) + 1].removeprefix("@"))
             for option in ("-i", "-e")
@@ -70,9 +69,9 @@ def test_variables_go_through_private_files_not_process_arguments(
         assert stat.S_IMODE(seen["dir"].stat().st_mode) == 0o700
         assert read_vars(command, "-e") == {"app_version": "abc123", "keep": False}
         assert read_vars(command, "-i")["all"]["vars"]["configmap_yaml"] == secret
-        return subprocess.CompletedProcess(command, 0)
+        return 0
 
-    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    monkeypatch.setattr(runner, "_run_ansible", fake_run)
 
     result = runner.run_ansible_playbook(
         playbook_path=playbook,
@@ -118,15 +117,15 @@ def test_ansible_uses_host_key_policy(
     playbook = tmp_path / "playbook.yml"
     playbook.write_text("---\n- hosts: all\n  tasks: []\n")
 
-    def fake_run(command, **kwargs):
+    def fake_run(command, env):
         inventory_data = read_vars(command, "-i")
         ssh_args = inventory_data["all"]["vars"]["ansible_ssh_common_args"]
 
         assert expected_option in ssh_args
-        assert kwargs["env"]["ANSIBLE_HOST_KEY_CHECKING"] == expected_checking
-        return subprocess.CompletedProcess(command, 0)
+        assert env["ANSIBLE_HOST_KEY_CHECKING"] == expected_checking
+        return 0
 
-    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    monkeypatch.setattr(runner, "_run_ansible", fake_run)
 
     result = runner.run_ansible_playbook(
         playbook_path=playbook,
@@ -143,14 +142,14 @@ def test_local_connection_omits_ssh_policy(tmp_path, monkeypatch):
     playbook.write_text("---\n- hosts: all\n  tasks: []\n")
     monkeypatch.setenv("ANSIBLE_HOST_KEY_CHECKING", "False")
 
-    def fake_run(command, **kwargs):
+    def fake_run(command, env):
         inventory_data = read_vars(command, "-i")
 
         assert "ansible_ssh_common_args" not in inventory_data["all"]["vars"]
-        assert "ANSIBLE_HOST_KEY_CHECKING" not in kwargs["env"]
-        return subprocess.CompletedProcess(command, 0)
+        assert "ANSIBLE_HOST_KEY_CHECKING" not in env
+        return 0
 
-    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    monkeypatch.setattr(runner, "_run_ansible", fake_run)
 
     result = runner.run_ansible_playbook(
         playbook_path=playbook,
@@ -170,11 +169,11 @@ def test_ansible_config_is_pinned_to_the_bundled_file(tmp_path, monkeypatch):
 
     captured = {}
 
-    def fake_run(command, **kwargs):
-        captured["config"] = kwargs["env"]["ANSIBLE_CONFIG"]
-        return subprocess.CompletedProcess(command, 0)
+    def fake_run(command, env):
+        captured["config"] = env["ANSIBLE_CONFIG"]
+        return 0
 
-    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    monkeypatch.setattr(runner, "_run_ansible", fake_run)
 
     runner.run_ansible_playbook(
         playbook_path=playbook,
@@ -196,11 +195,11 @@ def test_collections_are_pinned_to_the_installed_ansible(tmp_path, monkeypatch):
     monkeypatch.setenv("ANSIBLE_COLLECTIONS_PATH", str(tmp_path))
     captured = {}
 
-    def fake_run(command, **kwargs):
-        captured["path"] = kwargs["env"]["ANSIBLE_COLLECTIONS_PATH"]
-        return subprocess.CompletedProcess(command, 0)
+    def fake_run(command, env):
+        captured["path"] = env["ANSIBLE_COLLECTIONS_PATH"]
+        return 0
 
-    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    monkeypatch.setattr(runner, "_run_ansible", fake_run)
 
     runner.run_ansible_playbook(
         playbook_path=playbook,
@@ -220,11 +219,11 @@ def test_ansible_runs_with_pipelining(tmp_path, monkeypatch):
     monkeypatch.delenv("ANSIBLE_PIPELINING", raising=False)
     captured = {}
 
-    def fake_run(command, **kwargs):
-        captured["pipelining"] = kwargs["env"].get("ANSIBLE_PIPELINING")
-        return subprocess.CompletedProcess(command, 0)
+    def fake_run(command, env):
+        captured["pipelining"] = env.get("ANSIBLE_PIPELINING")
+        return 0
 
-    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    monkeypatch.setattr(runner, "_run_ansible", fake_run)
 
     runner.run_ansible_playbook(
         playbook_path=playbook,
@@ -241,11 +240,11 @@ def test_own_output_is_flushed_before_ansible_starts(tmp_path, monkeypatch):
     events = []
     monkeypatch.setattr(sys.stdout, "flush", lambda: events.append("flush"))
 
-    def fake_run(command, **kwargs):
+    def fake_run(command, env):
         events.append("ansible")
-        return subprocess.CompletedProcess(command, 0)
+        return 0
 
-    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    monkeypatch.setattr(runner, "_run_ansible", fake_run)
 
     runner.run_ansible_playbook(
         playbook_path=playbook,
@@ -268,12 +267,12 @@ def test_verbosity_picks_output_and_debug_level(
     monkeypatch.delenv("ANSIBLE_STDOUT_CALLBACK", raising=False)
     captured = {}
 
-    def fake_run(command, **kwargs):
+    def fake_run(command, env):
         captured["command"] = command
-        captured["callback"] = kwargs["env"].get("ANSIBLE_STDOUT_CALLBACK")
-        return subprocess.CompletedProcess(command, 0)
+        captured["callback"] = env.get("ANSIBLE_STDOUT_CALLBACK")
+        return 0
 
-    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    monkeypatch.setattr(runner, "_run_ansible", fake_run)
 
     runner.run_ansible_playbook(
         playbook_path=playbook,

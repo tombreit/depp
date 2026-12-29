@@ -29,6 +29,7 @@ import getpass
 import os
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -82,6 +83,7 @@ EXIT_SUCCESS = 0
 EXIT_ERROR = 1
 EXIT_USAGE = 2
 EXIT_INTERRUPTED = 130
+EXIT_TERMINATED = 143
 
 
 class CommandError(Exception):
@@ -1617,7 +1619,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 # ---------------------------------------------------------------------------
 
 
+def terminated(_signum: int, _frame: object) -> None:
+    """Handle SIGTERM, such as a cancelled CI job's, like Ctrl-C.
+
+    By default it would end depp on the spot: Ansible would go on with the
+    deploy, and the variables, secrets included, would stay in the temp dir.
+    """
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)  # a second one: already on it
+    raise KeyboardInterrupt(EXIT_TERMINATED)
+
+
 def main() -> None:
+    signal.signal(signal.SIGTERM, terminated)
     started = datetime.datetime.now(datetime.UTC)
     clock = time.monotonic()
     args = None
@@ -1632,13 +1645,13 @@ def main() -> None:
     except CommandError as error:
         log.error(str(error))
         exit_code = error.code
-    except KeyboardInterrupt:
+    except KeyboardInterrupt as interrupt:
         if sys.stdout.isatty():
             # End the running-task line, or the prompt, that Ctrl-C cut short:
             # the interrupted task stays in view.
             print()
         log.error("Interrupted.")
-        exit_code = EXIT_INTERRUPTED
+        exit_code = interrupt.args[0] if interrupt.args else EXIT_INTERRUPTED
     except SystemExit as error:
         # argparse exits on usage errors and --help (no args yet): not
         # commands, so no journal line.

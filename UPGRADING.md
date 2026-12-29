@@ -212,6 +212,11 @@ not listed here keeps working unchanged; the commit history has the rest.
   password, changed its home and authorized the depp key. Two sites sharing one
   `[host] user` are refused as well, as is a site whose fqdn changed; the error
   names the `usermod` command that hands an account over on purpose.
+- `SIGTERM`, such as a cancelled CI job's, now ends depp like Ctrl-C, with exit
+  status 143: Ansible stops and the temporary files are deleted. Before, the deploy
+  went on in the background and the `.env` values stayed in `/tmp`. If your CI runner
+  outlives its jobs, delete old `/tmp/depp-vars-*` and `/tmp/depp-image-*` there. In a
+  CI script, start depp with `exec` (README, "CI/CD").
 - `depp provision` installs rsync, without which the first deploy failed on a
   minimal Debian after the whole build.
 - `depp deploy --connection local` no longer prunes unused images, which are

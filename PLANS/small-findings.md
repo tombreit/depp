@@ -29,7 +29,7 @@ DNS). For the second, README says what a pod can reach.
 
 ## Steps
 
-- [ ] **Cancelled deploy** (~+25 Python): `runner.py`, `cli.main`; README "CI/CD",
+- [x] **Cancelled deploy** (~+25 Python): `runner.py`, `cli.main`; README "CI/CD",
   with `exec` in the example.
 - [ ] **Renamed pod** (~+20 YAML): `deploy.yml`, `restore_release.yml`.
 - [ ] **Health gate** (1 line): 204, 303, 307 and 308 show a serving app as well.

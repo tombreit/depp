@@ -1206,6 +1206,12 @@ depp uses these process exit statuses:
 | `1` | Configuration, validation, connection, or operation failed |
 | `2` | Command-line usage error reported by argparse |
 | `130` | Interrupted with Ctrl-C |
+| `143` | Ended by `SIGTERM`, such as a cancelled CI job |
+
+Both interruptions stop Ansible at the step it is at and delete depp's temporary
+files, secrets included. The host stays as that step left it: a new release may
+already run, without a health check and without being recorded. `depp status` shows
+what runs; the next `depp deploy` puts it right.
 
 ### CI/CD
 
@@ -1223,6 +1229,9 @@ depp runs unattended the way it runs from a terminal:
 - `DEPP_ACTOR` names the pipeline in the host's release history.
 - `XDG_STATE_HOME` in the job's temp directory, uploaded as an artifact, keeps
   the run logs of the [journal](#journal).
+- Start depp with `exec` when it is the last command of a script. A cancelled job
+  signals the script's shell, and with `exec` depp takes its place. Otherwise the
+  signal may not reach depp, and the job's `.env` values stay on the runner.
 - depp takes no lock on the host: let the CI make sure only one job deploys an
   app at a time (`concurrency` in GitHub Actions, `resource_group` in GitLab).
 
@@ -1247,7 +1256,7 @@ deploy:
         install -m 600 /dev/null "$DEPP_SSH_KEY" && printf '%s\n' "$SSH_KEY" > "$DEPP_SSH_KEY"
         install -d -m 700 ~/.ssh && printf '%s\n' "$KNOWN_HOSTS" >> ~/.ssh/known_hosts
         install -m 600 /dev/null depp/.env && printf '%s\n' "$DOTENV" > depp/.env
-        depp deploy -c depp -y
+        exec depp deploy -c depp -y
     - uses: actions/upload-artifact@v4
       if: always()
       with:

@@ -9,9 +9,12 @@ project data in the inventory reaches a task verbatim instead of rendered.
 """
 
 import json
+import os
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -394,3 +397,62 @@ def test_provision_waits_for_the_certificate_after_the_reload():
     handlers = {handler["name"] for handler in play["handlers"]}
     assert tasks[look]["notify"] in handlers
     assert tasks[wait]["notify"] in handlers
+
+
+DEPP_WITH_A_SLOW_TASK = """
+import signal
+import sys
+from argparse import Namespace
+from pathlib import Path
+
+from depp import cli
+from depp.ansible_common.runner import run_ansible_playbook
+
+# Ignored when the tests run in the background of a shell script.
+signal.signal(signal.SIGINT, signal.default_int_handler)
+playbook, pid_file = sys.argv[1:]
+host = {"ansible_connection": "local", "ansible_python_interpreter": sys.executable}
+cli.parse_args = lambda: Namespace(
+    handler=lambda _args: run_ansible_playbook(
+        Path(playbook), {"all": {"hosts": {"localhost": host}}}, {"pid_file": pid_file}
+    )
+)
+cli.main()
+"""
+
+
+@pytest.mark.parametrize(("name", "status"), [("SIGTERM", 143), ("SIGINT", 130)])
+def test_an_interrupted_depp_stops_ansible_and_leaves_no_files(tmp_path, name, status):
+    # A CI job that is cancelled signals depp alone, not Ansible: the deploy
+    # would go on, and the .env values would stay on the runner.
+    pid_file = tmp_path / "pid"
+    playbook = tmp_path / "playbook.yml"
+    playbook.write_text(
+        "- hosts: all\n  gather_facts: false\n  tasks:\n"
+        "    - ansible.builtin.shell: echo $$ > {{ pid_file }}; exec sleep 60\n"
+    )
+    temp = tmp_path / "tmp"
+    temp.mkdir()
+    process = subprocess.Popen(
+        [sys.executable, "-c", DEPP_WITH_A_SLOW_TASK, playbook, pid_file],
+        env={**os.environ, "TMPDIR": str(temp), "ANSIBLE_LOCAL_TEMP": str(temp)},
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        deadline = time.monotonic() + 30
+        while not (pid_file.exists() and pid_file.read_text().strip()):
+            assert process.poll() is None and time.monotonic() < deadline
+            time.sleep(0.05)
+        assert list(temp.glob("depp-vars-*"))
+
+        process.send_signal(getattr(signal, name))
+        _out, err = process.communicate(timeout=20)
+    finally:
+        process.kill()
+
+    assert process.returncode == status
+    assert "Interrupted." in err
+    assert not list(temp.iterdir())
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pid_file.read_text()), 0)

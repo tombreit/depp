@@ -4,7 +4,6 @@ import datetime
 import json
 import re
 import stat
-import subprocess
 import sys
 from argparse import Namespace
 from pathlib import Path
@@ -258,11 +257,11 @@ def test_playbook_runs_log_to_the_run_log(tmp_path, monkeypatch):
     playbook.write_text("---\n- hosts: all\n  tasks: []\n")
     captured = {}
 
-    def fake_run(command, **kwargs):
-        captured["log"] = kwargs["env"].get("ANSIBLE_LOG_PATH")
-        return subprocess.CompletedProcess(command, 0)
+    def fake_run(command, env):
+        captured["log"] = env.get("ANSIBLE_LOG_PATH")
+        return 0
 
-    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    monkeypatch.setattr(runner, "_run_ansible", fake_run)
     log.start("deploy", datetime.datetime.now(datetime.UTC))
 
     runner.run_ansible_playbook(
