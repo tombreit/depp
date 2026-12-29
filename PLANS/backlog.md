@@ -93,6 +93,10 @@ the plan that follows up.
   second deploy reports its task `ok`. `systemctl --user cat <app>` starts
   with depp's header; after `depp provision`, so does
   `/etc/apache2/sites-available/<fqdn>.conf`.
+- [ ] **sudo with a password**: on a host whose sudo needs one and whose language is
+  not English, `depp provision --check` names `-K, --ask-become-pass`, and with it a
+  real run goes through, although sudo and what it starts now run with `LC_ALL=C`. (So
+  far checked with stand-ins for ssh and sudo only.)
 
 ### Small findings of the 2026-12-28 review
 
@@ -116,6 +120,10 @@ the plan that follows up.
   also at boot, when an app is only slow; the unit needs a `TimeoutStartSec`, or a
   deploy waits forever; Podman's docs do not list the value for `kube.yaml`, and
   its own test is partly disabled for a race (podman#22760).
+- **Ask for sudo's password only when it is needed**, as pyinfra does: check with
+  `sudo -n true` first, so that nobody has to know `-K, --ask-become-pass`. Against it:
+  one more connection, and it must leave `ANSIBLE_BECOME_PASSWORD_FILE` alone and not
+  prompt with `-y`.
 - **Quadlet `.kube` file instead of depp's own unit**, which is what Podman
   recommends. The unit would then follow the pod's state (`Type=notify` and a
   service container), and Podman would maintain it. It moves the file to
@@ -183,7 +191,7 @@ the plan that follows up.
 | Old layouts stop with an error naming the move; no fallback | Few users; one lookup path in the code | 2026-12-05 |
 | `provision` backs up depp's Apache files, writes, runs `apachectl configtest`, and puts them back on failure | A rejected file left on disk fails the next restart for every site; certbot's Apache plugin does the same; `validate:` tests one file alone | 2026-12-06 |
 | Apache modules via `a2enmod` + `creates:`, not `community.general.apache2_module` (an exception to "prefer modules") | The module parses the whole live config; `a2enmod` also enables dependencies and `.conf` files | 2026-12-06 |
-| The run log stays on the control node: one file per command, depp's lines and Ansible's in Ansible's format (`n=depp`); no host-side copy | Kamal and flyctl keep no deploy log at all; `history.log` stays the host's record; one format reads and sorts as one log | 2026-12-06 |
+| The run log stays on the control node: one file per command, depp's lines and Ansible's in Ansible's format (`n=depp`); no host-side copy | Kamal keeps no deploy log, flyctl its last 10 logs in `~/.fly/logs`, also on the control node; `history.log` stays the host's record; one format reads and sorts as one log | 2026-12-06 |
 | `depp/log.py` is a few hand-rolled functions, not stdlib `logging` and not `rich` | One place defines a depp line; handler machinery or a new dependency costs more than a level word, colour and a file need | 2026-12-06 |
 | `exec` and `logs` keep no run log, only a journal line | Their ssh stream is not captured (it would break the TTY); a one-line log from every Ctrl-C of `logs -f` would push the deploys' logs out of the 100 kept | 2026-12-06 |
 | Ctrl-C ends the live line with a newline, not a clear | A clear cannot reach a line Ansible already wrote to; the interrupted task stays visible | 2026-12-06 |
@@ -223,9 +231,16 @@ the plan that follows up.
 | Every deploy sets the `failed-release` mark before it touches the pod | Interrupted during the health check, the new release runs unrecorded, and `depp rollback` went back one release too far | 2026-12-29 |
 | CI actions by tag, not pinned by commit | The maintainer's choice. The token can only read, so a hijacked action can do little | 2026-12-29 |
 | No command that removes an app; README has the steps | Rare, and it deletes data: worth reading each step | 2026-12-29 |
+| sudo runs as `env LC_ALL=C sudo`, set in `ANSIBLE_SUDO_EXE` | Ansible knows a missing password only by sudo's English text, and the host may ignore a language sent over ssh. Not `C.UTF-8`: `LANGUAGE` may still translate there. Not `ANSIBLE_BECOME_EXE`: `su` and `doas` read it too, and would run sudo | 2026-12-29 |
+| No count per command for the 100 run logs, no logs in the project | The maintainer's choice (issue #8). The journal and `history.log` keep a line of every deploy anyway | 2026-12-29 |
 
 ## Pitfalls
 
+- A line that starts with `sudo:` need not be about a password (`sudo: unable to resolve
+  host …`), and one that is may come from a `RUN` line of the local image build: look for
+  the exact text, and only in tasks with `become`.
+- Ansible exits at once when the locale in `LC_ALL` is not installed: a test sets
+  `C.UTF-8`, which every machine has.
 - `systemctl restart` runs the new unit's `ExecStop` with the files as they are then: a
   pod that `kube.yaml` no longer names runs on without its monitor, and holds the
   volumes. The deploy still looks fine.
