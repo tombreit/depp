@@ -83,7 +83,11 @@ EXIT_SUCCESS = 0
 EXIT_ERROR = 1
 EXIT_USAGE = 2
 EXIT_INTERRUPTED = 130
-EXIT_TERMINATED = 143
+
+# A cancelled CI job, a closed terminal. By default, they would end depp on the
+# spot: Ansible would go on with the deploy, and the variables, secrets included,
+# would stay in the temp dir.
+TERMINATING_SIGNALS = (signal.SIGTERM, signal.SIGHUP)
 
 
 class CommandError(Exception):
@@ -1619,18 +1623,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 # ---------------------------------------------------------------------------
 
 
-def terminated(_signum: int, _frame: object) -> None:
-    """Handle SIGTERM, such as a cancelled CI job's, like Ctrl-C.
-
-    By default it would end depp on the spot: Ansible would go on with the
-    deploy, and the variables, secrets included, would stay in the temp dir.
-    """
-    signal.signal(signal.SIGTERM, signal.SIG_IGN)  # a second one: already on it
-    raise KeyboardInterrupt(EXIT_TERMINATED)
+def terminated(signum: int, _frame: object) -> None:
+    """End depp like Ctrl-C does, with the shell's exit status for the signal."""
+    for each in TERMINATING_SIGNALS:
+        signal.signal(each, signal.SIG_IGN)  # already on it
+    raise KeyboardInterrupt(128 + signum)
 
 
 def main() -> None:
-    signal.signal(signal.SIGTERM, terminated)
+    for signum in TERMINATING_SIGNALS:
+        if signal.getsignal(signum) != signal.SIG_IGN:  # nohup ignores SIGHUP
+            signal.signal(signum, terminated)
     started = datetime.datetime.now(datetime.UTC)
     clock = time.monotonic()
     args = None

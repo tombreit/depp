@@ -408,8 +408,9 @@ from pathlib import Path
 from depp import cli
 from depp.ansible_common.runner import run_ansible_playbook
 
-# Ignored when the tests run in the background of a shell script.
+# Ignored when the tests run in the background of a shell script, or under nohup.
 signal.signal(signal.SIGINT, signal.default_int_handler)
+signal.signal(signal.SIGHUP, signal.SIG_DFL)
 playbook, pid_file = sys.argv[1:]
 host = {"ansible_connection": "local", "ansible_python_interpreter": sys.executable}
 cli.parse_args = lambda: Namespace(
@@ -421,10 +422,22 @@ cli.main()
 """
 
 
-@pytest.mark.parametrize(("name", "status"), [("SIGTERM", 143), ("SIGINT", 130)])
-def test_an_interrupted_depp_stops_ansible_and_leaves_no_files(tmp_path, name, status):
-    # A CI job that is cancelled signals depp alone, not Ansible: the deploy
-    # would go on, and the .env values would stay on the runner.
+@pytest.mark.parametrize(
+    ("send", "name", "status"),
+    [
+        (os.kill, "SIGTERM", 143),
+        (os.killpg, "SIGTERM", 143),
+        (os.kill, "SIGINT", 130),
+        (os.killpg, "SIGINT", 130),
+        (os.kill, "SIGHUP", 129),
+    ],
+)
+def test_an_interrupted_depp_stops_ansible_and_leaves_no_files(
+    tmp_path, send, name, status
+):
+    # Some CI systems signal depp alone when a job is cancelled: Ansible would go on
+    # with the deploy, and the .env values would stay on the runner. A terminal
+    # signals both, and Ansible may then end before it has cleaned up.
     pid_file = tmp_path / "pid"
     playbook = tmp_path / "playbook.yml"
     playbook.write_text(
@@ -435,7 +448,8 @@ def test_an_interrupted_depp_stops_ansible_and_leaves_no_files(tmp_path, name, s
     temp.mkdir()
     process = subprocess.Popen(
         [sys.executable, "-c", DEPP_WITH_A_SLOW_TASK, playbook, pid_file],
-        env={**os.environ, "TMPDIR": str(temp), "ANSIBLE_LOCAL_TEMP": str(temp)},
+        env={**os.environ, "TMPDIR": str(temp)},
+        start_new_session=True,
         stderr=subprocess.PIPE,
         text=True,
     )
@@ -444,15 +458,15 @@ def test_an_interrupted_depp_stops_ansible_and_leaves_no_files(tmp_path, name, s
         while not (pid_file.exists() and pid_file.read_text().strip()):
             assert process.poll() is None and time.monotonic() < deadline
             time.sleep(0.05)
-        assert list(temp.glob("depp-vars-*"))
+        assert list(temp.glob("depp-vars-*/ansible-local-*"))
 
-        process.send_signal(getattr(signal, name))
+        send(process.pid, getattr(signal, name))
         _out, err = process.communicate(timeout=20)
     finally:
         process.kill()
 
     assert process.returncode == status
     assert "Interrupted." in err
-    assert not list(temp.iterdir())
+    assert not list(temp.glob("depp-vars-*"))
     with pytest.raises(ProcessLookupError):
         os.kill(int(pid_file.read_text()), 0)

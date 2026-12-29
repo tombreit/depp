@@ -214,13 +214,13 @@ not listed here keeps working unchanged; the commit history has the rest.
   names the `usermod` command that hands an account over on purpose.
 - The health check also accepts 204, 303, 307 and 308. If your `health_path` answers
   with one of these, the deploy no longer fails.
-- After a new `metadata.name` in `kube.yaml`, `depp deploy` and `depp rollback` stop
-  the pod under its old name first. Before, its containers could run on beside the
-  new pod, on the same volumes, which can destroy a database. If you ever renamed a
+- `depp deploy` and `depp rollback` now stop the running pod before they put the new
+  `kube.yaml` in place. Before, after a new `metadata.name`, the old containers could
+  run on beside the new pod, on the same volumes, which can destroy a database. If you ever renamed a
   pod, check that `depp exec --host -- podman pod ps` lists only one, and remove any
   other with `depp exec --host -- podman pod rm -f NAME`.
-- `SIGTERM`, such as a cancelled CI job's, now ends depp like Ctrl-C, with exit
-  status 143: Ansible stops and the temporary files are deleted. Before, the deploy
+- A cancelled CI job (`SIGTERM`) or a closed terminal (`SIGHUP`) now ends depp like
+  Ctrl-C, with exit status 143 or 129: Ansible stops and the temporary files are deleted. Before, the deploy
   went on in the background and the `.env` values stayed in `/tmp`. If your CI runner
   outlives its jobs, delete old `/tmp/depp-vars-*` and `/tmp/depp-image-*` there. In a
   CI script, start depp with `exec` (README, "CI/CD").

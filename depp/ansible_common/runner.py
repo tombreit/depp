@@ -66,8 +66,8 @@ def ansible_env() -> dict[str, str]:
 def _run_ansible(cmd: list[str], env: dict[str, str]) -> int:
     """Run Ansible, and end it properly when depp itself is interrupted.
 
-    Interrupted, Ansible stops the task that runs and removes its temporary
-    files, which takes it a moment. subprocess.run() would kill it before that.
+    Interrupted, Ansible stops the task that runs, which takes it a moment.
+    subprocess.run() would kill it before that, and leave the task running.
     """
     with subprocess.Popen(cmd, env=env) as process:
         try:
@@ -167,6 +167,9 @@ def run_ansible_playbook(
                 "False" if host_key_policy == "insecure" else "True"
             )
         env["ANSIBLE_NOCOWS"] = "1"
+        # Holds the files Ansible is copying, the ConfigMap too. In here they go
+        # with the rest, also when Ansible is killed before it can clean up.
+        env["ANSIBLE_LOCAL_TEMP"] = vars_dir
         # The running command's run log: Ansible's lines join depp's there.
         if (run_log := log.run_log()) is not None:
             env["ANSIBLE_LOG_PATH"] = str(run_log)
