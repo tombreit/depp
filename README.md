@@ -832,9 +832,10 @@ Things to know:
   visitor's. depp does not configure `mod_remoteip`; add
   `RemoteIPHeader`/`RemoteIPTrustedProxy` to the fragment yourself if you
   need client addresses behind another proxy.
-- **The visitor's address is the last entry of `X-Forwarded-For`.** Apache appends
-  it to whatever the visitor sent in that header. An app that takes the first entry,
-  for an allow list or a login limit, believes what the visitor wrote.
+- **Only the last entry of `X-Forwarded-For` comes from Apache.** It is the address
+  that `Require ip` sees, so the visitor's, unless another proxy is in front. Apache
+  appends it to whatever the visitor sent in that header: an app that takes the first
+  entry, for an allow list or a login limit, believes what the visitor wrote.
 - The installed copy is at `/etc/apache2/depp/<fqdn>.vhost.conf` (root, 0640)
   for inspection; `apachectl -S` shows the vhost that includes it.
 
@@ -1247,12 +1248,16 @@ depp uses these process exit statuses:
 | `1` | Configuration, validation, connection, or operation failed |
 | `2` | Command-line usage error reported by argparse |
 | `130` | Interrupted with Ctrl-C |
-| `143` | Ended by `SIGTERM`, such as a cancelled CI job |
+| `129`, `143` | Ended by `SIGHUP` (a closed terminal) or `SIGTERM` (a cancelled CI job) |
 
-Both interruptions stop Ansible at the step it is at and delete depp's temporary
-files, secrets included. The host stays as that step left it: the pod may be stopped, or
-a new release may already run, without a health check and without being recorded.
-`depp status` shows what runs; the next `depp deploy` puts it right.
+An interruption stops Ansible at the step it is at and deletes depp's temporary
+files, secrets included. The host stays as that step left it:
+
+- `depp deploy` or `depp rollback`: the pod may be stopped, or a release may run that
+  has not passed its health check; `depp status` names it. The next `depp deploy`, or
+  `depp rollback` to the last good release, puts it right.
+- `depp restore` or `depp reset`: the pod may be stopped and its volumes half done. Run
+  the same command again before anything starts the app.
 
 ### CI/CD
 
@@ -1348,7 +1353,7 @@ After deployment, files are placed as:
   kube.yaml                      # Copied from depp/kube.yaml
   configmap.yaml                 # Rendered from depp/.env, injected via --configmap
   history.log                    # One line per deploy, never pruned
-  failed-release                 # Only while a release runs that failed its check
+  failed-release                 # Only while a release runs that did not pass its check
   releases/<time>-<version>/     # The five newest releases (see Releases)
 podman volume (myapp-private)/   # A named volume declared in kube.yaml
 podman volume (myapp-media)/     # Another named volume declared in kube.yaml
