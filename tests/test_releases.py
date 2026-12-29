@@ -335,6 +335,7 @@ def failed_deploy_check(tmp_path, capfd, names, auto_rollback=True, check_mode=T
     Check mode: the rescue selects, reports and fails, changing nothing.
     """
     config, units = host_dirs(tmp_path)
+    (config / "failed-release").write_text("new1\n")  # as deploy.yml leaves it
     for name in names:
         (config / "releases" / name).mkdir()
         (config / "releases" / name / "kube.yaml").write_text("kind: Pod\n")
@@ -557,6 +558,22 @@ def test_only_the_switch_replaces_kube_yaml_once_the_image_is_there(path):
     copied = next(i for i, task in enumerate(tasks) if "/kube.yaml.new" in str(task))
     # A missing image, or a full disk, must leave the running release running.
     assert copied < position("podman_tag") < position("switch_kube.yml")
+
+
+def test_a_deploy_is_marked_as_failed_before_the_pod_stops():
+    # An interrupted deploy leaves a release running that nobody recorded:
+    # rollback would take the last good one for it, and go back one too far.
+    tasks = list(all_tasks(DEPLOY))
+    (mark,) = [
+        i
+        for i, task in enumerate(tasks)
+        if task.get("ansible.builtin.copy", {}).get("dest")
+        == "{{ remote_config_dir }}/failed-release"
+    ]
+    (switch,) = [i for i, task in enumerate(tasks) if "switch_kube.yml" in str(task)]
+
+    assert tasks[mark]["ansible.builtin.copy"]["content"] == "{{ app_version }}\n"
+    assert mark < switch
 
 
 def test_a_restored_release_is_marked_until_it_serves():

@@ -294,6 +294,15 @@
               - "{{ image_latest }}"
           when: not ansible_check_mode
 
+        # From the switch on, what runs is not the newest recorded release: rollback
+        # and status must know, also when depp is interrupted before the app serves.
+        # Recording the release removes the mark.
+        - name: "Mark the release as failed until it serves: {{ app_version }}"
+          ansible.builtin.copy:
+            content: "{{ app_version }}\n"
+            dest: "{{ remote_config_dir }}/failed-release"
+            mode: "0600"
+
         # A release that does not pass the health gate is replaced by the
         # newest recorded one, unless --no-rollback keeps it for diagnosis.
         # Either way the deploy fails.

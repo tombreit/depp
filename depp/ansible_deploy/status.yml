@@ -105,7 +105,7 @@
         msg: "{{ failed + (names or ['none recorded']) }}"
       vars:
         names: "{{ (recorded_releases.files | default([])) | map(attribute='path') | map('basename') | sort | reverse | list }}"
-        failed: "{{ [failed_release.content | b64decode | trim ~ ' (failed its health check)'] if failed_release.content is defined else [] }}"
+        failed: "{{ [failed_release.content | b64decode | trim ~ ' (did not pass its health check)'] if failed_release.content is defined else [] }}"
 
     - name: History, last 10 lines
       ansible.builtin.debug:

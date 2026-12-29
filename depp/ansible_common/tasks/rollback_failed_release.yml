@@ -24,15 +24,7 @@
     file_type: directory
   register: previous_releases
 
-# The kept release runs without being recorded: rollback and status must not
-# take the newest recorded release for the running one.
-- name: "Note that the failed release stays in {{ remote_config_dir ~ '/failed-release' }}"
-  ansible.builtin.copy:
-    content: "{{ app_version }}\n"
-    dest: "{{ remote_config_dir }}/failed-release"
-    mode: "0600"
-  when: not auto_rollback | bool or previous_releases.matched == 0
-
+# deploy.yml has marked it in failed-release: it runs without being recorded.
 - name: Keep the failed release in place
   ansible.builtin.fail:
     msg: >-
