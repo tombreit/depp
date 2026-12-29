@@ -212,6 +212,11 @@ not listed here keeps working unchanged; the commit history has the rest.
   password, changed its home and authorized the depp key. Two sites sharing one
   `[host] user` are refused as well, as is a site whose fqdn changed; the error
   names the `usermod` command that hands an account over on purpose.
+- After a new `metadata.name` in `kube.yaml`, `depp deploy` and `depp rollback` stop
+  the pod under its old name first. Before, its containers could run on beside the
+  new pod, on the same volumes, which can destroy a database. If you ever renamed a
+  pod, check that `depp exec --host -- podman pod ps` lists only one, and remove any
+  other with `depp exec --host -- podman pod rm -f NAME`.
 - `SIGTERM`, such as a cancelled CI job's, now ends depp like Ctrl-C, with exit
   status 143: Ansible stops and the temporary files are deleted. Before, the deploy
   went on in the background and the `.env` values stayed in `/tmp`. If your CI runner

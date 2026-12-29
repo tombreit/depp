@@ -235,7 +235,7 @@ def test_the_update_timer_starts_after_the_release_serves():
     (timer,) = [
         index
         for index, task in enumerate(tasks)
-        if "ansible.builtin.systemd_service" in task
+        if "timer" in task.get("ansible.builtin.systemd_service", {}).get("name", "")
     ]
     recorded = next(
         index

@@ -461,14 +461,24 @@ def test_rollbacks_after_a_kept_failed_release_go_further_back(
         tmp_path, capfd, RELEASES, auto_rollback=False, check_mode=False
     )
     podman(["localhost/app:aaa1"], ["localhost/app:bbb2"], ["localhost/app:ccc3"])
-    # Everything for real but the restart, which needs systemd and a pod.
+    # Everything for real but the stop and restart, which need systemd and a pod.
     (tmp_path / "no-restart.yml").write_text("[]")
+    restore = [
+        task
+        for task in yaml.safe_load((TASKS / "restore_release.yml").read_text())
+        if "ansible.builtin.systemd_service" not in task
+    ]
+    (tmp_path / "no-stop.yml").write_text(yaml.safe_dump(restore))
     playbook = tmp_path / "rollback.yml"
     playbook.write_text(
         ROLLBACK.read_text()
         .replace(
             "../ansible_common/tasks/restart_and_check.yml",
             str(tmp_path / "no-restart.yml"),
+        )
+        .replace(
+            "../ansible_common/tasks/restore_release.yml",
+            str(tmp_path / "no-stop.yml"),
         )
         .replace("../ansible_common/tasks", str(TASKS))
     )
@@ -498,6 +508,25 @@ def test_rollbacks_after_a_kept_failed_release_go_further_back(
         ["rollback", "ccc3"],
         ["rollback", "bbb2"],
     ]
+
+
+@pytest.mark.parametrize(
+    "tasks", [DEPLOY, TASKS / "restore_release.yml"], ids=lambda path: path.stem
+)
+def test_the_pod_stops_while_kube_yaml_still_names_it(tasks):
+    # The unit stops the pod kube.yaml names. After a renamed one is in place, the
+    # old pod's database would run on beside the new one, on the same volume.
+    tasks = list(all_tasks(tasks))
+    (stop,) = [
+        i
+        for i, task in enumerate(tasks)
+        if task.get("ansible.builtin.systemd_service", {}).get("state") == "stopped"
+    ]
+    (tag,) = [i for i, t in enumerate(tasks) if "containers.podman.podman_tag" in t]
+
+    assert "{{ remote_config_dir }}/kube.yaml" in str(tasks[stop + 1])
+    # A missing image must leave the running release running.
+    assert tag < stop
 
 
 def test_a_restored_release_is_marked_until_it_serves():

@@ -18,12 +18,16 @@ DNS). For the second, README says what a pod can reach.
 - GitHub sends SIGINT to the step's shell only, SIGTERM after 7.5 s, and kills the
   process tree 2.5 s later. With `exec depp deploy`, depp is that process.
 
+- **Renamed pod.** Worse than the review said: the deploy may succeed. systemd ends
+  only the old pod's network process, which frees the port, and after 90 s Podman's
+  monitor process. The old containers run on, on the same volumes.
+
 ## Decisions
 
 | Decision | Why |
 | --- | --- |
 | SIGTERM stops depp like Ctrl-C: interrupt Ansible, wait 5 s at most, clean up, exit 143 | Finishing the deploy first would take longer than a CI waits, and the secrets would stay after all. As with Ctrl-C, the host may be left between two steps; the next deploy puts that right |
-| A renamed pod is stopped before the new `kube.yaml` is written; a release is put back only with the pod stopped | The unit stops what `kube.yaml` names at that moment. Only a rename costs a deploy extra downtime |
+| Every deploy and rollback stops the pod right before it writes `kube.yaml`, the last file before the start | The unit stops what `kube.yaml` names at that moment. Costs under a second of downtime, and needs no comparison of old and new names. After the image is tagged, so that a missing one leaves the running release running |
 | CI actions by tag (v7), not by commit, no Dependabot; `permissions: contents: read` | A pinned commit gets old unnoticed; with read-only rights a hijacked action can do little |
 | "Removing an app" is a README section, not a command | Rare, done once per app, and it deletes data: worth reading each step |
 
@@ -31,7 +35,7 @@ DNS). For the second, README says what a pod can reach.
 
 - [x] **Cancelled deploy** (~+25 Python): `runner.py`, `cli.main`; README "CI/CD",
   with `exec` in the example.
-- [ ] **Renamed pod** (~+20 YAML): `deploy.yml`, `restore_release.yml`.
+- [x] **Renamed pod** (~+20 YAML): `deploy.yml`, `restore_release.yml`.
 - [ ] **Health gate** (1 line): 204, 303, 307 and 308 show a serving app as well.
 - [ ] **CI workflow**: read-only permissions, checkout and setup-python v7.
 - [ ] **README**: a superuser password through stdin instead of the command line; a
