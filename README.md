@@ -869,13 +869,17 @@ rm -f "/etc/apache2/sites-available/$FQDN.conf" "/etc/apache2/depp/$FQDN.vhost.c
 apachectl configtest && systemctl reload apache2
 
 loginctl disable-linger "$APP_USER"
-systemctl stop "user@$APP_UID.service"        # stops the pod
-userdel -r "$APP_USER"                        # deletes the volumes
-rm "/etc/systemd/system/user-$APP_UID.slice.d/50-depp.conf" && systemctl daemon-reload
+systemctl stop "user-$APP_UID.slice"          # stops the pod and open SSH sessions
+rm -f "/var/spool/cron/crontabs/$APP_USER"
+userdel -r "$APP_USER" &&                     # deletes the volumes
+  rm "/etc/systemd/system/user-$APP_UID.slice.d/50-depp.conf" &&
+  systemctl daemon-reload
 ```
 
-Don't skip the last line: the limits belong to the user's number, and the next
-account that gets this number would inherit them.
+Don't skip the end: the limits belong to the user's number, and the next account
+that gets this number would inherit them. The certificate and its key stay in
+`/etc/apache2/md/domains/<fqdn>`; delete that directory too if the site is gone for
+good.
 
 ### `depp doctor`
 
@@ -1246,9 +1250,9 @@ depp uses these process exit statuses:
 | `143` | Ended by `SIGTERM`, such as a cancelled CI job |
 
 Both interruptions stop Ansible at the step it is at and delete depp's temporary
-files, secrets included. The host stays as that step left it: a new release may
-already run, without a health check and without being recorded. `depp status` shows
-what runs; the next `depp deploy` puts it right.
+files, secrets included. The host stays as that step left it: the pod may be stopped, or
+a new release may already run, without a health check and without being recorded.
+`depp status` shows what runs; the next `depp deploy` puts it right.
 
 ### CI/CD
 
@@ -1271,7 +1275,8 @@ depp runs unattended the way it runs from a terminal:
   the run logs of the [journal](#journal).
 - Start depp with `exec` when it is the last command of a script. A cancelled job
   signals the script's shell, and with `exec` depp takes its place. Otherwise the
-  signal may not reach depp, and the job's `.env` values stay on the runner.
+  signal may not reach depp, and the job's `.env` values stay on the runner. A
+  `trap … EXIT` of the script does not run after `exec`.
 - depp takes no lock on the host: let the CI make sure only one job deploys an
   app at a time (`concurrency` in GitHub Actions, `resource_group` in GitLab).
 
