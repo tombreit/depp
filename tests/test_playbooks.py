@@ -60,6 +60,14 @@ def test_playbook_syntax(playbook):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+@pytest.mark.parametrize(
+    "playbook", PLAYBOOKS, ids=lambda path: f"{path.parent.name}/{path.name}"
+)
+def test_playbook_finds_python_on_the_host_without_a_warning(playbook):
+    for play in yaml.safe_load(playbook.read_text(encoding="utf-8")):
+        assert play["vars"]["ansible_python_interpreter"] == "auto_silent"
+
+
 @pytest.mark.parametrize("variable", ["ANSIBLE_HOME", "ANSIBLE_COLLECTIONS_PATH"])
 def test_other_collections_do_not_shadow_the_bundled_ones(
     tmp_path, monkeypatch, variable
