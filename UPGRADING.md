@@ -103,6 +103,11 @@ not listed here keeps working unchanged; the commit history has the rest.
   `apachectl configtest` now runs on every provision, so a broken file of
   another site on the host stops it, with Apache's error naming that file.
 
+- `depp provision` names `-K, --ask-become-pass` when sudo on the host needs a
+  password; before, it only said that a module failed. For this, sudo and what it
+  starts now run with `LC_ALL=C`, so their messages are in English. An
+  `ANSIBLE_BECOME_EXE` of your own still wins. Nothing to do.
+
 - `depp provision` reloads Apache once mod_md has a new site's first
   certificate, waiting up to two minutes for it. Before, mod_md kept the
   certificate until Apache's next reload, and the site answered 503 with a

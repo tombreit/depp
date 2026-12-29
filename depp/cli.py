@@ -420,8 +420,14 @@ def run_provisioning(args: argparse.Namespace) -> int:
     log.summary(f"Host Provisioning Summary for {hostname}", lines)
 
     if not args.check and not args.yes:
+        hint = (
+            ""
+            if args.ask_become_pass
+            else " (add -K, --ask-become-pass if sudo needs a password there)"
+        )
         if not confirm(
-            f"Do you want to provision {hostname}? This requires elevated privileges."
+            f"Do you want to provision {hostname}? "
+            f"This requires elevated privileges{hint}."
         ):
             log.info("Provisioning cancelled.")
             return EXIT_SUCCESS

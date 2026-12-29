@@ -2,6 +2,7 @@
 
 from argparse import Namespace
 
+import pytest
 import yaml
 
 from depp import cli
@@ -96,6 +97,22 @@ def test_provisioning_summary_names_the_explicit_user(tmp_path, monkeypatch, cap
     assert "Create deployment user surl" in out
     host_vars = captured["inventory"]["all"]["hosts"]["example.com"]
     assert host_vars["deploy_user"] == "surl"
+
+
+@pytest.mark.parametrize("given", [False, True])
+def test_provisioning_asks_with_the_option_for_sudos_password(
+    tmp_path, monkeypatch, given
+):
+    toml_path, _config, captured = prepare_provisioning(monkeypatch, tmp_path)
+    questions = []
+    monkeypatch.setattr(cli, "require_confirmation_input", lambda *, skip: None)
+    monkeypatch.setattr(cli, "confirm", lambda text: questions.append(text) or True)
+
+    args = provision_args(toml_path, check=False, yes=False, ask_become_pass=given)
+    assert cli.run_provisioning(args) == 0
+
+    assert ("-K, --ask-become-pass" in questions[0]) is not given
+    assert captured["ask_become_pass"] is given
 
 
 def write_snippet(tmp_path, contents):

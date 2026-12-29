@@ -211,7 +211,12 @@ This one-time operation needs sudo on the remote host:
 ```bash
 depp provision            # reads ./depp/depp.toml; -c names another config dir
 depp provision --check
+depp provision -K         # --ask-become-pass: sudo on the host needs a password
 ```
+
+Without `-K, --ask-become-pass`, provisioning a host whose sudo needs a password
+stops at the first task and says so. To run unattended there, set
+`ANSIBLE_BECOME_PASSWORD_FILE` to a file that holds the password, mode `600`.
 
 Every command takes `-c CONFIG_DIR` for a config dir elsewhere
 (`depp provision -c ~/configs/myapp`).

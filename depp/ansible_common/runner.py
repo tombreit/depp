@@ -183,4 +183,7 @@ def run_ansible_playbook(
         # one to a temp file first: one round-trip less per task. Safe for
         # become on Debian, whose sudoers does not set requiretty.
         env["ANSIBLE_PIPELINING"] = "True"
+        # Ansible knows a missing sudo password only by sudo's English text. Set
+        # in the command, as the host may ignore the language that ssh sends.
+        env.setdefault("ANSIBLE_BECOME_EXE", "env LC_ALL=C sudo")
         return _run_ansible(cmd, env)

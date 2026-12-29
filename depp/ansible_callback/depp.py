@@ -61,6 +61,9 @@ MARKERS = {
     "FAILED": "x",
     "UNREACH": "x",
 }
+# How a missing sudo password reads: Ansible's words over ssh, sudo's own with
+# a local connection. In English on every host, see runner.py.
+SUDO_PASSWORD_ERRORS = ("Missing sudo password", "sudo: a password is required")
 
 
 class CallbackModule(CallbackBase):
@@ -129,7 +132,13 @@ class CallbackModule(CallbackBase):
             self._line("ignored", C.COLOR_SKIP)
         else:
             self._line("FAILED", C.COLOR_ERROR)
-        self._details(self._item_failures + _failure_lines(result.result))
+        lines = self._item_failures + _failure_lines(result.result)
+        if any(error in line for line in lines for error in SUDO_PASSWORD_ERRORS):
+            lines += [
+                f"sudo on {result.host.get_name()} needs a password.",
+                "Run depp provision again with -K, --ask-become-pass.",
+            ]
+        self._details(lines)
 
     def v2_runner_on_unreachable(self, result):
         self._clear_running()

@@ -1,9 +1,12 @@
 """depp's compact stdout callback, driven through the runner by real Ansible."""
 
 import io
+import os
 import re
 import sys
 from pathlib import Path
+
+import pytest
 
 from depp.ansible_callback import depp as callback_module
 from depp.ansible_callback.depp import CLEAR_LINE, CallbackModule
@@ -40,11 +43,11 @@ LOCALHOST = {
 }
 
 
-def run(tmp_path, capfd, verbose=0, playbook_text=PLAYBOOK):
+def run(tmp_path, capfd, verbose=0, playbook_text=PLAYBOOK, inventory=LOCALHOST):
     playbook = tmp_path / "playbook.yml"
     playbook.write_text(playbook_text)
     rc = runner.run_ansible_playbook(
-        playbook_path=playbook, inventory=LOCALHOST, extra_vars={}, verbose=verbose
+        playbook_path=playbook, inventory=inventory, extra_vars={}, verbose=verbose
     )
     return rc, capfd.readouterr().out
 
@@ -331,3 +334,63 @@ def test_failed_facts_show_the_modules_own_error(monkeypatch):
         "module_stderr:",
         "no space left",
     ]
+
+
+# sudo without a password, on a host that speaks German.
+FAKE_SUDO = """\
+#!/bin/sh
+if [ "$LC_ALL" = C ]; then
+    echo "sudo: a password is required" >&2
+else
+    echo "sudo: Ein Passwort ist notwendig" >&2
+fi
+exit 1
+"""
+# Runs the remote command, ssh's last argument, on this machine.
+FAKE_SSH = """\
+#!/bin/sh
+for command; do :; done
+exec sh -c "$command"
+"""
+
+
+@pytest.mark.parametrize("connection", ["local", "ssh"])
+def test_a_missing_sudo_password_names_the_option(
+    tmp_path, capfd, monkeypatch, connection
+):
+    for name, script in (("sudo", FAKE_SUDO), ("ssh", FAKE_SSH)):
+        (tmp_path / name).write_text(script)
+        (tmp_path / name).chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    monkeypatch.setenv("LC_ALL", "de_DE.UTF-8")
+    monkeypatch.delenv("ANSIBLE_BECOME_EXE", raising=False)
+    host = {
+        "ansible_connection": connection,
+        "ansible_ssh_executable": str(tmp_path / "ssh"),
+        "ansible_python_interpreter": sys.executable,
+    }
+
+    rc, out = run(
+        tmp_path,
+        capfd,
+        playbook_text="- hosts: all\n  become: true\n  tasks: []\n",
+        inventory={"all": {"hosts": {"example.com": host}}},
+    )
+
+    assert rc != 0
+    assert "Ein Passwort" not in out
+    assert [line.strip() for line in out.splitlines()[-3:-1]] == [
+        "sudo on example.com needs a password.",
+        "Run depp provision again with -K, --ask-become-pass.",
+    ]
+
+
+def test_a_warning_from_sudo_is_not_a_missing_password(monkeypatch):
+    cb = make_callback(monkeypatch, io.StringIO())
+
+    warning = "sudo: unable to resolve host example: Name or service not known"
+    cb.v2_runner_on_failed(
+        FakeResult(FakeTask("Gathering Facts"), failed_facts(warning))
+    )
+
+    assert cb._display.screen[-1].strip() == warning
