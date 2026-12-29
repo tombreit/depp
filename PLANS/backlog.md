@@ -110,6 +110,12 @@ the plan that follows up.
   cover the user's cron jobs, see Decisions. Test DNS with it: some clouds serve it
   at the same address.
 
+### Waiting for others
+
+- [ ] **Hidden DSA warning**: once ansible-core no longer imports DSA from
+  `cryptography`, remove `PYTHONWARNINGS` from `runner.py`, with its test and its
+  sentence in the README. ansible-core 2.21.7 still does.
+
 ## Ideas
 
 - **Notice a broken app after a nightly image update.** Podman goes back to the
@@ -233,9 +239,12 @@ the plan that follows up.
 | No command that removes an app; README has the steps | Rare, and it deletes data: worth reading each step | 2026-12-29 |
 | sudo runs as `env LC_ALL=C sudo`, set in `ANSIBLE_SUDO_EXE` | Ansible knows a missing password only by sudo's English text, and the host may ignore a language sent over ssh. Not `C.UTF-8`: `LANGUAGE` may still translate there. Not `ANSIBLE_BECOME_EXE`: `su` and `doas` read it too, and would run sudo | 2026-12-29 |
 | No count per command for the 100 run logs, no logs in the project | The maintainer's choice (issue #8). The journal and `history.log` keep a line of every deploy anyway | 2026-12-29 |
+| Without `-v`, depp hides one Python warning by its text (DSA is deprecated), not all of them | Nobody can act on this one, and it came with every command; another may matter. No upper bound on `cryptography` instead: it would hold back security updates | 2026-12-29 |
 
 ## Pitfalls
 
+- `PYTHONWARNINGS` takes no category from an installed package (`Invalid -W option
+  ignored`): Python reads it before it can import one. Filter by the message's start.
 - A line that starts with `sudo:` need not be about a password (`sudo: unable to resolve
   host …`), and one that is may come from a `RUN` line of the local image build: look for
   the exact text, and only in tasks with `become`.
