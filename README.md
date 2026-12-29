@@ -477,7 +477,7 @@ possible and makes it graceful:
   `/var/www/depp/maintenance.html`.
 - **The deploy is health-gated.** After the restart, depp polls
   `http://127.0.0.1:<loopback_port><health_path>` until the app actually
-  answers, and **fails the deploy** if it never comes up — so a crash-looping
+  answers (200, 204, a redirect, 401 or 403), and **fails the deploy** if it never comes up — so a crash-looping
   build is caught instead of being reported as a green deploy.
 
 When the new release fails the health gate, depp puts the newest recorded
@@ -1144,7 +1144,7 @@ written with `~`:
 + ok          0.9s  Ensure the podman volumes exist
                     myapp-media, myapp-db
 x FAILED     30.4s  Wait for the app to serve on http://127.0.0.1:8100/
-                    Status code was -1 and not [200, 301, 302, 401, 403]: …
+                    Status code was -1 and not [200, 204, 301, …]: …
   14 ok · 6 changed · 2 skipped · 1 failed · 52.3s
 ```
 

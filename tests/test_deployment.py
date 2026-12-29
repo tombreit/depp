@@ -4,8 +4,10 @@ import copy
 import shlex
 import socket
 import sys
+import threading
 import time
 from argparse import Namespace
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -620,9 +622,7 @@ def test_in_project_config_dir_resolves_files_next_to_the_toml(
     assert "Build args: SITE_URL=https://example.org\n              LIST=a, b\n" in out
 
 
-def test_the_health_gate_ends_at_its_timeout_when_the_app_hangs(tmp_path, capfd):
-    # The app accepts the connection and never answers. Each try alone could
-    # wait for uri's default of 30 s, so a gate of 30 s took up to 8 minutes.
+def run_health_gate(tmp_path, port):
     tasks = yaml.safe_load(
         (PACKAGE / "ansible_common" / "tasks" / "restart_and_check.yml").read_text()
     )
@@ -631,22 +631,44 @@ def test_the_health_gate_ends_at_its_timeout_when_the_app_hangs(tmp_path, capfd)
     playbook.write_text(
         yaml.safe_dump([{"hosts": "all", "gather_facts": False, "tasks": gate}])
     )
+    host_vars = {
+        "ansible_connection": "local",
+        "ansible_python_interpreter": sys.executable,
+        "host_loopback_port": port,
+        "health_path": "/",
+        "health_timeout": 4,
+    }
+    return run_ansible_playbook(
+        playbook_path=playbook,
+        inventory={"all": {"hosts": {"localhost": host_vars}}},
+        extra_vars={},
+    )
+
+
+def test_the_health_gate_ends_at_its_timeout_when_the_app_hangs(tmp_path, capfd):
+    # The app accepts the connection and never answers. Each try alone could
+    # wait for uri's default of 30 s, so a gate of 30 s took up to 8 minutes.
     with socket.create_server(("127.0.0.1", 0)) as server:
-        host_vars = {
-            "ansible_connection": "local",
-            "ansible_python_interpreter": sys.executable,
-            "host_loopback_port": server.getsockname()[1],
-            "health_path": "/",
-            "health_timeout": 4,
-        }
         started = time.monotonic()
-        result = run_ansible_playbook(
-            playbook_path=playbook,
-            inventory={"all": {"hosts": {"localhost": host_vars}}},
-            extra_vars={},
-        )
+        result = run_health_gate(tmp_path, server.getsockname()[1])
         duration = time.monotonic() - started
 
     assert result != 0
     assert "Status code was -1" in capfd.readouterr().out
     assert duration < 15
+
+
+@pytest.mark.parametrize(("status", "serves"), [(204, True), (308, True), (404, False)])
+def test_the_health_gate_takes_an_empty_answer_or_a_redirect(tmp_path, status, serves):
+    class App(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(status)
+            self.send_header("Location", "https://example.com/")
+            self.end_headers()
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), App) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        result = run_health_gate(tmp_path, server.server_port)
+        server.shutdown()
+
+    assert (result == 0) == serves

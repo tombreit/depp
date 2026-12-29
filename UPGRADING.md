@@ -212,6 +212,8 @@ not listed here keeps working unchanged; the commit history has the rest.
   password, changed its home and authorized the depp key. Two sites sharing one
   `[host] user` are refused as well, as is a site whose fqdn changed; the error
   names the `usermod` command that hands an account over on purpose.
+- The health check also accepts 204, 303, 307 and 308. If your `health_path` answers
+  with one of these, the deploy no longer fails.
 - After a new `metadata.name` in `kube.yaml`, `depp deploy` and `depp rollback` stop
   the pod under its old name first. Before, its containers could run on beside the
   new pod, on the same volumes, which can destroy a database. If you ever renamed a

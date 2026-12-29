@@ -29,7 +29,8 @@
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ host_loopback_port }}{{ health_path }}"
     method: GET
-    status_code: [200, 301, 302, 401, 403]
+    # An answer, a redirect or a login: each shows an app that serves.
+    status_code: [200, 204, 301, 302, 303, 307, 308, 401, 403]
     follow_redirects: none
     timeout: "{{ [health_timeout | int, 10] | min }}"
   register: health_check
