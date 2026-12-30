@@ -1441,7 +1441,8 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 ```
 
 Run `pre-commit install` again after a change to the hook types in
-`.pre-commit-config.yaml`.
+`.pre-commit-config.yaml`. Run `pip install -e ".[dev]"` again after pulling: the
+version and the README that `depp docs` prints stay those of the last install.
 
 `tox` builds the package and tests the result, so it also notices a file missing
 from the package data. It uses the Python versions already installed and skips
