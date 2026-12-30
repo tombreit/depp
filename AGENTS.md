@@ -76,6 +76,14 @@ review, implement, drop the plan.
   their why, pitfalls, ideas) move to `PLANS/backlog.md`; the last commit
   deletes the plan file. Git history keeps it; shipped behaviour is
   documented in README, AGENTS.md and UPGRADING.md.
+- **Tidy the commits.** Then read `git log main..<branch>` like someone who was
+  not there, and squash what only shows the way: a review fix goes into the
+  commit it corrects, a second attempt replaces the first. It is still one
+  commit per purpose, not one per branch, and each passes the tests. The plan
+  stays, in its final form, as the first commit, and its removal as the last.
+  Build the new commits on a branch `<slug>-tidy` and compare: `git diff <slug>
+  <slug>-tidy` prints nothing. Never rewrite pushed commits. A history that is
+  clear already stays as it is.
 - **Skills.** `/code-review` for the merge review, `/simplify` to check that
   a change is lean, `/security-review` for changes that touch secrets or
   provisioning.
@@ -83,7 +91,7 @@ review, implement, drop the plan.
 ## Git and GitHub
 
 - Agents work in the local repository only: branches and commits. Start a
-  branch from the current local `main`. After the merge review, stop and say
+  branch from the current local `main`. Once the commits are tidy, stop and say
   the command; the maintainer runs the fast-forward
   (`git switch main && git merge --ff-only <branch>`), so history stays one
   straight line and `main` has a manual gate. The next branch starts from
