@@ -110,9 +110,9 @@ def test_a_command_names_its_run_log(monkeypatch, capsys):
     assert "Run log:" not in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("command", ["exec", "logs"])
+@pytest.mark.parametrize("command", ["exec", "logs", "docs"])
 def test_passthrough_commands_keep_no_run_log(monkeypatch, capsys, command):
-    # exec and logs run no playbook: a warning or a Ctrl-C prints, but leaves
+    # They run no playbook: a warning or a Ctrl-C prints, but leaves
     # no one-line run log to push the deploys' logs out.
     def handler(_args):
         log.warn("a deprecated setting")

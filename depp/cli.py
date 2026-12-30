@@ -18,6 +18,7 @@ Usage:
     depp exec                 # interactive shell in container
     depp exec --host          # interactive shell on host
     depp logs -f              # follow the app container's log
+    depp docs                 # print the README of this version
 
 Every command reads the config dir, the directory holding depp.toml:
 ./depp/, or the one given with -c CONFIG_DIR.
@@ -37,6 +38,7 @@ import tempfile
 import time
 import tomllib
 import uuid
+from importlib.metadata import metadata as _pkg_metadata
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
 
@@ -1244,6 +1246,16 @@ def run_doctor(args: argparse.Namespace) -> int:
     )
 
 
+def run_docs(_args: argparse.Namespace) -> int:
+    """Print the README that the package metadata of this version holds."""
+    # End quietly, not with a traceback, when `depp docs | head` has enough.
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    # The README has characters that a locale such as Latin-1 cannot encode.
+    sys.stdout.reconfigure(encoding="utf-8")
+    print(_pkg_metadata("depp")["Description"])
+    return EXIT_SUCCESS
+
+
 # ---------------------------------------------------------------------------
 # Argument parsing
 # ---------------------------------------------------------------------------
@@ -1603,6 +1615,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     _add_host_key_policy_arg(logs_parser)
     logs_parser.set_defaults(handler=run_logs)
 
+    # --- docs ---
+    docs_parser = subparsers.add_parser(
+        "docs",
+        help="Print the documentation of this version (its README)",
+        description=(
+            "Prints depp's README as Markdown, in the version that is installed. "
+            "Needs no config dir and no network."
+        ),
+        allow_abbrev=False,
+    )
+    docs_parser.set_defaults(handler=run_docs)
+
     if argv is None:
         argv = sys.argv[1:]
     # Everything after `--` is the command, verbatim: options and a second
@@ -1646,9 +1670,9 @@ def main() -> None:
     exit_code = EXIT_ERROR  # what a crash records before its traceback
     try:
         args = parse_args()
-        # exec and logs pass a remote stream through and run no playbook:
-        # nothing for a run log to keep.
-        if getattr(args, "command", None) not in (None, "exec", "logs"):
+        # exec and logs pass a remote stream through, docs prints the README:
+        # they run no playbook, so there is nothing for a run log to keep.
+        if getattr(args, "command", None) not in (None, "exec", "logs", "docs"):
             log.start(args.command, started)
         exit_code = args.handler(args)
     except CommandError as error:

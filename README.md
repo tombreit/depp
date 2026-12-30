@@ -1127,6 +1127,15 @@ depp logs -n -1 --since 10m     # everything from the last ten minutes
 depp logs --container caddy     # another container from kube.yaml
 ```
 
+### `depp docs`
+
+Prints the README of the installed version; it needs no network:
+
+```bash
+depp docs | less
+depp docs | grep -n '^#'    # the sections
+```
+
 ## CLI Reference
 
 ```bash
@@ -1141,16 +1150,16 @@ depp reset [options]
 depp doctor [options]
 depp exec [options] [-- COMMAND ...]
 depp logs [-f] [-n LINES] [--since TIME] [options]
+depp docs
 ```
 
-Every command reads the [config dir](#project-layout), the directory that
-holds `depp.toml`: `./depp/`, or the one given with `-c`/`--config
-CONFIG_DIR` (`depp deploy -c ~/configs/myapp -y`). There is no other way to
-name it. `-c` takes the directory, not the file; without `-c` and without
-`./depp/depp.toml`, depp exits with status 1 and says what to do. `-y` is
-short for `--yes`. Run `depp COMMAND --help` for
-command-specific options. `--host-key-policy` accepts `strict` (default),
-`accept-new`, or `insecure`.
+Every command except `docs` reads the [config dir](#project-layout), the
+directory that holds `depp.toml`: `./depp/`, or the one given with
+`-c`/`--config CONFIG_DIR` (`depp deploy -c ~/configs/myapp -y`). There is no
+other way to name it. `-c` takes the directory, not the file; without `-c` and
+without `./depp/depp.toml`, depp exits with status 1 and says what to do. `-y`
+is short for `--yes`. Run `depp COMMAND --help` for command-specific options.
+`--host-key-policy` accepts `strict` (default), `accept-new`, or `insecure`.
 
 ### Connection modes
 
@@ -1224,8 +1233,8 @@ result, which the one-line output leaves out. Both are written plain, in
 Ansible's line format and local time, so the file reads as one log;
 `grep n=depp` finds each of depp's records (a summary's lines follow its
 title). A command that wrote a run log ends by printing its path on stderr;
-`depp exec` and `depp logs` keep none, as they run no playbook. A command
-started in the same second as another of its kind gets its own file
+`depp exec`, `depp logs` and `depp docs` keep none, as they run no playbook. A
+command started in the same second as another of its kind gets its own file
 (`…-deploy-2.log`). The newest 100 run logs are kept.
 
 ```bash

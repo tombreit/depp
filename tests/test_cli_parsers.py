@@ -208,6 +208,7 @@ def test_deploy_allows_explicit_dirty_source(monkeypatch):
         (["reset", "-c", "depp"], cli.run_reset),
         (["doctor", "-c", "depp"], cli.run_doctor),
         (["exec", "-c", "depp"], cli.run_exec_command),
+        (["docs"], cli.run_docs),
     ],
 )
 def test_subcommand_registers_handler(command_args, handler):
