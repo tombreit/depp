@@ -135,7 +135,12 @@ the plan that follows up.
   service container), and Podman would maintain it. It moves the file to
   `~/.config/containers/systemd/`, such units cannot be enabled with `systemctl`,
   and every release snapshot holds a copy of today's unit: it needs a migration.
-- **PyPI publishing**
+- **PyPI publishing.** Under another name: `depp` there is a deep-learning package.
+- **More for AI agents**, once one is seen failing for want of it: `--json` for
+  `status` and `doctor`, a JSON Schema for `depp.toml`. In a trial without the skill, an
+  agent left out `listen_port`; `doctor` accepted that, and the deploy would have failed
+  its health check. A notice when no `containerPort` matches `listen_port` would help
+  people too.
 - **Instances sharing a `kube.yaml`** (staging and production), like Kamal's
   destinations. Today each instance is its own config dir
   (`depp/staging/`, `project_root = "../.."`) with its own copy.
@@ -240,9 +245,17 @@ the plan that follows up.
 | sudo runs as `env LC_ALL=C sudo`, set in `ANSIBLE_SUDO_EXE` | Ansible knows a missing password only by sudo's English text, and the host may ignore a language sent over ssh. Not `C.UTF-8`: `LANGUAGE` may still translate there. Not `ANSIBLE_BECOME_EXE`: `su` and `doas` read it too, and would run sudo | 2026-12-29 |
 | No count per command for the 100 run logs, no logs in the project | The maintainer's choice (issue #8). The journal and `history.log` keep a line of every deploy anyway | 2026-12-29 |
 | Without `-v`, depp hides one Python warning by its text (DSA is deprecated), not all of them | Nobody can act on this one, and it came with every command; another may matter. No upper bound on `cryptography` instead: it would hold back security updates | 2026-12-29 |
+| `depp docs` prints the README from the package metadata; the skill only points into it | It is installed anyway and fits the version. flyctl's skills follow `main` and may describe another version. A second description goes stale | 2026-12-30 |
+| AI agents ask their user before each command that has `--yes`; depp only says so | The maintainer's choice. depp cannot tell an agent from a CI job; an agent's permission settings can stop it | 2026-12-30 |
+| No `llms.txt`, MCP server, Claude Code plugin or `depp skill install` | depp has no docs site, and few such files are ever read (Ahrefs, 2026). An agent that uses depp has a shell. `gh skill install` installs the skill, at a tag | 2026-12-30 |
+| A failed playbook is status 1, whatever Ansible's own status | README said so, and Ansible's 2 (a failed task) is wrong usage in depp | 2026-12-30 |
 
 ## Pitfalls
 
+- An editable install keeps the metadata of its last `pip install`: `depp docs` and
+  `depp --version` are then older than the code. Test their shape, not their text.
+- A command that prints much needs `SIGPIPE` at its default, or `| head` ends in a
+  traceback, and UTF-8 set on stdout, or a Latin-1 locale does.
 - `PYTHONWARNINGS` takes no category from an installed package (`Invalid -W option
   ignored`): Python reads it before it can import one. Filter by the message's start.
 - A line that starts with `sudo:` need not be about a password (`sudo: unable to resolve
