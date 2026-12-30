@@ -55,6 +55,24 @@ class ManifestInfo:
     http_container: str
 
 
+class _ManifestLoader(yaml.SafeLoader):
+    """Refuses a repeated key, as Podman does; PyYAML would take the last one."""
+
+    def compose_mapping_node(self, anchor):
+        node = super().compose_mapping_node(anchor)
+        seen = set()
+        for key, _value in node.value:
+            if not isinstance(key, yaml.ScalarNode):
+                continue
+            if key.value in seen:
+                raise yaml.MarkedYAMLError(
+                    problem=f"the key {key.value!r} is there twice",
+                    problem_mark=key.start_mark,
+                )
+            seen.add(key.value)
+        return node
+
+
 def _mapping(value: Any, location: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ManifestError(f"{location} must be a mapping")
@@ -79,7 +97,8 @@ def inspect_kube_manifest(kube_file: Path) -> ManifestInfo:
         raise ManifestError(f"{kube_file} is not valid UTF-8") from error
 
     try:
-        documents = [doc for doc in yaml.safe_load_all(contents) if doc is not None]
+        loaded = yaml.load_all(contents, Loader=_ManifestLoader)
+        documents = [doc for doc in loaded if doc is not None]
     except yaml.YAMLError as error:
         problem = getattr(error, "problem_mark", None)
         location = (

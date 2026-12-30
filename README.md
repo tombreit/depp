@@ -394,7 +394,8 @@ Before invoking Ansible, depp validates the local deployment inputs:
 
 - `containerfile` must be a relative path to an existing regular file inside
   `project_root`; it defaults to `Containerfile`.
-- `kube.yaml` must be valid UTF-8 YAML containing exactly one Pod.
+- `kube.yaml` must be valid UTF-8 YAML containing exactly one Pod, and no
+  mapping may have the same key twice.
 - The Pod needs a valid name and at least one regular container. Container,
   volume, PVC, and ConfigMap names must use lowercase Kubernetes name syntax.
 - Container and volume names must be unique, and every `volumeMount` must refer

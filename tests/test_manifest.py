@@ -233,6 +233,14 @@ def test_manifest_needs_exactly_one_http_port(tmp_path, contents, message):
         inspect_kube_manifest(write_manifest(tmp_path, contents))
 
 
+def test_manifest_rejects_a_repeated_key(tmp_path):
+    # Podman refuses the file, which would show only once the old pod is stopped.
+    manifest = write_manifest(tmp_path, VALID_MANIFEST.replace(PORTS, PORTS * 2))
+
+    with pytest.raises(ManifestError, match=r"line 23.*'ports' is there twice"):
+        inspect_kube_manifest(manifest)
+
+
 def write_auto_update(tmp_path, annotations: str) -> Path:
     """The valid manifest plus a Caddy sidecar and these Pod annotations."""
     return write_manifest(
@@ -354,7 +362,6 @@ def test_init_containers_are_not_updated_by_default(tmp_path):
         contents.replace(
             "  containers:\n",
             """\
-  initContainers:
     - name: wait
       image: docker.io/library/debian:13-slim
   containers:
