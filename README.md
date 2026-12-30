@@ -1133,7 +1133,7 @@ Prints the README of the installed version; it needs no network:
 
 ```bash
 depp docs | less
-depp docs | grep -n '^#'    # the sections
+depp docs | grep -n '^##'    # the sections
 ```
 
 ## CLI Reference
@@ -1331,6 +1331,31 @@ deploy:
         name: depp-run-logs
         path: ${{ runner.temp }}/state/depp/runs
 ```
+
+### AI agents
+
+A coding agent learns depp from `depp docs`, which `depp --help` names. The skill
+[`skills/depp`](skills/depp/SKILL.md) adds what an agent should know before its first
+command: the order of the steps, what it may run by itself, what it asks you first and
+what it never does on its own. It is in the open [Agent Skills](https://agentskills.io)
+format, which many agents read. Install it at the tag of your depp, for example with the
+GitHub CLI (or copy the directory to where your agent looks for skills):
+
+```bash
+gh skill install tombreit/depp depp --pin <release tag> --agent claude-code --scope user
+```
+
+For agents without the skill, put this into the `AGENTS.md` of your project:
+
+```markdown
+This project is deployed with depp; its files are in `depp/`. Read `depp docs` before
+you change them. Ask me before you run a depp command that has `--yes`, and before a
+`depp exec` that changes something.
+```
+
+This is advice, not a lock: with `--yes`, depp cannot tell an agent from a CI job. What
+an agent must not do belongs in its own permission settings: allow, say, `depp doctor`,
+`depp status` and `depp logs`, and have it ask for the rest.
 
 ## Upgrading
 

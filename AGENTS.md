@@ -1,8 +1,9 @@
 # AGENTS.md
 
-Instructions for AI coding agents working on depp. User-facing documentation
-lives in [README.md](README.md), which is the accurate source for how depp
-behaves — prefer it over this file when the two disagree.
+Instructions for AI coding agents working on depp. To deploy something with
+depp, read [skills/depp/SKILL.md](skills/depp/SKILL.md) instead. User-facing
+documentation lives in [README.md](README.md), which is the accurate source for
+how depp behaves — prefer it over this file when the two disagree.
 
 ## What depp is
 
@@ -38,6 +39,8 @@ involved: the image is transferred directly.
 - Plans, the backlog and commit messages name no user's host, domain or
   address, as git history keeps them after a plan is dropped: write
   `example.com` and `192.0.2.x` (RFC 2606, RFC 5737).
+- A new command, or one that starts or stops asking for confirmation, also
+  changes `skills/depp/SKILL.md`: it tells agents what to ask their user first.
 - Run `tox` before finishing. It runs `pytest`, `ruff check .`,
   `ruff format --check .` and `ansible-lint` on each supported Python. See
   the Development section of the README for setup.
