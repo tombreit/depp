@@ -86,7 +86,10 @@ def missing_default_hint(cwd: Path) -> str:
             f"{VHOST_SNIPPET_FILENAME} into {CONFIG_DIR_NAME}/ and set "
             'project_root = ".." (see UPGRADING.md)'
         )
-    return f"create {CONFIG_DIR_NAME}/{TOML_FILENAME}, or name the config dir with -c"
+    return (
+        f"create {CONFIG_DIR_NAME}/{TOML_FILENAME} (`depp docs` shows how), "
+        "or name the config dir with -c"
+    )
 
 
 def build_ignore(project_root: Path, containerfile: Path) -> str:

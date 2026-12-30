@@ -35,7 +35,11 @@ def test_confirm_accepts_only_explicit_yes(monkeypatch, answer, expected):
 def test_confirm_rejects_noninteractive_input(monkeypatch):
     monkeypatch.setattr(cli.sys, "stdin", FakeStdin(interactive=False))
 
-    with pytest.raises(cli.ConfirmationUnavailableError, match="--yes"):
+    # Not only "rerun with --yes": an AI agent would do just that.
+    with pytest.raises(
+        cli.ConfirmationUnavailableError,
+        match="--yes in CI, or .* once your user has agreed",
+    ):
         cli.confirm("Continue?")
 
 
@@ -144,7 +148,7 @@ def test_resolve_toml_path_defaults_to_the_depp_dir(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     ("existing", "hint"),
     [
-        (None, "create depp/depp.toml, or name the config dir with -c"),
+        (None, "create depp/depp.toml (`depp docs` shows how), or name the config"),
         ("depp.toml", "into depp/ and set project_root"),
         ("deploy/depp.toml", "run `git mv deploy depp` and add project_root"),
     ],

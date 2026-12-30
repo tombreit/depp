@@ -302,19 +302,21 @@ def ssh_connection_string(
     )
 
 
+# When --yes is right. An AI agent has no terminal either: told only to rerun with
+# --yes, it would, and `depp reset` deletes the app's data.
+YES_IS_FOR = "in CI, or as an AI agent once your user has agreed"
+
+
 def confirm(prompt: str) -> bool:
     """Ask a y/N question on stdin; True only on an explicit 'y'."""
-    if not sys.stdin.isatty():
-        raise ConfirmationUnavailableError(
-            "confirmation requires an interactive terminal; rerun with --yes"
-        )
+    require_confirmation_input(skip=False)
     print()
     print(f"{prompt} [y/N] ", end="", flush=True)
     answer = sys.stdin.readline()
     if answer == "":
         print()
         raise ConfirmationUnavailableError(
-            "confirmation input closed; rerun with --yes"
+            f"confirmation input closed; rerun with --yes {YES_IS_FOR}"
         )
     return answer.strip().lower() == "y"
 
@@ -323,7 +325,8 @@ def require_confirmation_input(*, skip: bool) -> None:
     """Fail before side effects when a command will need an interactive answer."""
     if not skip and not sys.stdin.isatty():
         raise ConfirmationUnavailableError(
-            "confirmation requires an interactive terminal; rerun with --yes"
+            "confirmation requires an interactive terminal; "
+            f"rerun with --yes {YES_IS_FOR}"
         )
 
 
@@ -1261,6 +1264,18 @@ def run_docs(_args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 
 
+HELP_EPILOG = """\
+start with:
+  depp docs             print the README of this version: files, commands, CI/CD
+  depp doctor           check ./depp/ and the host, without changing anything
+
+exit status: 0 done, 1 failed, 2 wrong usage
+
+AI agents: read `depp docs` before you write depp's files, and ask your user
+before you run a command that has --yes.
+"""
+
+
 def _add_host_key_policy_arg(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--host-key-policy",
@@ -1321,7 +1336,7 @@ def _add_common_args(
             "-y",
             "--yes",
             action="store_true",
-            help="Skip confirmation (required for non-interactive execution)",
+            help=f"Skip the confirmation: {YES_IS_FOR}",
         )
 
 
@@ -1330,7 +1345,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
     parser = argparse.ArgumentParser(
         prog="depp",
-        description="DEployment and Provisioning Python wrapper",
+        description=(
+            "Deploy a locally built container image to a Debian host as a rootless "
+            "Podman pod."
+        ),
+        epilog=HELP_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
         allow_abbrev=False,
     )

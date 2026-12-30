@@ -1250,11 +1250,11 @@ host (see [Releases](#releases)) records every deploy either way.
 ### Automation and exit status
 
 `provision`, `deploy`, `rollback`, `restart`, `restore`, and `reset` ask for
-confirmation when run interactively, except for check mode. In CI or any
-environment without an interactive stdin, pass `--yes`; otherwise depp refuses
-before starting command work. `--yes` only answers the confirmation prompt. It
-does not disable SSH verification or permit a dirty Git working tree. Use the
-separate explicit options for those choices.
+confirmation when run interactively, except for check mode. Without an
+interactive stdin, depp refuses before starting command work, unless you pass
+`--yes`: in CI, or as an AI agent once your user has agreed. `--yes` only
+answers the confirmation prompt. It does not disable SSH verification or permit
+a dirty Git working tree. Use the separate explicit options for those choices.
 
 depp uses these process exit statuses:
 
