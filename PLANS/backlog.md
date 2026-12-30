@@ -97,6 +97,8 @@ the plan that follows up.
   not English, `depp provision --check` names `-K, --ask-become-pass`, and with it a
   real run goes through, although sudo and what it starts now run with `LC_ALL=C`. (So
   far checked with stand-ins for ssh and sudo only.)
+- [ ] **Port**: with a second port declared in `kube.yaml`, `podman port` lists only
+  the one named `http`, on `127.0.0.1` (checked with Podman 5.8; Debian has 5.4).
 
 ### Small findings of the 2026-12-28 review
 
@@ -137,10 +139,7 @@ the plan that follows up.
   and every release snapshot holds a copy of today's unit: it needs a migration.
 - **PyPI publishing.** Under another name: `depp` there is a deep-learning package.
 - **More for AI agents**, once one is seen failing for want of it: `--json` for
-  `status` and `doctor`, a JSON Schema for `depp.toml`. In a trial without the skill, an
-  agent left out `listen_port`; `doctor` accepted that, and the deploy would have failed
-  its health check. A notice when no `containerPort` matches `listen_port` would help
-  people too.
+  `status` and `doctor`, a JSON Schema for `depp.toml`.
 - **Instances sharing a `kube.yaml`** (staging and production), like Kamal's
   destinations. Today each instance is its own config dir
   (`depp/staging/`, `project_root = "../.."`) with its own copy.
@@ -181,6 +180,10 @@ the plan that follows up.
   other containers before the unit fails, and only then the rollback begins.
   `ExecStopPost=-podman kube down` in the unit would end them at once, but the failed
   containers' logs would go with them.
+- **Name the port after a failed health check**, should a wrong number in `kube.yaml`
+  come up: `Status code was -1` says only that nothing answered. In the deploy's
+  rescue (`rollback_failed_release.yml`), not in the shared health gate: after a
+  rollback, the unit may publish another port than `kube.yaml` names.
 
 ## Decisions
 
@@ -249,6 +252,14 @@ the plan that follows up.
 | AI agents ask their user before each command that has `--yes`; depp only says so | The maintainer's choice. depp cannot tell an agent from a CI job; an agent's permission settings can stop it | 2026-12-30 |
 | No `llms.txt`, MCP server, Claude Code plugin or `depp skill install` | depp has no docs site, and few such files are ever read (Ahrefs, 2026). An agent that uses depp has a shell. `gh skill install` installs the skill, at a tag | 2026-12-30 |
 | A failed playbook is status 1, whatever Ansible's own status | README said so, and Ansible's 2 (a failed task) is wrong usage in depp | 2026-12-30 |
+| The pod's port is the one named `http` in `kube.yaml`; no default, no `listen_port` in `depp.toml` | It belongs to a container, and a second place is forgotten: with 80 as the default, that showed only when the deploy failed. The maintainer's choice: explicit is better than implicit | 2026-12-30 |
+| The port is not detected, neither from `EXPOSE` (Traefik, Dokku) nor from a single unnamed `containerPort` | In the bundled example `EXPOSE` names the app behind Caddy: depp would go past Caddy, and the health check would still pass | 2026-12-30 |
+| `http` names what depp does: Apache and the health check send plain HTTP to one port | Not what an app may do: FastCGI or several web servers always needed a Caddy in front, and a pod without a web server never worked. Kubernetes wants port names unique in a pod, and probes can use the name | 2026-12-30 |
+| The name decides, not "the only declared port" as on Cloud Run | Declaring a database's port for information is common, and must not break or redirect a site | 2026-12-30 |
+| A key that depp no longer reads is an error with the fix (`FORMER_KEYS`), not a warning | Accepting, warning, storing and comparing `listen_port` took more code than the new port. An upgrade needs edits anyway | 2026-12-30 |
+| `kube.yaml` is checked by one set of rules, for every command that reads it | A second, softer rule for `logs` or `backup` saves one edit per project, once | 2026-12-30 |
+| No notice when a deploy changes the published port | It would compare the installed unit for good, for one upgrade. UPGRADING.md starts with the case, and `Port:` is in `doctor` and in the deployment summary | 2026-12-30 |
+| `loopback_port` stays a key, neither derived from the user's number nor a `hostPort` in `kube.yaml` | Two apps under `--connection local` would get the same port; a forgotten `hostIP` opens the app to the network, past Apache | 2026-12-30 |
 
 ## Pitfalls
 
@@ -278,6 +289,8 @@ the plan that follows up.
   `ProxyPass`; those of a later one are ignored. Its `max` counts per process, and
   HTTP/2 sends a whole page to one process.
 
+- PyYAML takes the last of two equal keys without a word, Podman refuses the file:
+  read `kube.yaml` with `_ManifestLoader`, also in tests that patch one.
 - YAML reads `no` and `off` as false, and Podman starts a pod with such an update
   policy: compare annotations as strings, and never by whether they are true.
 - `podman auto-update` restarts a unit that was stopped while it pulled: before
