@@ -223,12 +223,6 @@ def load_operator_acme(path: Path | None) -> dict:
     return acme
 
 
-# Deprecation notices already printed in this process. ``restore`` and
-# ``reset`` load the project twice (once for the pre-flight backup), and the
-# operator should read each notice once, not once per playbook.
-_PRINTED_DEPRECATIONS: set[str] = set()
-
-
 def load_project(args: argparse.Namespace) -> tuple[Path, DeppConfig, str, str]:
     """Resolve and parse the project depp.toml every subcommand starts from.
 
@@ -241,10 +235,6 @@ def load_project(args: argparse.Namespace) -> tuple[Path, DeppConfig, str, str]:
         config = DeppConfig.from_mapping(toml_path, toml_data)
     except ValueError as error:
         raise CommandError(str(error)) from error
-    for notice in config.deprecations:
-        if notice not in _PRINTED_DEPRECATIONS:
-            _PRINTED_DEPRECATIONS.add(notice)
-            log.warn(notice)
     # For the journal line main() writes once the command is done.
     args.journal = {
         "toml": str(toml_path),

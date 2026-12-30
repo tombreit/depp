@@ -176,9 +176,6 @@ refuses to create a second one (see
 [Changing the deployment user](#changing-the-deployment-user)). App and image
 names must be lowercase DNS labels.
 
-`caddy_host_port` is the 0.0.1 name of `loopback_port`. It is still accepted
-with a warning; see [Upgrading](#upgrading).
-
 ### Serving additional hostnames
 
 `[host] fqdn` is the name depp provisions, gets a certificate for, and deploys as.

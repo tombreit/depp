@@ -35,10 +35,10 @@ DEFAULT_HEALTH_TIMEOUT = 30
 # The port the application (or its Caddy sidecar) binds inside the pod. The
 # generated unit publishes 127.0.0.1:<loopback_port>:<listen_port>.
 DEFAULT_LISTEN_PORT = 80
-CADDY_HOST_PORT_DEPRECATION = (
-    "[host] caddy_host_port is deprecated; rename it to loopback_port "
-    "(same meaning: the 127.0.0.1 port Apache proxies to)."
-)
+# Keys that depp no longer reads, and what to do about each.
+FORMER_KEYS = {
+    "caddy_host_port": "Rename it to loopback_port",
+}
 CONNECTION_MODES = ("ssh", "local")
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -98,7 +98,7 @@ class DeployConfig:
 class BuildConfig:
     # [build.args]: (name, value) pairs passed to `podman build --build-arg`,
     # in the order of depp.toml.
-    args: tuple[tuple[str, str], ...] = ()
+    args: tuple[tuple[str, str], ...]
 
 
 @dataclass(frozen=True)
@@ -118,11 +118,8 @@ class DeppConfig:
     host: HostConfig
     acme: AcmeConfig
     deploy: DeployConfig
-    # Human-readable notices about accepted-but-deprecated keys, printed once
-    # by the CLI so a legacy depp.toml keeps working while saying what to rename.
-    deprecations: tuple[str, ...] = ()
-    build: BuildConfig = BuildConfig()
-    limits: LimitsConfig = LimitsConfig(DEFAULT_MEMORY_LIMIT, None)
+    build: BuildConfig
+    limits: LimitsConfig
 
     @classmethod
     def from_mapping(cls, source_path: Path, data: dict[str, Any]) -> "DeppConfig":
@@ -146,7 +143,7 @@ class DeppConfig:
         )
         _reject_unknown(
             host_data,
-            {"fqdn", "user", "loopback_port", "caddy_host_port", "server_aliases"},
+            {"fqdn", "user", "loopback_port", "server_aliases"},
             "[host]",
         )
         _reject_unknown(
@@ -183,9 +180,6 @@ class DeppConfig:
         containerfile = app_values.get("containerfile", "Containerfile")
         acme_values = parse_acme_config(acme_data)
         deploy_values = parse_deploy_config(deploy_data)
-        deprecations = []
-        if "caddy_host_port" in host_data:
-            deprecations.append(CADDY_HOST_PORT_DEPRECATION)
 
         return cls(
             source_path=source_path,
@@ -209,7 +203,6 @@ class DeppConfig:
                 external_account_binding=acme_values["acme_external_account_binding"],
             ),
             deploy=DeployConfig(**deploy_values),
-            deprecations=tuple(deprecations),
             build=BuildConfig(args=parse_build_args(build_data)),
             limits=parse_limits_config(limits_data),
         )
@@ -269,7 +262,9 @@ def _table(data: dict[str, Any], name: str, *, required: bool = True) -> dict[st
 def _reject_unknown(data: dict[str, Any], allowed: set[str], location: str) -> None:
     unknown = sorted(set(data) - allowed)
     if unknown:
-        raise ValueError(f"unknown key(s) in {location}: {', '.join(unknown)}")
+        hints = [FORMER_KEYS[key] for key in unknown if key in FORMER_KEYS]
+        message = f"unknown key(s) in {location}: {', '.join(unknown)}"
+        raise ValueError(". ".join([message, *hints]))
 
 
 def parse_host_fqdn(host_cfg: dict[str, Any], *, max_length: int) -> str:
@@ -509,26 +504,10 @@ def _validate_port(value: Any, field: str) -> int:
 
 
 def parse_loopback_port(host_cfg: dict[str, Any]) -> int:
-    """Parse [host].loopback_port: the 127.0.0.1 port Apache proxies to.
-
-    ``caddy_host_port`` is the 0.0.1 name for the same value and is still
-    accepted, so a depp.toml written for an already-deployed app keeps
-    working; ``DeppConfig.deprecations`` carries the rename notice.
-    """
-    has_new = "loopback_port" in host_cfg
-    has_old = "caddy_host_port" in host_cfg
-    if has_new and has_old:
-        raise ValueError(
-            "'loopback_port' and its deprecated alias 'caddy_host_port' are both "
-            "set in [host]; keep only loopback_port."
-        )
-    if has_new:
-        return _validate_port(host_cfg["loopback_port"], "'loopback_port' in [host]")
-    if has_old:
-        return _validate_port(
-            host_cfg["caddy_host_port"], "'caddy_host_port' in [host]"
-        )
-    raise ValueError("'loopback_port' is required in [host] section of depp.toml.")
+    """Parse [host].loopback_port: the 127.0.0.1 port Apache proxies to."""
+    if "loopback_port" not in host_cfg:
+        raise ValueError("'loopback_port' is required in [host] section of depp.toml.")
+    return _validate_port(host_cfg["loopback_port"], "'loopback_port' in [host]")
 
 
 def parse_listen_port(app_cfg: dict[str, Any]) -> int:

@@ -26,9 +26,10 @@ involved: the image is transferred directly.
   the Apache vhost and the drop-in with the app's limits, from Jinja2 templates pinned by expected renders in
   `tests/expected/`.
 - depp has few users, so breaking changes are allowed when UPGRADING.md
-  documents them and depp itself names the fix (an error or notice that says
-  what to change). A change to the generated unit or vhost stays deliberate:
-  update `tests/expected/` and note it in UPGRADING.md.
+  documents them and depp itself names the fix, in an error that says what to
+  change (for a key that is gone: `FORMER_KEYS` in `inventory.py`). A change to
+  the generated unit or vhost stays deliberate: update `tests/expected/` and
+  note it in UPGRADING.md.
 
 ## Conventions
 

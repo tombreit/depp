@@ -35,6 +35,8 @@ not listed here keeps working unchanged; the commit history has the rest.
   `./depp.toml` are no longer found by themselves, and the error says what to
   run instead. CI scripts change `-c deploy/depp.toml` (or
   `depp deploy deploy/depp.toml`) to `-c depp`.
+- `[host] caddy_host_port`, deprecated since 26.9.12, is gone: rename it to
+  `loopback_port`.
 - The generated Apache vhost's comments no longer name `deploy/vhost.conf`:
   the next `depp provision` rewrites the file. No directive changes.
 - **The pod's network.** The pod gets an IPv4 address of its own,

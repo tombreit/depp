@@ -6,7 +6,6 @@ from pathlib import Path
 import pytest
 
 from depp.ansible_common.inventory import (
-    CADDY_HOST_PORT_DEPRECATION,
     DEFAULT_ACME_CERTIFICATE_AUTHORITY,
     DeppConfig,
     build_backup_inventory,
@@ -56,7 +55,6 @@ def test_build_inventory_host_vars(home):
     assert host_vars["app_listen_port"] == 80
     assert host_vars["health_path"] == "/"
     assert host_vars["health_timeout"] == 30
-    assert "caddy_host_port" not in host_vars
 
 
 def test_build_inventory_image_name_and_containerfile():
@@ -102,19 +100,6 @@ def test_parse_loopback_port_rejects_non_port_values(bad_port):
         parse_loopback_port({"loopback_port": bad_port})
 
 
-def test_caddy_host_port_alias_is_accepted_with_deprecation():
-    """A depp.toml written for 0.0.1 keeps working and says what to rename."""
-    cfg = config({**TOML, "host": {"fqdn": "app.example.com", "caddy_host_port": 8300}})
-    assert cfg.host.loopback_port == 8300
-    assert cfg.deprecations == (CADDY_HOST_PORT_DEPRECATION,)
-    assert config().deprecations == ()
-
-
-def test_loopback_port_and_alias_together_is_an_error():
-    with pytest.raises(ValueError, match="both"):
-        parse_loopback_port({"loopback_port": 8300, "caddy_host_port": 8300})
-
-
 def test_listen_port_defaults_to_80():
     assert parse_listen_port({}) == 80
     cfg = config({**TOML, "app": {**TOML["app"], "listen_port": 8080}})
@@ -127,6 +112,17 @@ def test_listen_port_defaults_to_80():
 def test_listen_port_rejects_non_port_values(bad_port):
     with pytest.raises(ValueError, match="listen_port"):
         parse_listen_port({"listen_port": bad_port})
+
+
+@pytest.mark.parametrize(
+    ("table", "key", "fix"),
+    [
+        ("host", "caddy_host_port", "Rename it to loopback_port"),
+    ],
+)
+def test_a_former_key_is_refused_with_the_fix(table, key, fix):
+    with pytest.raises(ValueError, match=rf"unknown key.* {key}\. {fix}"):
+        config({**TOML, table: {**TOML[table], key: 8000}})
 
 
 def test_parse_deploy_config_defaults():
