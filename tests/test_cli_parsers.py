@@ -27,6 +27,9 @@ spec:
   containers:
     - name: caddy
       image: docker.io/library/caddy:2-alpine
+      ports:
+        - name: http
+          containerPort: 80
       volumeMounts:
         - name: caddy-config-vol
           mountPath: /etc/caddy

@@ -25,6 +25,9 @@ involved: the image is transferred directly.
   `vhost.conf` there is root-parsed Apache config installed by `provision`. depp generates only the systemd unit,
   the Apache vhost and the drop-in with the app's limits, from Jinja2 templates pinned by expected renders in
   `tests/expected/`.
+- `depp.toml` says where the app runs, `kube.yaml` what runs. depp reads facts about
+  the pod (volumes, the port named `http`) from `kube.yaml`; no key in `depp.toml`
+  repeats one.
 - depp has few users, so breaking changes are allowed when UPGRADING.md
   documents them and depp itself names the fix, in an error that says what to
   change (for a key that is gone: `FORMER_KEYS` in `inventory.py`). A change to

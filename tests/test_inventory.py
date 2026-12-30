@@ -17,7 +17,6 @@ from depp.ansible_common.inventory import (
     parse_build_args,
     parse_deploy_config,
     parse_limits_config,
-    parse_listen_port,
     parse_loopback_port,
     parse_server_aliases,
 )
@@ -52,7 +51,6 @@ def test_build_inventory_host_vars(home):
     assert host_vars["app_name"] == "myapp"
     assert host_vars["image_name"] == "myapp"  # falls back to name
     assert host_vars["host_loopback_port"] == 8300
-    assert host_vars["app_listen_port"] == 80
     assert host_vars["health_path"] == "/"
     assert host_vars["health_timeout"] == 30
 
@@ -100,23 +98,10 @@ def test_parse_loopback_port_rejects_non_port_values(bad_port):
         parse_loopback_port({"loopback_port": bad_port})
 
 
-def test_listen_port_defaults_to_80():
-    assert parse_listen_port({}) == 80
-    cfg = config({**TOML, "app": {**TOML["app"], "listen_port": 8080}})
-    assert cfg.app.listen_port == 8080
-    host_vars = build_inventory(cfg)["all"]["hosts"]["app.example.com"]
-    assert host_vars["app_listen_port"] == 8080
-
-
-@pytest.mark.parametrize("bad_port", ["80", 0, 65536, True, None])
-def test_listen_port_rejects_non_port_values(bad_port):
-    with pytest.raises(ValueError, match="listen_port"):
-        parse_listen_port({"listen_port": bad_port})
-
-
 @pytest.mark.parametrize(
     ("table", "key", "fix"),
     [
+        ("app", "listen_port", r"Name that port http in kube\.yaml"),
         ("host", "caddy_host_port", "Rename it to loopback_port"),
     ],
 )

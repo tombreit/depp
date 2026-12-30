@@ -210,7 +210,7 @@ def prepare_doctor(monkeypatch, tmp_path, *, checks=None, dirty=False):
             tmp_path / "Containerfile",
             tmp_path / "depp/kube.yaml",
             tmp_path / "depp/.env",
-            SimpleNamespace(pod_name="example"),
+            SimpleNamespace(pod_name="example", http_port=8000, http_container="app"),
             None,
         ),
     )
@@ -232,7 +232,7 @@ def prepare_doctor(monkeypatch, tmp_path, *, checks=None, dirty=False):
     )
 
 
-def test_doctor_runs_target_checks_after_local_success(tmp_path, monkeypatch):
+def test_doctor_runs_target_checks_after_local_success(tmp_path, monkeypatch, capsys):
     prepare_doctor(monkeypatch, tmp_path)
     captured = {}
 
@@ -245,6 +245,7 @@ def test_doctor_runs_target_checks_after_local_success(tmp_path, monkeypatch):
     assert cli.run_doctor(doctor_args(tmp_path)) == 0
     assert captured["playbook_path"].name == "doctor.yml"
     assert captured["host_key_policy"] == "strict"
+    assert "Port:          8000 (container app)" in capsys.readouterr().out
 
 
 def test_doctor_stops_before_target_when_requirement_missing(tmp_path, monkeypatch):
@@ -283,7 +284,7 @@ def test_doctor_rejects_permissive_env_file(tmp_path, monkeypatch):
             tmp_path / "Containerfile",
             tmp_path / "depp/kube.yaml",
             env_path,
-            SimpleNamespace(pod_name="example"),
+            SimpleNamespace(pod_name="example", http_port=8000, http_container="app"),
             "configmap",
         ),
     )

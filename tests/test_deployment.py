@@ -28,6 +28,7 @@ DEPLOY_MANIFEST = {
             {
                 "name": "app",
                 "image": "localhost/example:latest",
+                "ports": [{"name": "http", "containerPort": 8000}],
                 "envFrom": [{"configMapRef": {"name": "example-config"}}],
             }
         ]
@@ -107,6 +108,7 @@ def test_deployment_routes_configmap_through_private_vars(
     assert result == 0
     assert "configmap_yaml" not in captured["extra_vars"]
     assert captured["extra_vars"]["auto_rollback"] is True
+    assert captured["extra_vars"]["http_port"] == 8000
     assert captured["extra_vars"]["local_kube_file"] == str(tmp_path / "kube.yaml")
     assert "do-not-expose" in captured["private_vars"]["configmap_yaml"]
     assert captured["host_key_policy"] == "strict"
@@ -618,6 +620,7 @@ def test_in_project_config_dir_resolves_files_next_to_the_toml(
     out = capsys.readouterr().out
     assert "Env file:   depp/.env" in out
     assert "Kube:       depp/kube.yaml" in out
+    assert "Port:       8000 (container app)" in out
     # One per line, aligned with the other values: a value may hold commas.
     assert "Build args: SITE_URL=https://example.org\n              LIST=a, b\n" in out
 

@@ -35,6 +35,29 @@ not listed here keeps working unchanged; the commit history has the rest.
   `./depp.toml` are no longer found by themselves, and the error says what to
   run instead. CI scripts change `-c deploy/depp.toml` (or
   `depp deploy deploy/depp.toml`) to `-c depp`.
+- **The pod's port is named in `kube.yaml`.** `[app] listen_port` is gone, and so is
+  its default of 80. For each app:
+  1. Look for a port that is named `http` in `kube.yaml` already: depp now sends the
+     requests there, **without an error**. When that is the app behind a Caddy, they
+     go past Caddy and any access rules in its Caddyfile. Rename that port, also in a
+     probe that uses the name (`port: http`), or Podman does not start the pod.
+  2. Name the port in the container that gets the requests today, which is Caddy if
+     the pod has one. The number is that of `listen_port`, or 80 if `depp.toml` never
+     set it:
+
+     ```yaml
+         - name: caddy
+           ports:
+             - name: http
+               containerPort: 80
+     ```
+
+  3. Delete `listen_port` from `depp.toml`.
+  4. Run `depp doctor` and check its `Port:` line, which shows the port and the
+     container.
+
+  Commands stop until steps 2 and 3 are done, with an error that names the edit. The
+  running pod is not affected.
 - `[host] caddy_host_port`, deprecated since 26.9.12, is gone: rename it to
   `loopback_port`.
 - The generated Apache vhost's comments no longer name `deploy/vhost.conf`:

@@ -20,6 +20,7 @@ from depp.validation import (
     MAX_DNS_LABEL_LENGTH,
     has_control_characters,
     is_valid_dns_name,
+    is_valid_port,
 )
 
 DEFAULT_ACME_CERTIFICATE_AUTHORITY = (
@@ -32,11 +33,12 @@ DEFAULT_ACME_CERTIFICATE_AUTHORITY = (
 DEFAULT_HEALTH_PATH = "/"
 DEFAULT_HEALTH_TIMEOUT = 30
 
-# The port the application (or its Caddy sidecar) binds inside the pod. The
-# generated unit publishes 127.0.0.1:<loopback_port>:<listen_port>.
-DEFAULT_LISTEN_PORT = 80
 # Keys that depp no longer reads, and what to do about each.
 FORMER_KEYS = {
+    "listen_port": (
+        "Name that port http in kube.yaml, in the container that listens on it, "
+        "and delete the key (see UPGRADING.md)"
+    ),
     "caddy_host_port": "Rename it to loopback_port",
 }
 CONNECTION_MODES = ("ssh", "local")
@@ -69,7 +71,6 @@ class AppConfig:
     project_root: Path
     image_name: str
     containerfile: str
-    listen_port: int
 
 
 @dataclass(frozen=True)
@@ -138,7 +139,7 @@ class DeppConfig:
         limits_data = _table(data, "limits", required=False)
         _reject_unknown(
             app_data,
-            {"name", "project_root", "image_name", "containerfile", "listen_port"},
+            {"name", "project_root", "image_name", "containerfile"},
             "[app]",
         )
         _reject_unknown(
@@ -189,7 +190,6 @@ class DeppConfig:
                 project_root=project_root,
                 image_name=image_name,
                 containerfile=containerfile,
-                listen_port=parse_listen_port(app_data),
             ),
             host=HostConfig(
                 fqdn=fqdn,
@@ -490,31 +490,17 @@ def build_extra_args(args: tuple[tuple[str, str], ...]) -> str:
     return shlex.join(words)
 
 
-def _validate_port(value: Any, field: str) -> int:
-    if (
-        not isinstance(value, int)
-        or isinstance(value, bool)
-        or not (1 <= value <= 65535)
-    ):
-        raise ValueError(
-            f"{field} must be an integer port number between 1 and 65535 "
-            f"(got {value!r})."
-        )
-    return value
-
-
 def parse_loopback_port(host_cfg: dict[str, Any]) -> int:
     """Parse [host].loopback_port: the 127.0.0.1 port Apache proxies to."""
     if "loopback_port" not in host_cfg:
         raise ValueError("'loopback_port' is required in [host] section of depp.toml.")
-    return _validate_port(host_cfg["loopback_port"], "'loopback_port' in [host]")
-
-
-def parse_listen_port(app_cfg: dict[str, Any]) -> int:
-    """Parse the optional [app].listen_port: the port bound inside the pod."""
-    if "listen_port" not in app_cfg:
-        return DEFAULT_LISTEN_PORT
-    return _validate_port(app_cfg["listen_port"], "'listen_port' in [app]")
+    port = host_cfg["loopback_port"]
+    if not is_valid_port(port):
+        raise ValueError(
+            "'loopback_port' in [host] must be an integer port number between 1 "
+            f"and 65535 (got {port!r})."
+        )
+    return port
 
 
 def parse_server_aliases(host_cfg: dict[str, Any]) -> list[str]:
@@ -597,7 +583,6 @@ def build_inventory(config: DeppConfig, connection: str = "ssh") -> dict[str, An
         "app_name": config.app.name,
         "image_name": config.app.image_name,
         "containerfile": config.app.containerfile,
-        "app_listen_port": config.app.listen_port,
         "host_loopback_port": config.host.loopback_port,
         "health_path": config.deploy.health_path,
         "health_timeout": config.deploy.health_timeout,

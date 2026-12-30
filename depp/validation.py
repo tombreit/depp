@@ -38,6 +38,13 @@ def is_valid_dns_name(
     )
 
 
+def is_valid_port(value: object) -> bool:
+    """Return whether ``value`` is a TCP port number; a bool is not one."""
+    return (
+        isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 65535
+    )
+
+
 def has_control_characters(value: str) -> bool:
     """Return whether ``value`` contains control characters.
 

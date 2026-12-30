@@ -9,6 +9,7 @@
 #   app_version, app_commit, local_repo_path, local_archive_dir,
 #   local_kube_file — passed as extra vars (-e); the kube.yaml location is the
 #   CLI's decision (see depp/layout.py), not re-derived here
+#   http_port — extra var, the port named http in kube.yaml, for the unit
 #   pvc_volumes — passed as an extra var when applicable
 #   build_ignorefile — extra var, the ignore file for the build, written by the
 #   CLI (see build_ignore() in depp/layout.py)
@@ -18,9 +19,8 @@
 #   auto_update — extra var, true when Podman shall update containers
 #   auto_update_defaults — extra var: those of them that kube.yaml does not name,
 #   for the unit
-#   app_name, image_name, app_listen_port, host_loopback_port,
-#   build_extra_args ([build.args] as shell-quoted --build-arg options) —
-#   embedded in the inventory
+#   app_name, image_name, host_loopback_port, build_extra_args ([build.args] as
+#   shell-quoted --build-arg options) — embedded in the inventory
 #   (The runner tags them all !unsafe: Ansible never renders one.)
 
 - name: Deploy Application with Rootless Podman

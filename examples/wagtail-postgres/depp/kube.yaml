@@ -47,10 +47,14 @@ spec:
           mountPath: /srv/static
 
   containers:
-    # Reverse proxy on :80 (the port depp publishes to the host). Serves
-    # /static and /media itself; proxies everything else to gunicorn.
+    # Reverse proxy on :80. Serves /static and /media itself; proxies everything
+    # else to gunicorn.
     - name: caddy
       image: docker.io/library/caddy:2-alpine
+      ports:
+        # The port named http is the one depp sends Apache's requests to.
+        - name: http
+          containerPort: 80
       volumeMounts:
         - name: caddy-config
           mountPath: /etc/caddy

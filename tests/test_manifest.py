@@ -35,6 +35,9 @@ spec:
   containers:
     - name: app
       image: localhost/example:latest
+      ports:
+        - name: http
+          containerPort: 8000
       envFrom:
         - configMapRef:
             name: example-config
@@ -63,6 +66,7 @@ def test_valid_manifest_exposes_running_containers_and_pvcs(tmp_path):
     assert info.container_names == ["app"]
     assert info.pvc_claim_names == ["example-data"]
     assert info.images.count("localhost/example:latest") == 2
+    assert (info.http_port, info.http_container) == (8000, "app")
 
 
 def test_wagtail_example_satisfies_deployment_contract():
@@ -73,6 +77,7 @@ def test_wagtail_example_satisfies_deployment_contract():
     )
 
     assert info.container_names == ["caddy", "app", "db"]
+    assert (info.http_port, info.http_container) == (80, "caddy")
     assert info.pvc_claim_names == ["wagtail-demo-media", "wagtail-demo-pgdata"]
 
 
@@ -175,9 +180,8 @@ def test_manifest_rejects_host_port(tmp_path):
     manifest = write_manifest(
         tmp_path,
         VALID_MANIFEST.replace(
-            "    - name: app\n",
-            "    - name: app\n      ports:\n"
-            "        - containerPort: 8000\n          hostPort: 8000\n",
+            "containerPort: 8000\n",
+            "containerPort: 8000\n          hostPort: 8000\n",
         ),
     )
 
@@ -185,16 +189,48 @@ def test_manifest_rejects_host_port(tmp_path):
         inspect_kube_manifest(manifest)
 
 
-def test_manifest_accepts_container_port_without_host_port(tmp_path):
-    manifest = write_manifest(
-        tmp_path,
-        VALID_MANIFEST.replace(
-            "    - name: app\n",
-            "    - name: app\n      ports:\n        - containerPort: 8000\n",
-        ),
-    )
+PORTS = "      ports:\n        - name: http\n          containerPort: 8000\n"
+WITHOUT_PORTS = VALID_MANIFEST.replace(PORTS, "")
+SIDECAR = "    - name: caddy\n      image: docker.io/library/caddy:2-alpine\n"
 
-    assert inspect_kube_manifest(manifest).pod_name == "example"
+
+@pytest.mark.parametrize(
+    ("contents", "message"),
+    [
+        pytest.param(WITHOUT_PORTS, "found: none", id="none"),
+        # With a Caddy in the pod, it could be the port of the app behind it.
+        pytest.param(
+            VALID_MANIFEST.replace("- name: http\n          ", "- "),
+            "found: none",
+            id="unnamed",
+        ),
+        pytest.param(
+            WITHOUT_PORTS.replace("- name: prepare\n", "- name: prepare\n" + PORTS),
+            "found: none",
+            id="init container",
+        ),
+        pytest.param(
+            VALID_MANIFEST.replace(
+                "  containers:\n", "  containers:\n" + SIDECAR + PORTS
+            ),
+            "found: caddy, app",
+            id="two",
+        ),
+        pytest.param(
+            VALID_MANIFEST.replace("Port: 8000", 'Port: "8000"'),
+            "between 1 and 65535",
+            id="not a number",
+        ),
+        pytest.param(
+            VALID_MANIFEST.replace("          containerPort: 8000\n", ""),
+            "between 1 and 65535",
+            id="no number",
+        ),
+    ],
+)
+def test_manifest_needs_exactly_one_http_port(tmp_path, contents, message):
+    with pytest.raises(ManifestError, match=message):
+        inspect_kube_manifest(write_manifest(tmp_path, contents))
 
 
 def write_auto_update(tmp_path, annotations: str) -> Path:
@@ -204,12 +240,7 @@ def write_auto_update(tmp_path, annotations: str) -> Path:
         VALID_MANIFEST.replace(
             "  name: example\nspec:\n",
             f"  name: example\n  annotations: {annotations}\nspec:\n",
-        ).replace(
-            "  containers:\n",
-            "  containers:\n"
-            "    - name: caddy\n"
-            "      image: docker.io/library/caddy:2-alpine\n",
-        ),
+        ).replace("  containers:\n", "  containers:\n" + SIDECAR),
     )
 
 

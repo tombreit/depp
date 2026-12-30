@@ -13,7 +13,8 @@ def project(tmp_path, monkeypatch):
     toml_path.parent.mkdir()
     (tmp_path / "depp" / "kube.yaml").write_text(
         "apiVersion: v1\nkind: Pod\nmetadata: {name: web}\n"
-        "spec: {containers: [{name: app, image: localhost/example:latest}]}\n"
+        "spec: {containers: [{name: app, image: localhost/example:latest, "
+        "ports: [{name: http, containerPort: 8000}]}]}\n"
     )
     config = DeppConfig.from_mapping(
         toml_path,

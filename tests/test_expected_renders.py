@@ -33,7 +33,7 @@ LEGACY_VHOST_VARS = {
 LEGACY_UNIT_VARS = {
     "app_name": "example",
     "host_loopback_port": 8100,
-    "app_listen_port": 80,
+    "http_port": 80,
 }
 
 DEFAULT_SLICE_VARS = {

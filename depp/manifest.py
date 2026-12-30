@@ -14,6 +14,7 @@ from depp.validation import (
     MAX_DNS_LABEL_LENGTH,
     MAX_DNS_SUBDOMAIN_LENGTH,
     is_valid_dns_name,
+    is_valid_port,
 )
 
 AUTO_UPDATE_ANNOTATION = "io.containers.autoupdate"
@@ -49,6 +50,9 @@ class ManifestInfo:
     images: list[str]
     configmap_refs: set[str]
     annotations: dict[str, Any]
+    # The port that depp publishes for Apache, and the container that has it.
+    http_port: int
+    http_container: str
 
 
 def _mapping(value: Any, location: str) -> dict[str, Any]:
@@ -112,6 +116,7 @@ def inspect_kube_manifest(kube_file: Path) -> ManifestInfo:
     all_container_names: set[str] = set()
     images: list[str] = []
     configmap_refs: set[str] = set()
+    http_ports: list[tuple[int, str]] = []
     volume_mount_names: list[tuple[str, str]] = []
     for section, entries in (
         ("containers", containers),
@@ -148,6 +153,15 @@ def inspect_kube_manifest(kube_file: Path) -> ManifestInfo:
                         "depp publishes the pod on 127.0.0.1:<loopback_port> so "
                         "Apache stays the only entry point; remove hostPort"
                     )
+                # An init container has ended before the pod serves.
+                if section == "containers" and port.get("name") == "http":
+                    number = port.get("containerPort")
+                    if not is_valid_port(number):
+                        raise ManifestError(
+                            f"{location}.ports[{port_index}].containerPort must be a "
+                            f"number between 1 and 65535 (got {number!r})"
+                        )
+                    http_ports.append((number, container_name))
 
             env_from = container.get("envFrom", [])
             if not isinstance(env_from, list):
@@ -213,6 +227,17 @@ def inspect_kube_manifest(kube_file: Path) -> ManifestInfo:
                 f"{location} references undefined volume {mount_name!r}"
             )
 
+    # Never guessed: a port that leads past Caddy to the app would pass the
+    # health check.
+    if len(http_ports) != 1:
+        found = ", ".join(name for _number, name in http_ports) or "none"
+        raise ManifestError(
+            f"{kube_file} must have exactly one port named http (found: {found}), in "
+            "the container that gets Apache's requests (Caddy, if there is one), for "
+            "example ports: [{name: http, containerPort: 8000}]"
+        )
+    http_port, http_container = http_ports[0]
+
     return ManifestInfo(
         pod_name=pod_name,
         container_names=container_names,
@@ -222,6 +247,8 @@ def inspect_kube_manifest(kube_file: Path) -> ManifestInfo:
         annotations=_mapping(
             metadata.get("annotations") or {}, "Pod metadata.annotations"
         ),
+        http_port=http_port,
+        http_container=http_container,
     )
 
 

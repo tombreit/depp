@@ -18,7 +18,7 @@ systemd service unit from a bundled template.
 - Direct image transfer, no container registry needed
 - `.env` files for secrets, rendered into a Kubernetes ConfigMap at runtime
 - Framework-agnostic application image built from the local project
-- Project pod serves plain HTTP on `[app] listen_port` (default 80), directly
+- Project pod serves plain HTTP on the port named `http` in `kube.yaml`, directly
   or through a Caddy sidecar; host Apache terminates TLS
 - Per-project Apache directives (IP allow-lists, HSTS, WebSockets) via an
   optional `depp/vhost.conf`
@@ -107,8 +107,6 @@ name = "myapp"
 project_root = ".."
 # image_name = "myapp"
 # containerfile = "Dockerfile"  # Defaults to Containerfile.
-# The port the pod serves plain HTTP on (the app itself or a Caddy sidecar).
-# listen_port = 80
 
 [host]
 # Required hostname: the Apache vhost, the certificate, the SSH target.
@@ -262,12 +260,12 @@ stock third-party images without a local build project is not supported yet.
 ## Architecture
 
 ```txt
-Internet → Apache (host, TLS) → 127.0.0.1:<loopback_port> → pod :<listen_port> (App, or Caddy → App)
+Internet → Apache (host, TLS) → 127.0.0.1:<loopback_port> → pod: port `http` (App, or Caddy → App)
 ```
 
 - **Apache**: Handles external traffic, TLS termination, and any per-project
   access rules (on host). Project directives come from `depp/vhost.conf`.
-- **Pod**: Serves plain HTTP on `listen_port`. An app that serves its own
+- **Pod**: Serves plain HTTP on its port `http`. An app that serves its own
   static files (a Go binary, Django with WhiteNoise) needs no sidecar; an app
   that wants a static-file server or several backends puts a Caddy container
   in front, as the bundled example does.
@@ -279,8 +277,11 @@ Multiple apps per host via distinct users/ports.
 
 depp reads one directory, the **config dir**: the one that holds `depp.toml`.
 `kube.yaml`, the optional `.env` and `vhost.conf`, and local backups
-(`backups/`) live next to it. The file names are fixed; where the directory
-lives is up to you:
+(`backups/`) live next to it. `depp.toml` says **where** the app runs: the host, its
+user and loopback port, the certificate, the limits, and what to build. `kube.yaml` says
+**what** runs: the containers, their volumes and the port named `http`.
+
+The file names are fixed; where the directory lives is up to you:
 
 | Config dir | `project_root` |
 | --- | --- |
@@ -329,6 +330,10 @@ spec:
   containers:
     - name: caddy
       image: docker.io/library/caddy:2-alpine
+      ports:
+        # Required. Without a Caddy, it belongs to the app container.
+        - name: http
+          containerPort: 80
       volumeMounts:
         - name: private
           mountPath: /app/data/private
@@ -355,6 +360,16 @@ spec:
       persistentVolumeClaim:
         claimName: myapp-media
 ```
+
+**The port named `http` is the one depp publishes** for Apache, on
+`127.0.0.1:<loopback_port>`. There is no default: write the port that the container
+listens on. An unprivileged one, such as 8000, lets a non-root container serve
+without a sysctl or an added capability. Other ports may be declared under other
+names; depp does not publish them.
+
+WebSockets use that port too, with a line in `vhost.conf`. An app that speaks
+something else than plain HTTP, such as FastCGI, needs a Caddy in front. depp cannot
+deploy a pod without a web server, for example one with only a worker.
 
 **Volume setup and naming are entirely up to you, the app author** — declare
 whatever volumes your app needs in `kube.yaml`. `kube.yaml` is depp's single
@@ -387,6 +402,8 @@ Before invoking Ansible, depp validates the local deployment inputs:
 - No container may declare a `hostPort`: depp publishes the pod on
   `127.0.0.1:<loopback_port>` so that Apache stays the only entry point, and a
   `hostPort` would bind on all interfaces and bypass it (and TLS).
+- Exactly one regular container must have a port named `http`, with its number in
+  `containerPort`.
 - A regular or init container must reference
   `localhost/<image_name>:latest`, the image built by depp.
 - An `io.containers.autoupdate/<container>` annotation must name a container of
@@ -397,13 +414,9 @@ Before invoking Ansible, depp validates the local deployment inputs:
   generated `<image_name>-config` ConfigMap. Referencing that generated
   ConfigMap without an env file is also rejected.
 
-The Pod must serve HTTP on `[app] listen_port` (default 80): the generated
-unit publishes `127.0.0.1:<loopback_port>:<listen_port>`. Kubernetes
-`containerPort` declarations are optional metadata and do not prove which port
-a process actually listens on, so depp documents but cannot preflight that
-runtime requirement. Set `listen_port` to whatever the app binds — an
-unprivileged port lets a non-root container serve without a sysctl or an
-added capability.
+depp cannot check beforehand that the container really listens on its port `http`,
+on all addresses of the pod and not only on `127.0.0.1`. When it does not, nothing
+answers after the start, and the deploy fails its health check.
 
 ### HTTP probe requirement
 
