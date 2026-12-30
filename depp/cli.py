@@ -1269,7 +1269,7 @@ start with:
   depp docs             print the README of this version: files, commands, CI/CD
   depp doctor           check ./depp/ and the host, without changing anything
 
-exit status: 0 done, 1 failed, 2 wrong usage
+exit status: 0 done, 1 failed, 2 wrong usage; `depp exec`: that of its command
 
 AI agents: read `depp docs` before you write depp's files, and ask your user
 before you run a command that has --yes.

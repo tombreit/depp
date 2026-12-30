@@ -324,3 +324,18 @@ def test_verbosity_picks_output_and_debug_level(
     # Only this one message, and -v shows it too.
     hidden = None if verbose else "ignore:DSA is deprecated"
     assert captured["warnings"] == hidden
+
+
+@pytest.mark.parametrize(("ansible", "depp"), [(0, 0), (2, 1)])
+def test_every_failure_of_ansible_is_status_1(tmp_path, monkeypatch, ansible, depp):
+    playbook = tmp_path / "playbook.yml"
+    playbook.write_text("---\n- hosts: all\n  tasks: []\n")
+    monkeypatch.setattr(runner, "_run_ansible", lambda _command, _env: ansible)
+
+    status = runner.run_ansible_playbook(
+        playbook_path=playbook,
+        inventory={"all": {"hosts": {"example.com": {}}}},
+        extra_vars={},
+    )
+
+    assert status == depp

@@ -1267,6 +1267,8 @@ depp uses these process exit statuses:
 | `130` | Interrupted with Ctrl-C |
 | `129`, `143` | Ended by `SIGHUP` (a closed terminal) or `SIGTERM` (a cancelled CI job) |
 
+`depp exec` ends with the status of the command it ran.
+
 An interruption stops Ansible at the step it is at and deletes depp's temporary
 files, secrets included. The host stays as that step left it:
 

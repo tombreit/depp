@@ -229,6 +229,8 @@ not listed here keeps working unchanged; the commit history has the rest.
   went on in the background and the `.env` values stayed in `/tmp`. If your CI runner
   outlives its jobs, delete old `/tmp/depp-vars-*` and `/tmp/depp-image-*` there. In a
   CI script, start depp with `exec` (README, "CI/CD").
+- A command that fails on the host exits with status 1, as README always said. Before,
+  it passed on Ansible's status, usually 2 or 4: adjust a script that checks for those.
 - `depp provision` installs rsync, without which the first deploy failed on a
   minimal Debian after the whole build.
 - `depp deploy --connection local` no longer prunes unused images, which are

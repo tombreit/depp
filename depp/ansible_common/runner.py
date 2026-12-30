@@ -107,7 +107,7 @@ def run_ansible_playbook(
         host_key_policy: OpenSSH host-key verification policy
 
     Returns:
-        Exit code from ansible-playbook (0 for success, non-zero for failure)
+        0 for success, 1 for any failure
 
     Raises:
         FileNotFoundError: If the playbook file does not exist
@@ -192,4 +192,6 @@ def run_ansible_playbook(
         # become methods read ANSIBLE_BECOME_EXE too, and this one would outrank it.
         if "ANSIBLE_BECOME_EXE" not in env:
             env.setdefault("ANSIBLE_SUDO_EXE", "env LC_ALL=C sudo")
-        return _run_ansible(cmd, env)
+        # Ansible's own status would mislead: 2 is a failed task there, and wrong
+        # usage in depp.
+        return 1 if _run_ansible(cmd, env) else 0
