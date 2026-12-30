@@ -32,6 +32,7 @@ systemd service unit from a bundled template.
 
 Requires Python 3.12 to 3.14 and Podman.
 
+depp is not on PyPI: `pip install depp` installs another project of that name.
 Install directly from GitHub, without cloning. Replace `@v26.9.12` with another
 tag, a branch, or a commit SHA to pin a different version:
 
