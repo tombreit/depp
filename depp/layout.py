@@ -1,17 +1,17 @@
 """Where depp looks for a project's deployment files.
 
 The config dir is the directory that holds ``depp.toml``. ``kube.yaml``, the
-optional ``.env`` and ``vhost.conf``, and local backups live next to it,
+optional ``.env`` and ``vhost.snippet.conf``, and local backups live next to it,
 wherever it is: inside the project (``depp/`` by convention) or anywhere else
 on disk::
 
     myproject/
       Containerfile
       depp/
-        depp.toml      # project_root = ".."
+        depp.toml           # project_root = ".."
         kube.yaml
-        .env           # optional secrets
-        vhost.conf     # optional Apache directives
+        .env                # optional secrets
+        vhost.snippet.conf  # optional Apache directives
 
 ``[app] project_root``, the build context, is required: no directory name is
 special. It must not be the config dir itself, and depp keeps the ``.env`` and
@@ -19,6 +19,7 @@ backups of every config dir inside it out of the build (``build_ignore``): they
 would otherwise go into the image.
 """
 
+import os
 import re
 from pathlib import Path
 
@@ -29,7 +30,9 @@ DEPLOY_DIR_NAME = "deploy"
 TOML_FILENAME = "depp.toml"
 KUBE_MANIFEST_FILENAME = "kube.yaml"
 ENV_FILENAME = ".env"
-VHOST_SNIPPET_FILENAME = "vhost.conf"
+VHOST_SNIPPET_FILENAME = "vhost.snippet.conf"
+# Older depp's name for it; named by the errors that ask to rename.
+OLD_VHOST_FILENAME = "vhost.conf"
 BACKUPS_DIR_NAME = "backups"
 
 
@@ -51,24 +54,34 @@ def project_root_error(config_dir: Path, project_root: Path | None) -> str | Non
 
 
 def legacy_files_error(config_dir: Path, project_root: Path) -> str | None:
-    """Why the files must move, when they are still where older depp kept them.
+    """Why the files must move, when they are still as older depp had them.
 
-    A vhost.conf left behind would silently remove the installed snippet on
+    An overlooked vhost.conf would silently take its lines out of the vhost on
     the next provision. A .env left behind needs no check here: a kube.yaml
     that references the generated ConfigMap fails without it.
     """
+    # lexists: a link whose target was renamed counts too.
+    if os.path.lexists(config_dir / OLD_VHOST_FILENAME):
+        return (
+            f"{config_dir / OLD_VHOST_FILENAME} is now named "
+            f"{VHOST_SNIPPET_FILENAME}: rename it (see UPGRADING.md)"
+        )
     legacy = project_root / DEPLOY_DIR_NAME
     left = [
-        name
-        for name in (KUBE_MANIFEST_FILENAME, VHOST_SNIPPET_FILENAME)
-        if (legacy / name).is_file() and not (config_dir / name).is_file()
+        old
+        for old, new in (
+            (KUBE_MANIFEST_FILENAME, KUBE_MANIFEST_FILENAME),
+            (OLD_VHOST_FILENAME, VHOST_SNIPPET_FILENAME),
+            (VHOST_SNIPPET_FILENAME, VHOST_SNIPPET_FILENAME),
+        )
+        if (legacy / old).is_file() and not (config_dir / new).is_file()
     ]
     if not left:
         return None
     return (
         f"{' and '.join(left)} must sit next to {TOML_FILENAME}, in {config_dir}; "
         f"found in {legacy}. Move {KUBE_MANIFEST_FILENAME}, {ENV_FILENAME} and "
-        f"{VHOST_SNIPPET_FILENAME} there (see UPGRADING.md)."
+        f"{OLD_VHOST_FILENAME} (as {VHOST_SNIPPET_FILENAME}) there (see UPGRADING.md)."
     )
 
 
@@ -83,7 +96,8 @@ def missing_default_hint(cwd: Path) -> str:
     if (cwd / TOML_FILENAME).is_file():
         return (
             f"move {TOML_FILENAME}, {KUBE_MANIFEST_FILENAME}, {ENV_FILENAME} and "
-            f"{VHOST_SNIPPET_FILENAME} into {CONFIG_DIR_NAME}/ and set "
+            f"{OLD_VHOST_FILENAME} (as {VHOST_SNIPPET_FILENAME}) into "
+            f"{CONFIG_DIR_NAME}/ and set "
             'project_root = ".." (see UPGRADING.md)'
         )
     return (

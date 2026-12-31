@@ -21,7 +21,7 @@ systemd service unit from a bundled template.
 - Project pod serves plain HTTP on the port named `http` in `kube.yaml`, directly
   or through a Caddy sidecar; host Apache terminates TLS
 - Per-project Apache directives (IP allow-lists, HSTS, WebSockets) via an
-  optional `depp/vhost.conf`
+  optional `depp/vhost.snippet.conf`
 - Systemd integration via a generated service unit
 - A memory limit per app, so that one app cannot take the host from the others
 - Backup and restore of named podman volumes
@@ -87,10 +87,10 @@ myproject/
   Containerfile
   .containerignore  # /depp: keeps .env out of the image
   depp/
-    depp.toml    # deployment configuration (this is what depp reads)
-    kube.yaml    # pod definition (dev + production)
-    .env         # optional secrets (gitignored)
-    vhost.conf   # optional Apache directives for this project
+    depp.toml           # deployment configuration (this is what depp reads)
+    kube.yaml           # pod definition (dev + production)
+    .env                # optional secrets (gitignored)
+    vhost.snippet.conf  # optional Apache directives for this project
 ```
 
 The directory may also live outside the project, in a configuration
@@ -264,7 +264,7 @@ Internet → Apache (host, TLS) → 127.0.0.1:<loopback_port> → pod: port `htt
 ```
 
 - **Apache**: Handles external traffic, TLS termination, and any per-project
-  access rules (on host). Project directives come from `depp/vhost.conf`.
+  access rules (on host). Project directives come from `depp/vhost.snippet.conf`.
 - **Pod**: Serves plain HTTP on its port `http`. An app that serves its own
   static files (a Go binary, Django with WhiteNoise) needs no sidecar; an app
   that wants a static-file server or several backends puts a Caddy container
@@ -276,7 +276,7 @@ Multiple apps per host via distinct users/ports.
 ## Project Layout
 
 depp reads one directory, the **config dir**: the one that holds `depp.toml`.
-`kube.yaml`, the optional `.env` and `vhost.conf`, and local backups
+`kube.yaml`, the optional `.env` and `vhost.snippet.conf`, and local backups
 (`backups/`) live next to it. `depp.toml` says **where** the app runs: the host, its
 user and loopback port, the certificate, the limits, and what to build. `kube.yaml` says
 **what** runs: the containers, their volumes and the port named `http`.
@@ -367,7 +367,7 @@ listens on. An unprivileged one, such as 8000, lets a non-root container serve
 without a sysctl or an added capability. Other ports may be declared under other
 names; depp does not publish them.
 
-WebSockets use that port too, with a line in `vhost.conf`. An app that speaks
+WebSockets use that port too, with a line in `vhost.snippet.conf`. An app that speaks
 something else than plain HTTP, such as FastCGI, needs a Caddy in front. depp cannot
 deploy a pod without a web server, for example one with only a worker.
 
@@ -693,24 +693,22 @@ not remember which ones failed earlier. Two things a rollback does not do:
 ### `depp provision`
 
 1. Installs podman and rsync on the remote host
-2. Creates the deployment user (`[host] user`, default: the fqdn). The
-   generated vhost records it (`Define DEPP_USER`), and a later run naming a
+2. Creates the deployment user (`[host] user`, default: the fqdn). Its comment
+   names the site (`Deployment user for <fqdn>`), and a later run naming a
    different user is refused. So is an account that exists already and is not
    this site's, such as an administrator's: depp would lock its password
 3. Limits what that user may take from the host (see [Limits](#limits))
 4. Enables systemd lingering
 5. Installs Apache, ensures it is running, and writes the vhost for `fqdn`.
-   A `loopback_port` that another site on the host proxies to is refused
-6. Installs the project's `depp/vhost.conf`, when present, to
-   `/etc/apache2/depp/<fqdn>.vhost.conf` (and removes it when the project no
-   longer ships one)
-7. Waits up to two minutes for the site's first certificate and reloads
+   A `loopback_port` that another site on the host proxies to is refused.
+   The project's `depp/vhost.snippet.conf`, when present, becomes a part of it
+6. Waits up to two minutes for the site's first certificate and reloads
    Apache, so that it serves it
 
 Apache is only reloaded after `apachectl configtest` passes. When it fails,
-the run stops with Apache's own error and puts depp's previous vhost, snippet
-and site link back on disk, so neither the running Apache nor its next
-restart sees what depp wrote. (A broken file of another site on the host
+the run stops with Apache's own error and puts the previous vhost and site
+link back on disk, so neither the running Apache nor its next restart sees
+what depp wrote. (A broken file of another site on the host
 fails the test too; Apache's error names it.)
 
 mod_md requests the certificate in the background after that reload, and
@@ -738,7 +736,7 @@ requests does not take the other sites on the host down with it:
 | Memory | half of the host's | `[limits] memory`: a share (`"75%"`) or an amount (`"512M"`, `"2G"`) |
 | Swap | half of what the host has when you provision | not configurable |
 | CPU | none: apps that compete for it get equal shares | `[limits] cpus`, such as `1.5` |
-| Requests at a time | 15 per Apache process: about 90 with Debian's settings, of 150 for all sites | `ProxyPass` in `depp/vhost.conf` |
+| Requests at a time | 15 per Apache process: about 90 with Debian's settings, of 150 for all sites | `DEPP_PROXY_PARAMS` in `depp/vhost.snippet.conf` |
 
 When an app reaches its memory limit, the kernel kills one of its processes, as
 a rule the largest, and `restartPolicy: Always` starts that container again;
@@ -761,12 +759,16 @@ fills the app's share of it before it is killed.
 A request over the limit waits 100 ms, then gets the 503 page. Requests that stay
 open, such as downloads and server-sent events, count the whole time, and a page
 that asks for dozens of slow answers at once can reach the limit too. For such an
-app, put this into [`depp/vhost.conf`](#customizing-the-apache-vhost-deppvhostconf):
+app, put this into [`depp/vhost.snippet.conf`](#customizing-the-apache-vhost-deppvhostsnippetconf):
 
 ```apache
-# After every other ProxyPass, as Apache takes the first that matches.
-ProxyPass / ${DEPP_BACKEND}/ max=20 acquire=100
+Define DEPP_PROXY_PARAMS "max=20 acquire=100"
 ```
+
+These are the parameters of depp's `ProxyPass`, and
+[any other](https://httpd.apache.org/docs/2.4/mod/mod_proxy.html#proxypass), such as
+`timeout=15`, works too. Your line replaces depp's whole list, so always give it a
+`max` and an `acquire`.
 
 Leave some of the 25 threads of each process to the other sites, and keep the wait
 short: the waiting requests hold threads as well. The limit holds against one
@@ -783,16 +785,17 @@ private network. On a cloud server that includes the provider's metadata service
 (`169.254.169.254`), which may hand out credentials or the setup script. Keep
 secrets out of it, or have the provider require a token for it or switch it off.
 
-#### Customizing the Apache vhost (`depp/vhost.conf`)
+#### Customizing the Apache vhost (`depp/vhost.snippet.conf`)
 
 depp's vhost is deliberately generic: TLS via mod_md, an HTTPS redirect, a
 maintenance page during deploys, and a catch-all `ProxyPass` to the pod. What
-a project needs beyond that goes into `depp/vhost.conf`, a plain Apache
-fragment that `depp provision` installs verbatim and includes from inside the
-`<VirtualHost *:443>` block:
+a project needs beyond that goes into `depp/vhost.snippet.conf`, a plain Apache
+snippet that `depp provision` writes unchanged into the `<VirtualHost *:443>`
+block. The host has one file per site, `/etc/apache2/sites-available/<fqdn>.conf`,
+with every setting in it:
 
 ```apache
-# depp/vhost.conf — spliced into <VirtualHost *:443> by depp
+# depp/vhost.snippet.conf — written into <VirtualHost *:443> by depp
 
 # Only trusted networks may reach the admin area.
 <LocationMatch "^/manage(/|$)">
@@ -806,24 +809,45 @@ Header always set Strict-Transport-Security "max-age=31536000"
 # At most 5 at a time per Apache process, see "Limits".
 ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket max=5 acquire=100
 
-# Restate any of depp's defaults to override them: last directive wins.
-Protocols http/1.1
-LogLevel warn
+# The limit for all other requests, see "Limits".
+Define DEPP_PROXY_PARAMS "max=20 acquire=100"
+
+# Change one of depp's defaults: the last such line wins.
+LogLevel info
 ```
 
-The fragment sits **after** depp's own directives and **before** the catch-all
-`ProxyPass /`. Two consequences follow: a directive you restate (`Protocols`,
-`LogLevel`, a `RequestHeader`) replaces depp's, and a `ProxyPass` you add is
-matched first, because Apache matches `ProxyPass` prefixes in order. depp
-defines five variables the fragment may use:
+In the generated vhost, the snippet always comes second to last: after all of depp's
+settings, and just before the `ProxyPass` that sends everything else to the app.
+
+```apache
+<VirtualHost *:443>
+    # … depp's settings …
+
+    # --- from the project's vhost.snippet.conf ---
+    # … your lines …
+    # --- end of the project's vhost.snippet.conf ---
+
+    ProxyPass / ${DEPP_BACKEND}/ ${DEPP_PROXY_PARAMS}
+    ProxyPassReverse / ${DEPP_BACKEND}/
+</VirtualHost>
+```
+
+So you can change depp's defaults. What a second line does depends on the directive:
+
+- **Yours replaces depp's**, as the last one wins: most directives, such as `LogLevel`,
+  `ErrorLog`, `ErrorDocument`, `Header set` and `RequestHeader`.
+- **The first match wins:** `ProxyPass` and `Alias`. Your `ProxyPass` for a path such as
+  `/ws` comes before depp's for `/`. That one only depp writes: set its parameters in
+  `DEPP_PROXY_PARAMS`.
+- **Both apply:** `CustomLog` writes a second log, and `Protocols` only adds a protocol,
+  so you cannot switch HTTP/2 off here.
+
+depp defines two variables:
 
 | Variable | Value |
 | --- | --- |
-| `${DEPP_FQDN}` | `[host] fqdn` |
-| `${DEPP_APP}` | `[app] name` |
-| `${DEPP_USER}` | the deployment user (`[host] user`, default: the fqdn) |
-| `${DEPP_LOOPBACK_PORT}` | `[host] loopback_port` |
-| `${DEPP_BACKEND}` | `http://127.0.0.1:<loopback_port>` |
+| `${DEPP_BACKEND}` | `http://127.0.0.1:<loopback_port>`, for you to use, not to change |
+| `${DEPP_PROXY_PARAMS}` | `max=15 acquire=100`, for you to define anew |
 
 Things to know:
 
@@ -833,10 +857,10 @@ Things to know:
   by `depp provision` (elevated, confirmed), never by `depp deploy`, so a
   change to it cannot ride along the unprivileged deploy path.
 - **Give every `ProxyPass` of yours a `max` and an `acquire`,** as in the example
-  (see [Limits](#limits)). Without them it can take all of Apache's threads, and one
-  to `${DEPP_BACKEND}/` itself lifts the limit of the whole site: Apache keeps one
-  set of parameters per backend URL, that of the first `ProxyPass`.
-  `depp provision` and `depp doctor` warn about such a line.
+  (see [Limits](#limits)). Without them it can take all of Apache's threads;
+  `depp provision` and `depp doctor` warn about such a line. Send a path to an
+  address of its own, as `/ws` to `${DEPP_BACKEND}/ws`: Apache keeps one set of
+  parameters per address, and `${DEPP_BACKEND}/` is that of the whole site.
 - **Only the `:443` vhost.** The `:80` vhost exists to redirect to HTTPS and to
   answer ACME challenges; there is no hook for it on purpose.
 - **depp validates only what Apache would accept but cannot mean here:** the
@@ -847,14 +871,15 @@ Things to know:
 - **`Require ip` sees the address Apache sees.** For a `server_alias` that an
   upstream proxy forwards here, that is the proxy's address, not the
   visitor's. depp does not configure `mod_remoteip`; add
-  `RemoteIPHeader`/`RemoteIPTrustedProxy` to the fragment yourself if you
+  `RemoteIPHeader`/`RemoteIPTrustedProxy` to the snippet yourself if you
   need client addresses behind another proxy.
 - **Only the last entry of `X-Forwarded-For` comes from Apache.** It is the address
   that `Require ip` sees, so the visitor's, unless another proxy is in front. Apache
   appends it to whatever the visitor sent in that header: an app that takes the first
   entry, for an allow list or a login limit, believes what the visitor wrote.
-- The installed copy is at `/etc/apache2/depp/<fqdn>.vhost.conf` (root, 0640)
-  for inspection; `apachectl -S` shows the vhost that includes it.
+- **Change it in the project, not on the host.** In the vhost, two comments mark
+  where the project's lines begin and end; the next `depp provision` writes the
+  whole file anew.
 
 #### Changing the deployment user
 
@@ -865,11 +890,7 @@ not a setting, and `depp provision` refuses it. To migrate by hand, as root,
 with the service and the nightly image updates stopped (`systemctl --user stop
 podman-auto-update.timer podman-auto-update.service <app>` as the old user):
 `usermod -l NEW -d /home/NEW -m OLD`, `loginctl disable-linger OLD`,
-`loginctl enable-linger NEW`, change the `Define DEPP_USER` line in
-`/etc/apache2/sites-available/<fqdn>.conf` to NEW (or delete that file), then
-run `depp provision` and `depp deploy`. Hosts provisioned by 0.0.1 have no
-such line and are recognised by their fqdn-named user instead; they are
-refused the same way.
+`loginctl enable-linger NEW`, then run `depp provision` and `depp deploy`.
 
 #### Removing an app
 
@@ -878,12 +899,12 @@ for good. Run `depp backup` first if you may need the data. Then, as root on the
 
 ```bash
 FQDN=myapp.example.com
-APP_USER=$(sed -n 's/^Define DEPP_USER //p' "/etc/apache2/sites-available/$FQDN.conf")
+APP_USER=$(getent passwd | grep -F ":Deployment user for $FQDN:" | cut -d: -f1)
 APP_UID=$(id -u "$APP_USER")
 echo "$APP_USER $APP_UID"          # stop here if this is not the app's user
 
 a2dissite "$FQDN"
-rm -f "/etc/apache2/sites-available/$FQDN.conf" "/etc/apache2/depp/$FQDN.vhost.conf"
+rm -f "/etc/apache2/sites-available/$FQDN.conf"
 apachectl configtest && systemctl reload apache2
 
 loginctl disable-linger "$APP_USER"
@@ -1419,7 +1440,6 @@ Provisioning (as root) additionally writes:
 ```txt
 /etc/systemd/system/user-<uid>.slice.d/50-depp.conf  # The app's limits
 /etc/apache2/sites-available/<fqdn>.conf   # Generated vhost (enabled via sites-enabled)
-/etc/apache2/depp/<fqdn>.vhost.conf        # Copy of depp/vhost.conf, when present
 /var/www/depp/maintenance.html             # Page served while the pod restarts or is busy
 ```
 

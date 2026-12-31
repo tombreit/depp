@@ -6,27 +6,18 @@ X-Forwarded-Host reset breaks any app behind a second reverse proxy, and a
 host-hardcoded redirect bounces visitors off a ServerAlias.
 """
 
+from depp.vhost import VARIABLES
 from tests.template_render import (
     VHOST_TEMPLATE,
     VHOST_TEMPLATE_DIR,
     render_template,
 )
-
-BASE_VARS = {
-    "inventory_hostname": "app.example.com",
-    "app_name": "example",
-    "deploy_user_name": "app.example.com",
-    "host_loopback_port": 8100,
-    "apache_extra_conf_path": "/etc/apache2/depp/app.example.com.vhost.conf",
-    "acme_certificate_authority": "https://acme.example/directory",
-    "acme_contact_email": "ops@example.com",
-    "acme_external_account_binding": None,
-}
+from tests.test_expected_renders import LEGACY_VHOST_VARS
 
 
 def render(**overrides):
     return render_template(
-        VHOST_TEMPLATE_DIR, VHOST_TEMPLATE, {**BASE_VARS, **overrides}
+        VHOST_TEMPLATE_DIR, VHOST_TEMPLATE, {**LEGACY_VHOST_VARS, **overrides}
     )
 
 
@@ -108,12 +99,15 @@ def test_host_is_preserved_to_the_backend():
     assert directives(render(), "ProxyPreserveHost") == ["ProxyPreserveHost On"]
 
 
-def test_loopback_port_is_templated_into_the_proxy():
+def test_requests_go_to_the_loopback_port():
+    """127.0.0.1, not localhost: Apache may take that for [::1], where no pod
+    listens."""
     conf = render(host_loopback_port=9123)
-    # Capped, so that one app cannot take all of Apache's threads.
-    assert 'ProxyPass / "http://127.0.0.1:9123/" max=15 acquire=100' in directives(
-        conf, "ProxyPass"
-    )
+    assert "Define DEPP_BACKEND http://127.0.0.1:9123" in directives(conf, "Define")
+    assert directives(conf, "ProxyPass")[-2:] == [
+        "ProxyPass / ${DEPP_BACKEND}/ ${DEPP_PROXY_PARAMS}",
+        "ProxyPassReverse / ${DEPP_BACKEND}/",
+    ]
 
 
 def test_external_account_binding_is_optional():
@@ -130,60 +124,34 @@ def vhost_443(conf):
     return conf[start : conf.index("</VirtualHost>", start)]
 
 
-def test_no_include_without_snippet():
-    assert directives(render(), "Include") == []
-
-
-def test_include_is_emitted_only_inside_the_https_vhost():
-    conf = render(vhost_extra_src="/project/depp/vhost.conf")
-    assert directives(conf, "Include") == [
-        "Include /etc/apache2/depp/app.example.com.vhost.conf"
-    ]
-    assert "Include " in vhost_443(conf)
-    http_vhost = conf[
-        conf.index("<VirtualHost *:80>") : conf.index("<VirtualHost *:443>")
-    ]
-    assert "Include " not in http_vhost
-
-
-def test_include_follows_defaults_and_precedes_catch_all_proxypass():
+def test_the_projects_lines_follow_defaults_and_precede_catch_all_proxypass():
     """A restated directive in the snippet must win (last wins), and a project
     ProxyPass must be matched before depp's catch-all (first wins)."""
-    body = vhost_443(render(vhost_extra_src="/project/depp/vhost.conf"))
-    include = body.index("Include ")
-    assert include > body.index("RequestHeader unset X-Forwarded-Host")
-    assert include > body.index("LogLevel ")
-    assert include > body.index("Protocols ")
-    assert include < body.index('ProxyPass / "')
+    body = vhost_443(render(vhost_snippet="LogLevel debug\n"))
+    project = body.index("LogLevel debug")
+    assert project > body.index("RequestHeader unset X-Forwarded-Host")
+    assert project > body.index("LogLevel warn")
+    assert project < body.index("ProxyPass / ")
 
 
 def test_maintenance_exclusion_precedes_catch_all_proxypass():
     body = vhost_443(render())
     assert body.index("ProxyPass /__depp_maintenance.html !") < body.index(
-        'ProxyPass / "'
+        "ProxyPass / "
     )
 
 
-def test_defines_expose_backend_and_identity():
+def test_defines_expose_what_vhost_snippet_may_use():
     conf = render()
     assert directives(conf, "Define ") == [
-        "Define DEPP_FQDN app.example.com",
-        "Define DEPP_APP example",
-        "Define DEPP_USER app.example.com",
-        "Define DEPP_LOOPBACK_PORT 8100",
         "Define DEPP_BACKEND http://127.0.0.1:8100",
+        # Capped, so that one app cannot take all of Apache's threads.
+        'Define DEPP_PROXY_PARAMS "max=15 acquire=100"',
     ]
-    assert sorted(directives(conf, "UnDefine ")) == sorted(
-        f"UnDefine {name}"
-        for name in (
-            "DEPP_FQDN",
-            "DEPP_APP",
-            "DEPP_USER",
-            "DEPP_LOOPBACK_PORT",
-            "DEPP_BACKEND",
-        )
-    )
+    assert set(directives(conf, "UnDefine ")) == {
+        f"UnDefine {name}" for name in VARIABLES
+    }
     # Defined before any vhost and undefined after the last one, so they do
     # not leak into hand-written vhosts parsed later.
-    assert conf.index("Define DEPP_FQDN") < conf.index("<MDomainSet")
-    assert conf.index("UnDefine DEPP_FQDN") > conf.rindex("</VirtualHost>")
+    assert conf.index("Define DEPP_BACKEND") < conf.index("<MDomainSet")
+    assert conf.index("UnDefine DEPP_BACKEND") > conf.rindex("</VirtualHost>")

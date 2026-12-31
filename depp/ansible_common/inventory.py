@@ -112,7 +112,7 @@ class LimitsConfig:
 @dataclass(frozen=True)
 class DeppConfig:
     source_path: Path
-    # The directory of depp.toml, where kube.yaml, .env and vhost.conf live;
+    # The directory of depp.toml, where kube.yaml, .env and vhost.snippet.conf live;
     # see depp.layout.
     config_dir: Path
     app: AppConfig
@@ -603,7 +603,6 @@ def build_provisioning_inventory(
         # Not ``deploy_user_name``: provision.yml declares that as a play var,
         # which outranks inventory, so it reads this one with a default.
         "deploy_user": config.host.user,
-        "app_name": config.app.name,
         "host_loopback_port": config.host.loopback_port,
         "server_aliases": list(config.host.server_aliases),
         "limit_memory": config.limits.memory,

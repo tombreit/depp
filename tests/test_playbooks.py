@@ -10,6 +10,7 @@ project data in the inventory reaches a task verbatim instead of rendered.
 
 import json
 import os
+import pwd
 import signal
 import subprocess
 import sys
@@ -280,16 +281,8 @@ def test_apache_files_are_put_back_when_apache_rejects_them():
         for task in play["tasks"]
         if any("apache_conf_path" in str(step) for step in task.get("block", []))
     )
-    writers = (
-        "ansible.builtin.copy",
-        "ansible.builtin.template",
-        "ansible.builtin.file",
-    )
-    apache_files = {
-        "{{ apache_extra_conf_path }}",
-        "{{ apache_conf_path }}",
-        "{{ apache_enabled_path }}",
-    }
+    writers = ("ansible.builtin.template", "ansible.builtin.file")
+    apache_files = {"{{ apache_conf_path }}", "{{ apache_enabled_path }}"}
 
     assert "rescue" in guarded
     for task in all_tasks(provision):
@@ -300,9 +293,34 @@ def test_apache_files_are_put_back_when_apache_rejects_them():
             assert task in guarded["block"], task["name"]
             if name != "ansible.builtin.file":
                 assert module["backup"] is True, task["name"]
-                assert task["register"] in guarded["vars"]["apache_backups"]
+                assert task["register"] in str(guarded["rescue"][0])
     configtest = [step.get("ansible.builtin.command", {}) for step in guarded["block"]]
     assert {"cmd": "apachectl configtest"} in configtest
+
+
+def test_vhost_snippet_reaches_the_vhost_unchanged(tmp_path):
+    # Ansible must not evaluate what looks like one of its expressions.
+    text = '# café {% raw %}\nHeader set X-Test "{{ inventory_hostname }}"\n'
+    vhost = tmp_path / "vhost"
+    template = {"src": str(VHOST_TEMPLATE_DIR / VHOST_TEMPLATE), "dest": str(vhost)}
+    tasks = [{"ansible.builtin.template": template}]
+    playbook = tmp_path / "playbook.yml"
+    playbook.write_text(
+        yaml.safe_dump([{"hosts": "all", "gather_facts": False, "tasks": tasks}])
+    )
+    variables = {**LEGACY_VHOST_VARS, "vhost_snippet": text}
+    del variables["inventory_hostname"]
+
+    rc = run_ansible_playbook(
+        playbook_path=playbook,
+        inventory={
+            "all": {"hosts": {"app.example.com": {"ansible_connection": "local"}}}
+        },
+        extra_vars=variables,
+    )
+
+    assert rc == 0
+    assert f"vhost.snippet.conf ---\n{text}\n    # --- end of" in vhost.read_text()
 
 
 def run_provision_tasks(tmp_path, capfd, names, **variables):
@@ -320,15 +338,32 @@ def run_provision_tasks(tmp_path, capfd, names, **variables):
     rc = run_ansible_playbook(
         playbook_path=playbook,
         inventory={
-            "all": {
-                "hosts": {
-                    "app.example.com": {"ansible_connection": "local", **variables}
-                }
-            }
+            "all": {"hosts": {"app.example.com": {"ansible_connection": "local"}}}
         },
-        extra_vars={},
+        extra_vars=variables,
     )
     return rc, " ".join(capfd.readouterr().out.split())
+
+
+@pytest.mark.parametrize(
+    ("user", "refused"), [("depp-no-such-user", True), ("root", False)]
+)
+def test_provision_refuses_a_second_user_for_a_site(tmp_path, capfd, user, refused):
+    # The pod and its volumes would stay behind in the first one's home. root
+    # stands in for the site's user, as every machine has it.
+    rc, out = run_provision_tasks(
+        tmp_path,
+        capfd,
+        [
+            "Look for the deployment user of {{ inventory_hostname }}",
+            "Refuse a second deployment user for the same site",
+        ],
+        deploy_user=user,
+        deploy_user_comment=pwd.getpwnam("root").pw_gecos,
+    )
+
+    assert (rc != 0) is refused, out
+    assert ("deployment user 'root' but depp.toml now names" in out) is refused
 
 
 @pytest.mark.parametrize(
@@ -351,13 +386,23 @@ def test_provision_refuses_an_existing_account(tmp_path, capfd, user, refused):
     assert (adopt in out) is refused
 
 
-@pytest.mark.parametrize(("port", "refused"), [(8100, True), (810, False)])
-def test_provision_refuses_a_port_another_site_uses(tmp_path, capfd, port, refused):
+@pytest.mark.parametrize(
+    ("port", "old_vhost", "refused"),
+    [
+        (8100, None, True),
+        # depp 0.0.1 wrote no Define.
+        (8100, '    ProxyPass / "http://127.0.0.1:8100/"\n', True),
+        (810, None, False),
+    ],
+)
+def test_provision_refuses_a_port_another_site_uses(
+    tmp_path, capfd, port, old_vhost, refused
+):
     sites = tmp_path / "apache2" / "sites-available"
     sites.mkdir(parents=True)
     variables = {**LEGACY_VHOST_VARS, "host_loopback_port": 8100}
     vhost = render_template(VHOST_TEMPLATE_DIR, VHOST_TEMPLATE, variables)
-    (sites / "other.example.com.conf").write_text(vhost)
+    (sites / "other.example.com.conf").write_text(old_vhost or vhost)
     (sites / "latin1.conf").write_bytes(b"# caf\xe9\n")
     # The site's own vhost, from an earlier run, is no other site.
     (sites / "app.example.com.conf").write_text(vhost.replace("8100", str(port)))
@@ -376,6 +421,31 @@ def test_provision_refuses_a_port_another_site_uses(tmp_path, capfd, port, refus
     assert (rc != 0) is refused, out
     assert (f"site on this host: {sites}/other.example.com.conf." in out) is refused
     assert ("a2dissite" in out) is refused
+
+
+@pytest.mark.parametrize("other_site", [True, False])
+def test_provision_removes_the_old_copy_of_vhost_snippet(tmp_path, capfd, other_site):
+    old = tmp_path / "apache2" / "depp"
+    old.mkdir(parents=True)
+    (old / "app.example.com.vhost.conf").touch()
+    other = old / "other.example.com.vhost.conf"
+    if other_site:
+        # Its vhost still includes this file, until it is provisioned again.
+        other.touch()
+
+    rc, out = run_provision_tasks(
+        tmp_path,
+        capfd,
+        [
+            "Remove the separate copy of the project's snippet: "
+            "{{ apache_old_snippet_path }}",
+            "Remove the directory of these copies when no site uses it any more",
+        ],
+    )
+
+    assert rc == 0, out
+    assert old.exists() is other_site
+    assert not other_site or list(old.iterdir()) == [other]
 
 
 def test_provision_waits_for_the_certificate_after_the_reload():

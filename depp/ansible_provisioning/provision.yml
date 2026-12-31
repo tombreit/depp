@@ -17,8 +17,8 @@
 #                      sets it; the default() below only covers ad-hoc runs)
 #   deploy_user_name — the resolved account name used by every task
 #   depp_ssh_key     — path to the dedicated depp SSH private key
-#   vhost_extra_src  — extra var set by the CLI only when the project ships
-#                      vhost.conf in its config dir: its local path
+#   vhost_snippet    — extra var set by the CLI only when the project ships
+#                      vhost.snippet.conf in its config dir: its text
 #
 
 - name: Prepare Host for Rootless Podman Deployment
@@ -36,7 +36,8 @@
     # inventory host vars, so this must not share a name with the host var.
     deploy_user_name: "{{ deploy_user | default(inventory_hostname) }}"
     deploy_user_home: "/home/{{ deploy_user_name }}"
-    # Marks the account as depp's, for this site only.
+    # Marks the account as depp's, for this site only. Provision finds it by this
+    # text, also on hosts of the first release: never change it.
     deploy_user_comment: "Deployment user for {{ inventory_hostname }}"
 
 
@@ -46,10 +47,8 @@
     # Apache configuration
     apache_conf_path: "/etc/apache2/sites-available/{{ inventory_hostname }}.conf"
     apache_enabled_path: "/etc/apache2/sites-enabled/{{ inventory_hostname }}.conf"
-    # The project's vhost.conf, included from inside the :443 vhost.
-    # Mirrored by apache_snippet_path() in depp/cli.py for the summary.
-    apache_extra_dir: /etc/apache2/depp
-    apache_extra_conf_path: "{{ apache_extra_dir }}/{{ inventory_hostname }}.vhost.conf"
+    # Where an earlier depp put the project's snippet, and included it.
+    apache_old_snippet_path: "/etc/apache2/depp/{{ inventory_hostname }}.vhost.conf"
     # mod_md's store: Debian sets no MDStoreDir, so it is ServerRoot/md.
     md_store_dir: /etc/apache2/md
 
@@ -83,59 +82,31 @@
     # User creation
     ###################################################################
 
-    # The vhost depp generated on an earlier run records the deployment user
-    # (Define DEPP_USER). A run that now names a different [host] user is
-    # refused instead of quietly creating a second user next to the one that
-    # owns the running pod and its volumes.
-    - name: "Check for a vhost from an earlier provisioning run: {{ apache_conf_path }}"
-      ansible.builtin.stat:
-        path: "{{ apache_conf_path }}"
-      register: existing_vhost
+    # The user that depp creates has its site in the comment. A run that now names
+    # a different [host] user is refused instead of quietly creating a second user
+    # next to the one that owns the running pod and its volumes.
+    - name: "Look for the deployment user of {{ inventory_hostname }}"
+      ansible.builtin.getent:
+        database: passwd
+        service: files  # depp's users are local; one also in LDAP is listed twice
+      no_log: true  # The run log need not hold every account of the host.
 
-    - name: Read the recorded deployment user from that vhost
-      ansible.builtin.slurp:
-        src: "{{ apache_conf_path }}"
-      register: existing_vhost_content
-      when: existing_vhost.stat.exists
-
-    - name: Refuse to provision the same host under a different deployment user
+    - name: Refuse a second deployment user for the same site
       ansible.builtin.fail:
         msg: >-
           {{ inventory_hostname }} was provisioned with deployment user
-          '{{ recorded_user }}' but depp.toml now names '{{ deploy_user_name }}'.
-          depp will not create a second user for one host: the running pod,
-          its volumes and its systemd units live in the first user's home.
-          Restore [host] user (or remove it if the recorded name is the fqdn),
-          or migrate by hand — see "Changing the deployment user" in the README.
+          '{{ other_users | join(', ') }}' but depp.toml now names
+          '{{ deploy_user_name }}'. depp will not create a second user for one
+          host: the running pod, its volumes and its systemd units live in the
+          first user's home. Restore [host] user (or remove it if the first
+          user is named after the fqdn), or migrate by hand — see "Changing
+          the deployment user" in the README.
       vars:
-        recorded_user: >-
-          {{ existing_vhost_content.content | b64decode
-             | regex_findall('^Define DEPP_USER (\S+)$', multiline=True)
-             | first | default('', true) }}
-      when:
-        - existing_vhost.stat.exists
-        - recorded_user | length > 0
-        - recorded_user != deploy_user_name
-
-    # A vhost written by 0.0.1 has no Define DEPP_USER line, and a host with
-    # no vhost at all may still carry a user: both cases used the fqdn.
-    - name: "Look for a legacy deployment user named after the fqdn: {{ inventory_hostname }}"
-      ansible.builtin.getent:
-        database: passwd
-        key: "{{ inventory_hostname }}"
-        fail_key: false
-      when: deploy_user_name != inventory_hostname
-
-    - name: Refuse to add a second user next to a legacy fqdn-named one
-      ansible.builtin.fail:
-        msg: >-
-          user '{{ inventory_hostname }}' already exists on this host, which
-          means it was provisioned by an earlier depp with the default
-          deployment user. Remove [host] user from depp.toml, or migrate the
-          account by hand — see "Changing the deployment user" in the README.
-      when:
-        - deploy_user_name != inventory_hostname
-        - ansible_facts.getent_passwd[inventory_hostname] is not none
+        other_users: >-
+          {{ ansible_facts.getent_passwd | dict2items
+             | selectattr('value.3', 'equalto', deploy_user_comment)
+             | map(attribute='key') | difference([deploy_user_name]) }}
+      when: other_users | length > 0
 
     # The next task locks the account's password, moves its home and authorizes
     # the depp key. On an administrator's account, or root, that is a lockout;
@@ -151,9 +122,10 @@
         msg: >-
           user '{{ deploy_user_name }}' already exists on this host and is not
           the deployment user of {{ inventory_hostname }} (its comment is
-          '{{ account[3] }}'). Choose another [host] user. To hand the account
-          over to depp, which locks its password and sets its home to
-          {{ deploy_user_home }}, run as root:
+          '{{ account[3] }}'). Choose another [host] user. If this site already
+          runs under '{{ deploy_user_name }}', its data stays there: move it as
+          UPGRADING.md says. To hand the account over to depp, which locks its
+          password and sets its home to {{ deploy_user_home }}, run as root:
           usermod -c '{{ deploy_user_comment }}' {{ deploy_user_name }}
       vars:
         account: "{{ ansible_facts.getent_passwd[deploy_user_name] }}"
@@ -284,24 +256,23 @@
     - name: Check the variables the vhost template needs
       ansible.builtin.assert:
         that:
-          - app_name is defined
           - host_loopback_port is defined
           - acme_contact_email is defined
           - acme_certificate_authority is defined
         fail_msg: >-
-          provisioning inventory is missing app_name, host_loopback_port,
+          provisioning inventory is missing host_loopback_port,
           acme_contact_email or acme_certificate_authority
         quiet: true
 
-    # Both sites would show the app whose pod got the port first. ProxyPass,
-    # not Define: a vhost written by depp 0.0.1 has no Define lines. latin-1
-    # reads any file, also another site's that is not UTF-8.
+    # Both sites would show the app whose pod got the port first. depp's vhosts
+    # have the port in the Define; those of 0.0.1, and others that no depp wrote,
+    # in the ProxyPass. latin-1 reads any file, also one that is not UTF-8.
     - name: "Look for another site that proxies to loopback port {{ host_loopback_port }}"
       ansible.builtin.find:
         paths: "{{ apache_conf_path | dirname }}"
         patterns: "*.conf"
         excludes: "{{ apache_conf_path | basename }}"
-        contains: '\s*ProxyPass\s+/\s+"?http://127\.0\.0\.1:{{ host_loopback_port }}/'
+        contains: '\s*(Define\s+DEPP_BACKEND|ProxyPass\s+/)\s+"?http://127\.0\.0\.1:{{ host_loopback_port }}\b'
         encoding: latin-1
       register: same_port
 
@@ -314,14 +285,6 @@
           it with a2dissite before you delete its file: Apache does not start
           with a link to a missing one.
       when: same_port.files | length > 0
-
-    - name: "Ensure the directory for project vhost snippets exists: {{ apache_extra_dir }}"
-      ansible.builtin.file:
-        path: "{{ apache_extra_dir }}"
-        state: directory
-        owner: root
-        group: root
-        mode: "0755"
 
     # a2enmod, not community.general.apache2_module: that module runs
     # `apache2ctl -M`, which parses the whole live config. It would stop a
@@ -340,12 +303,12 @@
         - proxy_http
         - proxy_http2   # Not used by depp's own ProxyPass, which speaks plain
                         # http/1.1 to the loopback port. Kept enabled so that
-                        # the project's vhost.conf may proxy an h2c:// backend, and so
+                        # the project's snippet may proxy an h2c:// backend, and so
                         # hosts provisioned earlier do not differ from new ones.
         - headers
         - proxy_wstunnel # WebSockets: a `ws://` ProxyPass target, or
                         # `upgrade=websocket` on an http:// target (Apache ≥
-                        # 2.4.47), both from the project's vhost.conf — depp's own
+                        # 2.4.47), both from the project's snippet — depp's own
                         # catch-all ProxyPass does not upgrade connections.
         - rewrite       # Required: the :80 vhost redirects to HTTPS with a
                         # RewriteRule so the *requested* hostname is preserved.
@@ -358,36 +321,15 @@
         path: "{{ item }}"
         get_checksum: false
       loop:
-        - "{{ apache_extra_conf_path }}"
         - "{{ apache_conf_path }}"
         - "{{ apache_enabled_path }}"
       register: apache_files_before
 
-    # Apache reads these files only when it reloads or restarts. They are
-    # tested together, and put back when the test fails: a rejected file left
-    # on disk would fail the next restart (a reboot) for every site on the host.
+    # Apache reads the vhost only when it reloads or restarts. It is tested
+    # first, and put back when the test fails: a rejected file left on disk
+    # would fail the next restart (a reboot) for every site on the host.
     - name: Install the Apache config, put back when Apache rejects it
-      vars:
-        # backup: true leaves a copy only when the content changes.
-        apache_backups: >-
-          {{ [snippet_install | default({}), vhost_install | default({})]
-             | selectattr('backup_file', 'defined') }}
       block:
-        # Copied, not templated: the snippet is the operator's Apache config
-        # and must reach the host byte for byte (a "{{" in an Apache comment
-        # must not be evaluated).
-        - name: "Install the project vhost snippet {{ apache_extra_conf_path }}"
-          ansible.builtin.copy:
-            src: "{{ vhost_extra_src }}"
-            dest: "{{ apache_extra_conf_path }}"
-            owner: root
-            group: root
-            mode: "0640"
-            backup: true
-          register: snippet_install
-          when: vhost_extra_src is defined
-          notify: Reload Apache
-
         # Renders the ACME external account binding (a CA credential) when one
         # is configured, so the file must not be world-readable and must not be
         # echoed into the Ansible log.
@@ -411,32 +353,32 @@
           notify: Reload Apache
           when: not ansible_check_mode
 
-        # Errors in the project's vhost.conf surface here with its file and
-        # line number. Runs on every provision: the reload handler below
-        # relies on it. --check cannot run it.
+        # Errors in the project's vhost.snippet.conf surface here. Runs on every
+        # provision: the reload handler below relies on it. --check cannot
+        # run it.
         - name: Test the Apache configuration
           ansible.builtin.command:
             cmd: apachectl configtest
           changed_when: false
 
-        # The vhost's backup holds the ACME external account binding.
-        - name: Remove the backups of the Apache files
+        # It holds the ACME external account binding.
+        - name: Remove the backup of the vhost
           ansible.builtin.file:
-            path: "{{ item }}"
+            path: "{{ vhost_install.backup_file }}"
             state: absent
-          loop: "{{ apache_backups | map(attribute='backup_file') }}"
+          when: vhost_install.backup_file is defined
 
       # Stops at its first failure, so a backup that could not be put back
       # stays on the host.
       rescue:
-        - name: Put the previous Apache files back
+        - name: Put the previous vhost back
           ansible.builtin.copy:
-            src: "{{ item.backup_file }}"
-            dest: "{{ item.dest }}"
+            src: "{{ vhost_install.backup_file }}"
+            dest: "{{ apache_conf_path }}"
             remote_src: true
             mode: preserve
-          loop: "{{ apache_backups }}"
-          no_log: true  # Copies the vhost, which holds a CA credential.
+          when: vhost_install.backup_file is defined
+          no_log: true  # It holds a CA credential.
 
         - name: Remove the Apache files this run created
           ansible.builtin.file:
@@ -446,28 +388,34 @@
             {{ apache_files_before.results | rejectattr('stat.exists')
                | map(attribute='item') }}
 
-        - name: Remove the backups of the Apache files
+        - name: Remove the backup of the vhost put back
           ansible.builtin.file:
-            path: "{{ item }}"
+            path: "{{ vhost_install.backup_file }}"
             state: absent
-          loop: "{{ apache_backups | map(attribute='backup_file') }}"
+          when: vhost_install.backup_file is defined
 
         - name: Stop with the previous Apache config in place
           ansible.builtin.fail:
             msg: >-
               The new Apache config was not installed (the failed task above
               says why). depp's previous Apache files are back in place, and
-              Apache was not reloaded.
+              Apache was not reloaded. The line number above is one of the
+              rejected file: look for the directive it names in the project's
+              vhost.snippet.conf, and for ProxyPass also at DEPP_PROXY_PARAMS there.
 
-    # After the test: a previous vhost put back would still include it. A
-    # stale copy is dead config, but dead directives that were once live are
-    # exactly what an operator would later misread.
-    - name: "Remove the vhost snippet the project no longer ships: {{ apache_extra_conf_path }}"
+    # An earlier depp included it. After the test, as a previous vhost put back
+    # still does.
+    - name: "Remove the separate copy of the project's snippet: {{ apache_old_snippet_path }}"
       ansible.builtin.file:
-        path: "{{ apache_extra_conf_path }}"
+        path: "{{ apache_old_snippet_path }}"
         state: absent
-      when: vhost_extra_src is not defined
-      notify: Reload Apache
+
+    - name: Remove the directory of these copies when no site uses it any more
+      ansible.builtin.command:
+        cmd: rmdir /etc/apache2/depp
+      register: old_snippet_dir
+      changed_when: old_snippet_dir.rc == 0
+      failed_when: false  # Another site's copy is in it, or it is gone already.
 
     ###################################################################
     # Certificate
@@ -538,7 +486,6 @@
           - "Limits: {{ limit_memory }} of memory{{ ', CPU ' ~ limit_cpu_quota if limit_cpu_quota else '' }}"
           - "Loopback port: {{ host_loopback_port }} (Apache → 127.0.0.1:{{ host_loopback_port }})"
           - "Apache config: {{ apache_conf_path }}"
-          - "Vhost snippet: {{ apache_extra_conf_path if vhost_extra_src is defined else 'none' }}"
           - "Podman and rsync: installed"
 
   handlers:

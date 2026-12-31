@@ -77,8 +77,8 @@ from depp.manifest import (
 )
 from depp.vhost import (
     VhostSnippetError,
+    read_vhost_snippet,
     unlimited_proxy_passes,
-    validate_vhost_snippet,
 )
 
 EXIT_SUCCESS = 0
@@ -325,20 +325,19 @@ def require_confirmation_input(*, skip: bool) -> None:
 # ---------------------------------------------------------------------------
 
 
-def check_vhost_snippet(snippet: Path) -> None:
-    """Raise VhostSnippetError on an unusable vhost.conf; warn of missing limits."""
-    validate_vhost_snippet(snippet)
-    for line in unlimited_proxy_passes(snippet):
+def check_vhost_snippet(snippet: Path) -> str:
+    """The text of vhost.snippet.conf, with a warning for each missing limit.
+
+    Raises VhostSnippetError if it cannot be used.
+    """
+    text = read_vhost_snippet(snippet)
+    for line in unlimited_proxy_passes(text):
         log.warn(
             f"{snippet.name}: '{line}' can take all of Apache's threads from the "
             "other sites on the host. Add a limit to that line, such as "
             "max=5 acquire=100 (UPGRADING.md)."
         )
-
-
-def apache_snippet_path(fqdn: str) -> str:
-    """Where provision.yml installs the project's vhost.conf; mirrors its play vars."""
-    return f"/etc/apache2/depp/{fqdn}.vhost.conf"
+    return text
 
 
 def run_provisioning(args: argparse.Namespace) -> int:
@@ -360,13 +359,12 @@ def run_provisioning(args: argparse.Namespace) -> int:
 
     extra_vars: dict[str, str] = {}
     snippet = config.vhost_snippet
-    if snippet.exists():
+    if os.path.lexists(snippet):  # A dangling link is an error, not no snippet.
         try:
-            check_vhost_snippet(snippet)
+            extra_vars["vhost_snippet"] = check_vhost_snippet(snippet)
         except VhostSnippetError as error:
             log.error(str(error))
             return EXIT_ERROR
-        extra_vars["vhost_extra_src"] = str(snippet)
 
     deploy_user = config.host.user
     limits = config.limits
@@ -390,8 +388,8 @@ def run_provisioning(args: argparse.Namespace) -> int:
     ]
     if snippet.exists():
         lines.append(
-            f"  ✓ Install Apache vhost snippet {config.display(snippet)} → "
-            f"{apache_snippet_path(hostname)} (root-parsed Apache config)"
+            f"  ✓ Put {config.display(snippet)} into the vhost "
+            "(root-parsed Apache config)"
         )
     if host_vars.get("acme_external_account_binding"):
         lines.append("  ✓ Configure ACME External Account Binding")
@@ -1170,7 +1168,7 @@ def run_doctor(args: argparse.Namespace) -> int:
         return EXIT_ERROR
 
     snippet = config.vhost_snippet
-    if snippet.exists():
+    if os.path.lexists(snippet):
         try:
             check_vhost_snippet(snippet)
         except VhostSnippetError as error:

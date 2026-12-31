@@ -116,22 +116,18 @@ def test_provisioning_asks_with_the_option_for_sudos_password(
 
 
 def write_snippet(tmp_path, contents):
-    """vhost.conf in the config dir, next to depp.toml."""
-    snippet = tmp_path / "depp" / "vhost.conf"
-    snippet.write_text(contents)
-    return snippet
+    """vhost.snippet.conf in the config dir, next to depp.toml."""
+    (tmp_path / "depp" / "vhost.snippet.conf").write_text(contents)
 
 
-def test_provisioning_passes_snippet_path_as_extra_var(tmp_path, monkeypatch, capsys):
+def test_provisioning_passes_the_text_of_vhost_snippet(tmp_path, monkeypatch, capsys):
     toml_path, _config, captured = prepare_provisioning(monkeypatch, tmp_path)
-    snippet = write_snippet(tmp_path, "Protocols http/1.1\n")
+    write_snippet(tmp_path, "Protocols http/1.1\n")
 
     assert cli.run_provisioning(provision_args(toml_path)) == 0
 
-    assert captured["extra_vars"] == {"vhost_extra_src": str(snippet)}
-    out = capsys.readouterr().out
-    assert "Install Apache vhost snippet depp/vhost.conf →" in out
-    assert "/etc/apache2/depp/example.com.vhost.conf" in out
+    assert captured["extra_vars"] == {"vhost_snippet": "Protocols http/1.1\n"}
+    assert "Put depp/vhost.snippet.conf into the vhost" in capsys.readouterr().out
 
 
 def test_provisioning_without_snippet_passes_no_extra_var(tmp_path, monkeypatch):
@@ -140,6 +136,19 @@ def test_provisioning_without_snippet_passes_no_extra_var(tmp_path, monkeypatch)
     assert cli.run_provisioning(provision_args(toml_path)) == 0
 
     assert captured["extra_vars"] == {}
+
+
+def test_provisioning_rejects_a_snippet_link_without_a_target(
+    tmp_path, monkeypatch, capsys
+):
+    """Taken for no snippet, it would take the lines out of the vhost."""
+    toml_path, _config, captured = prepare_provisioning(monkeypatch, tmp_path)
+    (tmp_path / "depp" / "vhost.snippet.conf").symlink_to("../gone.conf")
+
+    assert cli.run_provisioning(provision_args(toml_path)) == cli.EXIT_ERROR
+
+    assert captured == {}
+    assert "vhost.snippet.conf" in capsys.readouterr().err
 
 
 def test_provisioning_rejects_snippet_opening_a_vhost(tmp_path, monkeypatch, capsys):
@@ -158,7 +167,7 @@ def test_provisioning_names_a_proxypass_without_a_limit(tmp_path, monkeypatch, c
 
     assert cli.run_provisioning(provision_args(toml_path)) == 0
 
-    assert "vhost_extra_src" in captured["extra_vars"]
+    assert "vhost_snippet" in captured["extra_vars"]
     err = capsys.readouterr().err
     assert "'ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket'" in err
     assert "max=5 acquire=100" in err

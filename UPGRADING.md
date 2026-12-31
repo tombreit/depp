@@ -7,7 +7,7 @@ not listed here keeps working unchanged; the commit history has the rest.
 
 ### Breaking
 
-- **The config dir.** depp reads `kube.yaml`, `.env` and `vhost.conf` from
+- **The config dir.** depp reads `kube.yaml`, `.env` and `vhost.snippet.conf` from
   the directory of `depp.toml`, wherever it is. `[app] project_root` is
   required and must name another directory than the config dir (it defaulted
   to `..` for a `depp.toml` in `deploy/`). Per layout:
@@ -23,7 +23,8 @@ not listed here keeps working unchanged; the commit history has the rest.
   - Several configs side by side (`deploy/staging.toml`,
     `deploy/production.toml`): the file is always named `depp.toml`, one
     config dir per instance, e.g. `depp/staging/depp.toml` with
-    `project_root = "../.."`, each with its own `kube.yaml` and `.env`.
+    `project_root = "../.."`, each with its own `kube.yaml`, `.env` and
+    `vhost.snippet.conf`.
 
   depp stops with an error that names the move while `project_root` is
   missing or the config dir, and while `kube.yaml` or `vhost.conf` is still
@@ -60,8 +61,15 @@ not listed here keeps working unchanged; the commit history has the rest.
   running pod is not affected.
 - `[host] caddy_host_port`, deprecated since 26.9.12, is gone: rename it to
   `loopback_port`.
-- The generated Apache vhost's comments no longer name `deploy/vhost.conf`:
-  the next `depp provision` rewrites the file. No directive changes.
+- **`vhost.conf` is now `vhost.snippet.conf`**, as it holds lines for depp's vhost and
+  not a whole one. Install the new depp first, then rename it:
+  `git mv depp/vhost.conf depp/vhost.snippet.conf`. Until then every command stops
+  with an error. An older depp does not know the new name: its `depp provision` would
+  take the lines, such as access rules, out of the vhost.
+- **One Apache file per site.** The next `depp provision` writes the project's
+  `vhost.snippet.conf` into `/etc/apache2/sites-available/<fqdn>.conf` itself and removes
+  the separate copy, `/etc/apache2/depp/<fqdn>.vhost.conf`. The directory goes with
+  the last of these copies, once every site on the host is provisioned again.
 - **The pod's network.** The pod gets an IPv4 address of its own,
   `10.0.2.15`, and no IPv6 (`podman kube play --network pasta:…` in the
   generated unit), instead of joining podman's default kube network.
@@ -81,10 +89,29 @@ not listed here keeps working unchanged; the commit history has the rest.
 - **A limit on requests at a time.** From the next `depp provision` on, Apache
   passes 15 requests at a time per process to an app, about 90 with Debian's
   settings; it answers more with the 503 page. An app with many long or slow
-  requests raises it in `vhost.conf` (README, "Limits"). That page now says "Back in
+  requests raises it in `vhost.snippet.conf` (README, "Limits"). That page now says "Back in
   a moment" instead of "Deployment in progress".
-- **Every `ProxyPass` in your `vhost.conf` needs a limit of its own.** Add `max` and
-  `acquire` to each of them before the next `depp provision`:
+- **Only depp writes `ProxyPass /`.** `depp provision` and `depp doctor` refuse one in
+  your `vhost.snippet.conf`. Set its parameters instead:
+
+  ```apache
+  # before
+  ProxyPass / ${DEPP_BACKEND}/ max=5 acquire=200 timeout=15
+  # after
+  Define DEPP_PROXY_PARAMS "max=5 acquire=200 timeout=15"
+  ```
+
+  Change the file after you have installed the new depp: an older one ignores the
+  variable. A `ProxyPass /` to another address, such as a `balancer://`, is refused
+  too: depp sends `/` to the pod, and only other paths may go elsewhere.
+- **The vhost logs less and keeps the app's ETags.** `LogLevel` is `warn` instead of
+  `info`, and `DeflateAlterETag NoChange` lets browsers reuse a compressed file that
+  has not changed. Your `vhost.snippet.conf` no longer needs these lines; for the old
+  behaviour, set `LogLevel info ssl:warn` and `DeflateAlterETag AddSuffix` there.
+- `${DEPP_FQDN}`, `${DEPP_APP}`, `${DEPP_USER}` and `${DEPP_LOOPBACK_PORT}` are gone:
+  write the value itself into `vhost.snippet.conf`. depp refuses one that is still there.
+- **Every other `ProxyPass` in your `vhost.snippet.conf` needs a limit of its own.** Add `max`
+  and `acquire` to each of them before the next `depp provision`:
 
   ```apache
   # before
@@ -94,8 +121,7 @@ not listed here keeps working unchanged; the commit history has the rest.
   ```
 
   A line without them still works, but its path can take all of Apache's threads
-  from the other sites on the host, and one to `${DEPP_BACKEND}/` itself also lifts
-  the new limit of the whole site. `depp provision` and `depp doctor` warn about
+  from the other sites on the host. `depp provision` and `depp doctor` warn about
   each such line. A line that ends in `!` stays as it is.
 - **Nightly image updates.** From the next `depp deploy` on, Podman looks for newer
   images of these containers in `kube.yaml` every night, and restarts the pod when it
@@ -121,7 +147,7 @@ not listed here keeps working unchanged; the commit history has the rest.
   anything that parses depp's console output; exit statuses and the
   journal's fields are unchanged.
 
-- `depp provision` puts the previous Apache vhost, snippet and site link back
+- `depp provision` puts the previous Apache vhost and site link back
   when `apachectl configtest` rejects the new ones. Before, they stayed on
   disk, and the next Apache restart failed for every site on the host. A host
   left that way by an earlier depp heals on the next successful provision.
@@ -239,9 +265,16 @@ not listed here keeps working unchanged; the commit history has the rest.
   Before, the new site showed the other one's app.
 - `depp provision` refuses a `[host] user` that exists already and that depp
   did not create for this site. Before, it took the account over: locked its
-  password, changed its home and authorized the depp key. Two sites sharing one
-  `[host] user` are refused as well, as is a site whose fqdn changed; the error
-  names the `usermod` command that hands an account over on purpose.
+  password, changed its home and authorized the depp key. A site whose fqdn changed
+  is refused as well; the error names the `usermod` command that hands an account
+  over on purpose.
+- Two sites can no longer share one `[host] user`: `depp provision` accepts only the
+  one that was provisioned last. The pod and the volumes of the other are in the
+  shared user's home, so move them: `depp backup`, then
+  `depp exec --host -- systemctl --user disable --now <app>`, name another
+  `[host] user`, then `depp provision`, `depp deploy` and `depp restore`. Move a
+  database as a dump (README, `depp backup`): `depp restore` only adds files, which
+  would mix the old database with the new empty one.
 - The health check also accepts 204, 303, 307 and 308. If your `health_path` answers
   with one of these, the deploy no longer fails.
 - `depp deploy` and `depp rollback` now stop the running pod before they put the new

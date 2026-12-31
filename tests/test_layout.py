@@ -27,7 +27,7 @@ def test_in_project_config_dir_builds_the_parent(tmp_path):
     assert config.config_dir == (project / "depp").resolve()
     assert config.kube_manifest == config.config_dir / "kube.yaml"
     assert config.env_file == config.config_dir / ".env"
-    assert config.vhost_snippet == config.config_dir / "vhost.conf"
+    assert config.vhost_snippet == config.config_dir / "vhost.snippet.conf"
 
 
 @pytest.mark.parametrize(
@@ -66,24 +66,41 @@ def test_files_left_in_project_deploy_dir_name_the_move(tmp_path):
     (project / "deploy" / "kube.yaml").write_text("")
     (tmp_path / "cfg").mkdir()
 
-    with pytest.raises(ValueError, match="Move kube.yaml, .env and vhost.conf there"):
+    with pytest.raises(ValueError, match="Move kube.yaml, .env and vhost.conf "):
         DeppConfig.from_mapping(
             tmp_path / "cfg" / "depp.toml", base_mapping(project_root=str(project))
         )
 
 
-def test_vhost_conf_left_in_project_deploy_dir_names_the_move(tmp_path):
+@pytest.mark.parametrize("name", ["vhost.conf", "vhost.snippet.conf"])
+def test_a_snippet_left_in_project_deploy_dir_names_the_move(tmp_path, name):
     """Moving only kube.yaml would make the next provision drop the snippet."""
     project = tmp_path / "project"
     (project / "deploy").mkdir(parents=True)
-    (project / "deploy" / "vhost.conf").write_text("")
+    (project / "deploy" / name).write_text("")
     (project / "depp").mkdir()
     (project / "depp" / "kube.yaml").write_text("")
 
-    with pytest.raises(ValueError, match="^vhost.conf must sit next to depp.toml"):
+    with pytest.raises(ValueError, match=f"^{name} must sit next to depp.toml"):
         DeppConfig.from_mapping(
             project / "depp" / "depp.toml", base_mapping(project_root="..")
         )
+
+
+def test_a_vhost_conf_in_the_config_dir_names_the_new_name(tmp_path):
+    """Ignored, it would take its lines, such as access rules, out of the vhost."""
+    config_dir = tmp_path / "depp"
+    config_dir.mkdir()
+    # Also a link whose target got the new name already.
+    (config_dir / "vhost.conf").symlink_to("../vhost.conf")
+
+    with pytest.raises(ValueError, match="is now named vhost.snippet.conf: rename"):
+        DeppConfig.from_mapping(
+            config_dir / "depp.toml", base_mapping(project_root="..")
+        )
+
+    (config_dir / "vhost.conf").rename(config_dir / "vhost.snippet.conf")
+    DeppConfig.from_mapping(config_dir / "depp.toml", base_mapping(project_root=".."))
 
 
 def test_a_symlinked_toml_keeps_its_config_dir(tmp_path):

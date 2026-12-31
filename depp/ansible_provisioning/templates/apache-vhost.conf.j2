@@ -1,16 +1,15 @@
-# Managed by depp (https://github.com/tombreit/depp): rewritten on every
-# `depp provision`. Project-specific directives belong in the project's
-# vhost.conf, which depp installs to
-# {{ apache_extra_conf_path }} and includes below.
-Define DEPP_FQDN {{ inventory_hostname }}
-Define DEPP_APP {{ app_name }}
-Define DEPP_USER {{ deploy_user_name }}
-Define DEPP_LOOPBACK_PORT {{ host_loopback_port }}
-Define DEPP_BACKEND http://127.0.0.1:{{ host_loopback_port }}
+# Managed by depp (https://github.com/tombreit/depp) and rewritten by every
+# `depp provision`: change the project's vhost.snippet.conf instead.
 
+# The app's address, and the limits for requests to it:
+#   max      requests at a time per Apache process; the rest stays free for other sites
+#   acquire  milliseconds a further request waits before it gets the 503 page
+# The last ProxyPass below uses both, and the project's vhost.snippet.conf may use them too.
+Define DEPP_BACKEND http://127.0.0.1:{{ host_loopback_port }}
+Define DEPP_PROXY_PARAMS "max=15 acquire=100"
+
+# The certificate, managed by mod_md
 <MDomainSet {{ inventory_hostname }}>
-    # mod_md: Automated certificate management via ACME
-    # ACME settings are provided via depp.toml [acme]
     MDCertificateAuthority {{ acme_certificate_authority }}
     MDRequireHttps temporary
     MDCertificateAgreement accepted
@@ -18,32 +17,24 @@ Define DEPP_BACKEND http://127.0.0.1:{{ host_loopback_port }}
 {% if acme_external_account_binding %}
     MDExternalAccountBinding {{ acme_external_account_binding }}
 {% endif %}
-    # mod_md's default key, pinned against a host-wide MDPrivateKeys:
-    # `depp provision` finds the certificate by this key's file name.
+    # `depp provision` waits for the file of an RSA certificate
     MDPrivateKeys RSA 2048
-    # Only the fqdn above is a member of this managed certificate. mod_md
-    # defaults to MDMembers auto, which would pull every ServerAlias of the
-    # matching vhosts into the cert — but aliases are typically pointed at an
-    # upstream proxy that terminates their TLS itself, so their DNS does NOT
-    # resolve here. ACME validation for such a name fails and can break renewal
-    # for the fqdn that does work. Keep this manual.
+    # Only for the name above: a ServerAlias may point to another server, and one name
+    # that cannot be verified makes the renewal fail for all
     MDMembers manual
 </MDomainSet>
 
-
+# HTTP: redirects to HTTPS
 <VirtualHost *:80>
     ServerName {{ inventory_hostname }}
 {% for alias in server_aliases | default([]) %}
     ServerAlias {{ alias }}
 {% endfor %}
 
+    # Refuse requests for any other name
     StrictHostCheck On
 
-    # Redirect all plain HTTP to HTTPS, preserving the requested hostname so an
-    # alias is not bounced onto the fqdn (which would defeat the point of
-    # serving it under a friendlier public name).
-    # ACME http-01 challenges must stay reachable over plain HTTP, or mod_md
-    # cannot answer them and certificate renewal fails.
+    # Keep the name that the visitor used. Requests that verify the certificate stay on HTTP
     RewriteEngine On
     RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
     RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=302,L]
@@ -52,87 +43,63 @@ Define DEPP_BACKEND http://127.0.0.1:{{ host_loopback_port }}
     CustomLog ${APACHE_LOG_DIR}/{{ inventory_hostname }}_access.log combined
 </VirtualHost>
 
+# HTTPS: the site
 <VirtualHost *:443>
     ServerName {{ inventory_hostname }}
 {% for alias in server_aliases | default([]) %}
     ServerAlias {{ alias }}
 {% endfor %}
 
-    # HTTP/2 for clients
     Protocols h2 http/1.1
 
-    # Deny requests to bare IP addresses
-    # https://httpd.apache.org/docs/current/mod/core.html#stricthostcheck
-    # By setting StrictHostCheck to ON, the server will return an HTTP 400 error
-    # if the requested hostname hasn't been explicitly listed by either
-    # ServerName or ServerAlias in the virtual host that best matches the
-    # details of the incoming connection.
+    # Refuse requests for any other name, such as the bare IP address
     StrictHostCheck On
 
-    # SSL managed by mod_md
     SSLEngine On
 
+    # Forward only to the app, with the host name that the visitor used
     ProxyRequests Off
     ProxyPreserveHost On
+    ProxyVia Off
 
-    # During a deploy the pod is briefly down (single-pod model: stop-then-start),
-    # so the backend is unreachable and mod_proxy returns 503, as it does when the
-    # app has too many requests at a time. Serve a clean "back in a moment" page
-    # with Retry-After instead of the raw proxy error. The page is served locally,
-    # so it must be excluded from the proxy.
+    # The app restarts or has too many requests: show depp's "Back in a moment" page
     ProxyPass /__depp_maintenance.html !
     Alias /__depp_maintenance.html /var/www/depp/maintenance.html
     <Directory "/var/www/depp">
         Require all granted
     </Directory>
     ErrorDocument 503 /__depp_maintenance.html
-    # Tell clients/monitors this is a short, retryable state (not a real outage).
     Header always set Retry-After "5" "expr=%{REQUEST_STATUS} == 503"
 
-    # Forward the original scheme so the app sees HTTPS behind the proxy.
+    # Apache talks plain HTTP to the app: tell it that the visitor uses HTTPS
     RequestHeader set X-Forwarded-Proto "https"
 
-    # Collapse X-Forwarded-Host to a single value. mod_proxy *merges* this
-    # header with the incoming Host rather than replacing it, so when something
-    # upstream already set it (a second reverse proxy in front of this host)
-    # the backend receives "example.org, example.org". Frameworks that trust
-    # the header verbatim — e.g. Django with USE_X_FORWARDED_HOST — then reject
-    # the request as an invalid host. Dropping it here makes mod_proxy emit
-    # exactly one value, taken from the Host we received. That is correct
-    # because ProxyPreserveHost is On above and any upstream proxy is required
-    # to preserve Host as well (see "Serving additional hostnames" in README).
-    # X-Forwarded-For is deliberately left alone: accumulating is correct there.
+    # Apache adds the host name to this header. Without the reset, the app gets it twice
+    # when there is another proxy in front
     RequestHeader unset X-Forwarded-Host
 
-    ProxyVia Off
+    # Keep the app's ETags when Apache compresses a file. Changed ones make browsers load
+    # the same file again
+    <IfModule mod_deflate.c>
+        DeflateAlterETag NoChange
+    </IfModule>
 
-    LogLevel info ssl:warn
+    # Not info: it logs every stalled request, and a flood of them could fill the disk
+    LogLevel warn
     ErrorLog ${APACHE_LOG_DIR}/{{ inventory_hostname }}_error.log
     CustomLog ${APACHE_LOG_DIR}/{{ inventory_hostname }}_access.log combined
-{% if vhost_extra_src is defined %}
 
-    # Project directives from the project's vhost.conf, installed verbatim by depp.
-    # Placed after depp's defaults (a restated directive such as LogLevel,
-    # Protocols or a RequestHeader wins) and before the catch-all ProxyPass
-    # (a more specific ProxyPass here takes precedence).
-    Include {{ apache_extra_conf_path }}
+{% if vhost_snippet is defined %}
+    # --- from the project's vhost.snippet.conf ---
+{{ vhost_snippet }}
+    # --- end of the project's vhost.snippet.conf ---
+
 {% endif %}
-
-    # Plain HTTP to the pod's published loopback port — no TLS needed on
-    # localhost. 127.0.0.1 forces IPv4 (Apache resolves "localhost" to [::1]).
-    # Last on purpose: ProxyPass directives match in order, so the maintenance
-    # exclusion above and any project ProxyPass must come before this one.
-    # max: requests to the app at a time, per Apache process, of its 25 threads.
-    # Without it, an app that hangs or is flooded takes them all, and every site on
-    # the host stops answering. Further requests wait 100 ms, then get the 503 page:
-    # a shorter wait refuses parts of an ordinary page, which HTTP/2 sends to one
-    # process, and a longer one holds up the threads of the other sites.
-    ProxyPass / "http://127.0.0.1:{{ host_loopback_port }}/" max=15 acquire=100
-    ProxyPassReverse / "http://127.0.0.1:{{ host_loopback_port }}/"
+    # Everything else goes to the app. Must be last: Apache uses the first ProxyPass that matches
+    ProxyPass / ${DEPP_BACKEND}/ ${DEPP_PROXY_PARAMS}
+    ProxyPassReverse / ${DEPP_BACKEND}/
 </VirtualHost>
 
+# A Define holds for the whole server: remove both, so that they do not reach other sites
+UnDefine DEPP_PROXY_PARAMS
 UnDefine DEPP_BACKEND
-UnDefine DEPP_LOOPBACK_PORT
-UnDefine DEPP_USER
-UnDefine DEPP_APP
-UnDefine DEPP_FQDN

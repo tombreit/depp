@@ -167,7 +167,6 @@ def test_build_provisioning_inventory_defaults_to_staging_ca():
     assert host_vars["acme_certificate_authority"] == DEFAULT_ACME_CERTIFICATE_AUTHORITY
     assert host_vars["acme_contact_email"] == "ops@example.com"
     assert host_vars["host_loopback_port"] == 8300
-    assert host_vars["app_name"] == "myapp"
 
 
 def test_build_provisioning_inventory_supports_local_connection():

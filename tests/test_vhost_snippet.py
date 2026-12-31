@@ -1,11 +1,11 @@
-"""Tests for vhost.conf validation (depp/vhost.py)."""
+"""Tests for vhost.snippet.conf validation (depp/vhost.py)."""
 
 import pytest
 
 from depp.vhost import (
     VhostSnippetError,
+    read_vhost_snippet,
     unlimited_proxy_passes,
-    validate_vhost_snippet,
 )
 
 GOOD = """\
@@ -18,18 +18,18 @@ ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket
 
 
 def test_plain_snippet_is_accepted(tmp_path):
-    snippet = tmp_path / "vhost.conf"
+    snippet = tmp_path / "vhost.snippet.conf"
     snippet.write_text(GOOD)
 
-    validate_vhost_snippet(snippet)
+    assert read_vhost_snippet(snippet) == GOOD
 
 
 def test_comments_mentioning_a_vhost_are_fine(tmp_path):
     """Apache ignores comment lines, so the validator must too."""
-    snippet = tmp_path / "vhost.conf"
+    snippet = tmp_path / "vhost.snippet.conf"
     snippet.write_text("# spliced into <VirtualHost *:443> by depp\n" + GOOD)
 
-    validate_vhost_snippet(snippet)
+    read_vhost_snippet(snippet)
 
 
 @pytest.mark.parametrize(
@@ -41,47 +41,56 @@ def test_comments_mentioning_a_vhost_are_fine(tmp_path):
         ("Protocols h2\n</virtualhost>\n", "VirtualHost"),
         ("< MDomainSet x>\n", "MDomainSet"),
         ("Header set X-Test ok\0\n", "NUL"),
+        # Apache would only warn, and use the text as it stands there.
+        ("Header set X-App ${DEPP_APP}\n", "names DEPP_APP, .* only DEPP_BACKEND"),
+        ('Define DEPP_PROXY_PARAM "max=5"\n', "names DEPP_PROXY_PARAM,"),
+        ('ProxyPass "/" "${DEPP_BACKEND}/" max=5\n', "Define DEPP_PROXY_PARAMS"),
+        ("  proxypass / http://127.0.0.1:8100/\n", "Define DEPP_PROXY_PARAMS"),
+        ("ProxyPass / balancer://app/\n", "depp itself sends / to the pod"),
+        # depp's own ProxyPass uses it, after the project's lines.
+        ("Define DEPP_BACKEND http://127.0.0.1:9000\n", "sets DEPP_BACKEND"),
+        ("UnDefine DEPP_BACKEND\n", "sets DEPP_BACKEND"),
     ],
 )
 def test_bad_snippets_are_rejected(tmp_path, contents, message):
-    snippet = tmp_path / "vhost.conf"
+    snippet = tmp_path / "vhost.snippet.conf"
     snippet.write_text(contents)
 
     with pytest.raises(VhostSnippetError, match=message):
-        validate_vhost_snippet(snippet)
+        read_vhost_snippet(snippet)
 
 
 def test_non_utf8_snippet_is_rejected(tmp_path):
-    snippet = tmp_path / "vhost.conf"
+    snippet = tmp_path / "vhost.snippet.conf"
     snippet.write_bytes(b"Header set X-Test \xff\n")
 
     with pytest.raises(VhostSnippetError, match="UTF-8"):
-        validate_vhost_snippet(snippet)
+        read_vhost_snippet(snippet)
 
 
 def test_directory_and_missing_file_are_rejected(tmp_path):
     with pytest.raises(VhostSnippetError, match="regular file"):
-        validate_vhost_snippet(tmp_path)
+        read_vhost_snippet(tmp_path)
     with pytest.raises(VhostSnippetError, match="regular file"):
-        validate_vhost_snippet(tmp_path / "missing.conf")
+        read_vhost_snippet(tmp_path / "missing.conf")
 
 
 @pytest.mark.parametrize(
     "line",
     [
         "ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket",
-        "  proxypass / ${DEPP_BACKEND}/",
+        "  proxypass /api ${DEPP_BACKEND}/api",
         "ProxyPassMatch ^/api/ ${DEPP_BACKEND}",
-        "ProxyPass / ${DEPP_BACKEND}/ smax=5 acquire=100",
-        "ProxyPass / ${DEPP_BACKEND}/ max=5",
-        "ProxyPass / ${DEPP_BACKEND}/ acquire=100",
+        "ProxyPass /api ${DEPP_BACKEND}/api smax=5 acquire=100",
+        "ProxyPass /api ${DEPP_BACKEND}/api max=5",
+        "ProxyPass /api ${DEPP_BACKEND}/api acquire=100",
+        'Define DEPP_PROXY_PARAMS "max=5"',
     ],
 )
-def test_a_proxypass_without_a_limit_is_named(tmp_path, line):
-    snippet = tmp_path / "vhost.conf"
-    snippet.write_text(f"Protocols h2\n{line}\nLogLevel warn\n")
+def test_a_proxypass_without_a_limit_is_named(line):
+    text = f"Protocols h2\n{line}\nLogLevel warn\n"
 
-    assert unlimited_proxy_passes(snippet) == [line.strip()]
+    assert unlimited_proxy_passes(text) == [line.strip()]
 
 
 @pytest.mark.parametrize(
@@ -90,13 +99,11 @@ def test_a_proxypass_without_a_limit_is_named(tmp_path, line):
         "ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket max=5 acquire=100",
         "ProxyPass /ws ${DEPP_BACKEND}/ws \\\n    max=5 acquire=100",
         "ProxyPass /static !",
-        "ProxyPass / balancer://app/",
-        "# ProxyPass / ${DEPP_BACKEND}/",
+        "ProxyPass /api balancer://app/",
+        "# ProxyPass /api ${DEPP_BACKEND}/api",
+        'Define DEPP_PROXY_PARAMS "max=5 acquire=100"',
         "ProxyPassReverse / ${DEPP_BACKEND}/",
     ],
 )
-def test_a_proxypass_with_a_limit_or_without_a_backend_is_fine(tmp_path, line):
-    snippet = tmp_path / "vhost.conf"
-    snippet.write_text(f"{line}\n")
-
-    assert unlimited_proxy_passes(snippet) == []
+def test_a_proxypass_with_a_limit_or_without_a_backend_is_fine(line):
+    assert unlimited_proxy_passes(f"{line}\n") == []
