@@ -469,8 +469,9 @@ check runs from the host through the loopback port and does not require
 10. Reloads systemd and restarts the pod
 11. Polls the app over HTTP until it serves, then reports success (see
     [Deployment downtime](#deployment-downtime))
-12. Records the release on the host and removes unused images, except those
-    of the five newest releases (see [Releases](#releases))
+12. Records the release on the host and prunes unused images from the app's
+    earlier deploys, except those of the five newest releases (see
+    [Releases](#releases))
 13. Enables Podman's nightly update when `kube.yaml` opts a container in (see
     [Updating base and sidecar images](#updating-base-and-sidecar-images))
 
@@ -547,7 +548,9 @@ their images; it removes older release directories and every other tag of the
 app's image, such as that of a deploy that never passed its health check. The
 image is built with the label
 `depp.app=<app name>`, which is how the image prune after a deploy tells
-retained release images from images nothing uses.
+retained release images from images nothing uses. The prune covers only the
+account of this app, but there it also takes an unused image that you pulled or
+built by hand.
 
 `~/config/<app>/history.log` gets one line per release, and one per deploy that
 failed its health check, and is never pruned: when, what, by whom and with

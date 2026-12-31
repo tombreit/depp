@@ -333,10 +333,12 @@
             state: started
           when: auto_update
 
-        # Every unused image goes except depp's own, which carry the depp.app
-        # label: the retained releases are what `depp rollback` switches to.
+        # The account is this app's alone, so an unused image in it comes from an
+        # earlier deploy, such as an outdated Caddy, or was put there by hand.
+        # depp's own images carry the depp.app label and stay: the retained releases
+        # are what `depp rollback` switches to.
         # Not with --connection local: there, the images are the operator's own.
-        - name: Prune unused images other than retained releases
+        - name: "Prune unused images from earlier deploys of {{ app_name }}"
           containers.podman.podman_prune:
             image: true
             image_filters:
@@ -348,7 +350,7 @@
 
         # Label or not, an image without a tag belongs to no release: every
         # retained one has its own.
-        - name: Prune images without a tag
+        - name: "Prune untagged images from earlier deploys of {{ app_name }}"
           containers.podman.podman_prune:
             image: true
           when:

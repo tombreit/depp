@@ -120,7 +120,7 @@
 
     # Clean-up must not fail a release that already serves; a tag that cannot
     # go now is tried again after the next release.
-    - name: Remove image tags no kept release uses
+    - name: Prune images of older and failed releases
       containers.podman.podman_image:
         name: "{{ image_repo }}{{ item }}"
         state: absent
