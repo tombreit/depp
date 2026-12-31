@@ -45,7 +45,7 @@ involved: the image is transferred directly.
   `example.com` and `192.0.2.x` (RFC 2606, RFC 5737).
 - A new command, or one that starts or stops asking for confirmation, also
   changes `skills/depp/SKILL.md`: it tells agents what to ask their user first.
-- Run `tox` before finishing. It runs `pytest`, `ruff check .`,
+- Run `tox` in the merge review. It runs `pytest`, `ruff check .`,
   `ruff format --check .` and `ansible-lint` on each supported Python. See
   the Development section of the README for setup.
 
@@ -67,23 +67,24 @@ review, implement, drop the plan.
 - **By hand and in CI/CD.** Every change works interactively and unattended:
   `-y`, a meaningful exit status, no prompts, secrets from env or files, no
   reliance on a persistent `$HOME`.
-- **Commits.** Small, grouped by purpose, one-line messages that say why.
-  Tests, README and UPGRADING.md go in the commit of the change.
+- **Commits.** Grouped by purpose, with a message that says why: preferably one
+  line, with a body where one line is not enough. Tests, README and UPGRADING.md
+  go in the commit of the change.
 - **Merge review.** Before merging: `/code-review` on `main...<branch>`,
   `tox` green, README and UPGRADING.md updated, no open plan items. Fix what
-  the review finds on the branch.
+  the review finds on the branch. All tests have to pass here, not on every
+  commit.
 - **Drop the plan.** Leftovers worth keeping (open items, decisions with
   their why, pitfalls, ideas) move to `PLANS/backlog.md`; the last commit
   deletes the plan file. Git history keeps it; shipped behaviour is
   documented in README, AGENTS.md and UPGRADING.md.
-- **Tidy the commits.** Then read `git log main..<branch>` like someone who was
-  not there, and squash what only shows the way: a review fix goes into the
-  commit it corrects, a second attempt replaces the first. It is still one
-  commit per purpose, not one per branch, and each passes the tests. The plan
-  stays, in its final form, as the first commit, and its removal as the last.
-  Build the new commits on a branch `<slug>-tidy` and compare: `git diff <slug>
-  <slug>-tidy` prints nothing. Never rewrite pushed commits. A history that is
-  clear already stays as it is.
+- **Tidy the commits.** Commits can be squashed before the merge, so that someone
+  who was not there can follow `git log main..<branch>`: a review fix goes into the
+  commit it corrects, a second attempt replaces the first, and a whole change can
+  become one commit. Ask the maintainer how far to go. The plan stays, in its final
+  form, as the first commit, and its removal as the last. Build the new commits on a
+  branch `<slug>-tidy` and compare: `git diff <slug> <slug>-tidy` prints nothing, so
+  the tests need no second run. Never rewrite pushed commits.
 - **Skills.** `/code-review` for the merge review, `/simplify` to check that
   a change is lean, `/security-review` for changes that touch secrets or
   provisioning.
