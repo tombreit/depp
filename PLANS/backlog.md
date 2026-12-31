@@ -39,9 +39,13 @@ the plan that follows up.
 - [ ] **Provision again** on a host set up by an earlier depp: the account and
   port checks let every existing site pass.
 - [ ] **Provision** with `ANSIBLE_PIPELINING` and `become`; then with a
-  broken `vhost.conf`: the run fails with Apache's error, and the host's
-  vhost, snippet and site link are unchanged (so far checked in a Debian 13
+  broken `vhost.snippet.conf`: the run fails with Apache's error, and the host's
+  vhost and site link are unchanged (so far checked in a Debian 13
   container only).
+- [ ] **One Apache file**: provision a site that an earlier depp set up with a
+  `vhost.snippet.conf`. `/etc/apache2/depp/<fqdn>.vhost.conf` is gone, and after the last
+  site the directory; `sites-available/<fqdn>.conf` holds its lines, and the reload
+  logs no `AH01146` (so far checked in a Debian 13 container only).
 - [ ] **CI**: the same deploy from a CI job (no TTY, fresh `$HOME`,
   `DEPP_SSH_KEY`, `DEPP_ACTOR`): plain output, CI actor in `history.log`.
 - [ ] **Config dir**: deploy `examples/wagtail-postgres` from its `depp/`
@@ -82,7 +86,7 @@ the plan that follows up.
   mod_md's fallback; `error.log` has no `AH10069`. A re-run reports both
   `stat`s `ok`, no wait, no reload. A host stuck since an earlier provision
   serves its staged certificate after one provision, with and without a
-  changed `vhost.conf`. With DNS not pointed, provision exits 0 after two
+  changed `vhost.snippet.conf`. With DNS not pointed, provision exits 0 after two
   minutes with the notice, and a re-run once DNS is in place gets the
   certificate (mod_md's backoff reset by the reload). While a first
   certificate waits, it is `staging/<fqdn>/pubcert.pem` and `domains/<fqdn>/`
@@ -120,6 +124,11 @@ the plan that follows up.
 
 ## Ideas
 
+- **Remove the clean-up of the second Apache file and its directory**
+  (`apache_old_snippet_path` and the `rmdir` after it in `provision.yml`), a release
+  or two after the one that brought it.
+- **WebSockets without a `vhost.snippet.conf`**: `upgrade=websocket` among depp's own
+  `DEPP_PROXY_PARAMS`. Each open one takes one of the 15 requests, so measure first.
 - **Notice a broken app after a nightly image update.** Podman goes back to the
   old image only when the unit fails to start, and `podman kube play` returns
   once the containers run. With a `livenessProbe` and the Pod annotation
@@ -222,7 +231,7 @@ the plan that follows up.
 | Extra vars go through `-e @file` | JSON on the command line cannot carry the tag; in the inventory they would lose against the play vars that hold their defaults | 2026-12-28 |
 | A running release that failed its health check is named in a marker file (`failed-release`), not recorded as a release | Recorded, the next automatic rollback would put the broken one back. The name keeps `depp rollback` from choosing it again | 2026-12-28 |
 | The image ID is part of the release name | A commit does not identify an image: base image, build args and cache differ. Tag, retention and rollback rules work unchanged | 2026-12-28 |
-| depp builds with its own ignore file: the project's plus the `.env` and `backups/` next to every `depp.toml` and below `depp/` | A warning is missed in CI; `vhost.conf` or a `Caddyfile` next to them may be wanted in the build. Patterns such as `/*/backups` would hit an app's own package of that name | 2026-12-28 |
+| depp builds with its own ignore file: the project's plus the `.env` and `backups/` next to every `depp.toml` and below `depp/` | A warning is missed in CI; `vhost.snippet.conf` or a `Caddyfile` next to them may be wanted in the build. Patterns such as `/*/backups` would hit an app's own package of that name | 2026-12-28 |
 | The build and the transfer use the tag `build-<commit>` | The tag moves on the host before the health gate, so no release may go by it | 2026-12-28 |
 | `provision` knows its accounts by their comment (`Deployment user for <fqdn>`) | Written since the first release, so existing sites pass, and an administrator can set it to hand an account over | 2026-12-28 |
 | `depp deploy` enables `podman-auto-update.timer` when there is a container to update, and never disables it | A warning would leave a step to forget on every host. Without such a container the timer updates nothing | 2026-12-28 |
@@ -238,7 +247,7 @@ the plan that follows up.
 | No CPU limit by default, no process limit | The kernel shares the CPU equally between users, a cap only wastes idle time; Debian caps a user's processes at 33% | 2026-12-28 |
 | depp does not block `crontab` for an app's user, although Debian runs cron jobs in cron's own unit, outside the limits | The maintainer's choice. Only an attacker who has already broken out of the container gains from the gap, and README names it | 2026-12-29 |
 | Limits are applied on every provision, not by a handler | A run that breaks off after writing the file would leave them unapplied, and the next sees no change | 2026-12-29 |
-| Apache `max=15 acquire=100`, no config key; a project restates `ProxyPass` | Measured with 600 clients on one site: other sites answer within a second. With a wait of 300 ms they hang; with 10 ms, 9 of the 60 requests of one page over HTTP/2 are refused | 2026-12-28 |
+| Apache `max=15 acquire=100`, no config key; a project sets `DEPP_PROXY_PARAMS` | Measured with 600 clients on one site: other sites answer within a second. With a wait of 300 ms they hang; with 10 ms, 9 of the 60 requests of one page over HTTP/2 are refused | 2026-12-28 |
 | SIGTERM stops depp like Ctrl-C, and does not let it finish the deploy | A CI kills the job a few seconds later (GitHub 10), and the secrets would stay after all. The host may be left between two steps; the next deploy puts that right | 2026-12-29 |
 | Every deploy and rollback stops the pod before `kube.yaml` changes, not only after a rename | Under a second of downtime, and no comparison of names. The new file waits as `kube.yaml.new`, so that a missing image or a full disk leaves the running release running | 2026-12-29 |
 | `podman kube down` stops the pod there, not `systemctl stop` | After a start that failed, the unit is `failed`, `stop` does nothing, and some containers still run | 2026-12-29 |
@@ -260,6 +269,13 @@ the plan that follows up.
 | `kube.yaml` is checked by one set of rules, for every command that reads it | A second, softer rule for `logs` or `backup` saves one edit per project, once | 2026-12-30 |
 | No notice when a deploy changes the published port | It would compare the installed unit for good, for one upgrade. UPGRADING.md starts with the case, and `Port:` is in `doctor` and in the deployment summary | 2026-12-30 |
 | `loopback_port` stays a key, neither derived from the user's number nor a `hostPort` in `kube.yaml` | Two apps under `--connection local` would get the same port; a forgotten `hostIP` opens the app to the network, past Apache | 2026-12-30 |
+| One Apache file per site: the project's `vhost.snippet.conf` is written into the vhost, not included | The maintainer's choice: an administrator looks into `sites-available/<fqdn>.conf` and must find every setting there | 2026-12-31 |
+| The project's lines are in `vhost.snippet.conf`; a `vhost.conf` stops every command | The maintainer's choice: the old name read like a whole vhost. Ignored, its access rules would vanish from the site without a word | 2026-12-31 |
+| Only depp writes `ProxyPass /`; a project sets its parameters with `Define DEPP_PROXY_PARAMS` | Of two lines for one address Apache takes the first one's parameters and warns at every reload; without a `max`, the project's lifted the site's limit | 2026-12-31 |
+| Apache's line numbers are not converted to those of the project's `vhost.snippet.conf` | Apache names the directive, as for any vhost; depp says that the number is one of the rejected file | 2026-12-31 |
+| The comment of the account is the only record of a site's user | The `Define DEPP_USER` in the vhost was a second one, and hosts of 0.0.1 needed a third way. Lost: a site that shared its user and then names another is no longer refused; UPGRADING.md says how to move it | 2026-12-31 |
+| No HSTS by default | The maintainer's choice. Browsers keep it for months, also after a site goes back to HTTP | 2026-12-31 |
+| The vhost has one short comment per setting, the same in the template and on the host; longer reasons are in the docstrings of `test_apache_vhost_template.py` | The maintainer's choice: a reviewer reads what the administrator reads. Half of the file was comments for depp's developers | 2026-12-31 |
 
 ## Pitfalls
 
@@ -288,6 +304,11 @@ the plan that follows up.
 - mod_proxy keeps one set of parameters per backend URL, that of the first
   `ProxyPass`; those of a later one are ignored. Its `max` counts per process, and
   HTTP/2 sends a whole page to one process.
+- Apache only warns about an unknown `${VARIABLE}` and uses the text as it stands. A
+  `Define` holds for the whole server, also when it is inside a `<VirtualHost>`:
+  depp ends its vhost with `UnDefine`.
+- `getent passwd` lists an account twice that is local and in LDAP, and Ansible's
+  `getent` then returns a list of lists for it: ask for `service: files`.
 
 - PyYAML takes the last of two equal keys without a word, Podman refuses the file:
   read `kube.yaml` with `_ManifestLoader`, also in tests that patch one.
