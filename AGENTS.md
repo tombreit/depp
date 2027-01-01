@@ -62,6 +62,16 @@ review, implement, drop the plan.
   `PLANS/backlog.md` first; items the plan takes over move into it. Discuss
   the plan before writing code; for an open design question, look at how
   comparable tools (Kamal, flyctl, Compose) solve it and recommend one way.
+- **Upstream docs.** Before you add or refactor something, read the docs of the
+  components it uses, in the version depp runs with; don't go by memory. The plan
+  links the page that a decision rests on.
+  - Ansible: the version installed with depp, not the website or another Ansible
+    on your machine. `.venv/bin/ansible-doc <module>` shows it; the file named in
+    its first line must be inside `.venv`.
+  - Podman, `kube.yaml` and systemd: the man pages of Debian 13,
+    <https://manpages.debian.org/trixie/>, as those on your own machine may be
+    newer. `podman-kube-play(1)` lists the Kubernetes fields that Podman supports.
+  - Apache: <https://httpd.apache.org/docs/2.4/>.
 - **Lean.** The smallest change that does the job, readable and boring; no
   speculative options or config keys. A step that outgrows its budget is
   discussed again, not merged.
