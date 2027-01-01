@@ -116,17 +116,11 @@ the plan that follows up.
   cover the user's cron jobs, see Decisions. Test DNS with it: some clouds serve it
   at the same address.
 
-### Dependencies
-
-- [ ] **Ansible 15.** Ansible 14 ended in December 2026
-  ([Ansible's docs](https://docs.ansible.com/ansible/latest/reference_appendices/release_and_maintenance.html)).
-  15 needs Python 3.13 or newer, so depp loses 3.12.
-
 ### Waiting for others
 
 - [ ] **Hidden DSA warning**: once ansible-core no longer imports DSA from
   `cryptography`, remove `PYTHONWARNINGS` from `runner.py`, with its test and its
-  sentence in the README. ansible-core 2.21.7 still does.
+  sentence in the README. ansible-core 2.22.1 still does.
 
 ## Ideas
 

@@ -9,9 +9,9 @@ readme = "README.md"
 license = "EUPL-1.2"
 license-files = ["LICENSE"]
 dynamic = ["version"]
-# Both ends come from the `ansible` dependency below: Ansible 14 requires >=3.12
-# and crashes on startup on 3.15, though its metadata does not say so.
-requires-python = ">=3.12,<3.15"
+# Both ends come from the `ansible` dependency below: Ansible 15 supports 3.13 to
+# 3.15, though its metadata names no upper end.
+requires-python = ">=3.13,<3.16"
 authors = [
     { name = "Thomas Breitner", email = "mail@thms.de" },
 ]
@@ -22,27 +22,27 @@ classifiers = [
     "Intended Audience :: System Administrators",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: System :: Installation/Setup",
     "Topic :: System :: Systems Administration",
 ]
 dependencies = [
     # The community package includes ansible-core and the curated collections
     # used by depp, avoiding network-dependent Galaxy installs at command time.
-    "ansible==14.7.0",
+    "ansible==15.1.0",
     "argcomplete==3.9.3",
     "pyyaml==6.0.5",
     # What these need. Exact versions, so that a depp version always runs
     # with the same packages. See "Upgrade the dependencies" in the README.
-    "ansible-core==2.21.7",
+    "ansible-core==2.22.1",
     "cffi==2.1.1",
     "cryptography==51.0.1",
     "jinja2==3.1.6",
     "markupsafe==3.0.4",
     "packaging==26.4",
-    "pycparser==3.12",
+    "pycparser==3.13",
     "resolvelib==1.2.1",
 ]
 
@@ -87,7 +87,7 @@ include = ["depp*"]
 testpaths = ["tests"]
 
 [tool.tox]
-env_list = ["3.12", "3.13", "3.14"]
+env_list = ["3.13", "3.14", "3.15"]
 # tox does not install Python itself. Locally, run what is available; CI turns
 # this off, so a job there cannot pass by skipping its only interpreter.
 skip_missing_interpreters = true
@@ -108,7 +108,7 @@ commands = [
 
 [tool.ruff]
 line-length = 88
-target-version = "py312"
+target-version = "py313"
 # The bundled demo project is third-party-shaped Django code, not depp's own.
 extend-exclude = ["examples"]
 

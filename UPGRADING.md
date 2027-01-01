@@ -132,6 +132,11 @@ not listed here keeps working unchanged; the commit history has the rest.
   `io.containers.autoupdate/<container>: disabled`. The deployment summary lists
   what is updated and which public images are not: update those by hand, or opt them
   in (README, "Updating base and sidecar images").
+- **Python 3.13 to 3.15 on the control node.** depp now brings Ansible 15, which no
+  longer runs on Python 3.12. There, an older `pip` only says `No matching distribution
+  found for ansible==15.1.0`. An install with `pipx` stays on the Python it was made
+  with. To change it: `pipx reinstall --python python3.13 depp`. A GitHub Actions job
+  needs `runs-on: ubuntu-26.04`, as `ubuntu-24.04` has Python 3.12.
 - depp now brings the exact versions of its Python packages, Ansible included.
   Before, the day of the install decided. In an environment shared with other
   packages, `pip` may report a conflict or change their versions: install depp with
@@ -209,8 +214,6 @@ not listed here keeps working unchanged; the commit history has the rest.
   declares neither is unaffected. One that already uses `ARG VERSION` or
   `ARG COMMIT` for something else, such as a base image tag, now gets depp's
   value: rename that `ARG`.
-- depp no longer installs on Python 3.15. Ansible 14 crashes on startup there,
-  so use Python 3.12 to 3.14.
 - The rsync transfers (the image on deploy, volumes on backup and restore)
   now verify the host key like every other depp connection. Before, Ansible's
   `synchronize` module ran them with host-key checking switched off, whatever

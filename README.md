@@ -30,7 +30,7 @@ systemd service unit from a bundled template.
 
 ### 1. Install depp
 
-Requires Python 3.12 to 3.14 and Podman.
+Requires Python 3.13 to 3.15 and Podman.
 
 depp is not on PyPI: `pip install depp` installs another project of that name.
 Install it from GitHub with `pipx`:
@@ -1355,7 +1355,7 @@ A GitHub Actions job (secrets go through `env`, never into the script text):
 
 ```yaml
 deploy:
-  runs-on: ubuntu-24.04          # has podman, rsync and pipx
+  runs-on: ubuntu-26.04          # has podman, rsync, pipx and Python 3.14
   concurrency: deploy-myapp
   permissions:
     contents: read
@@ -1418,7 +1418,7 @@ config dir, for example.
 
 ### Local (Control Node)
 
-- Python 3.12 to 3.14
+- Python 3.13 to 3.15
 - Ansible (installed automatically as a Python dependency of depp)
 - Podman
 - Git
@@ -1510,7 +1510,7 @@ file only when that change is intended.
 playbook (`tests/test_playbooks.py`), so a broken playbook, or an Ansible that
 cannot start, fails without a target host.
 
-CI (`.github/workflows/ci.yml`) runs `tox` on Python 3.12, 3.13 and 3.14 on every
+CI (`.github/workflows/ci.yml`) runs `tox` on each supported Python on every
 push and pull request. The versions are listed explicitly because a new Python
 can break Ansible on release day. Adding one means raising `requires-python`,
 `env_list` and the CI matrix together, once the `ansible` dependency supports it.
@@ -1524,7 +1524,7 @@ upgrade them before a release:
 
    ```bash
    python3 -m venv --clear /tmp/depp-versions
-   /tmp/depp-versions/bin/pip install "ansible>=14,<15" argcomplete
+   /tmp/depp-versions/bin/pip install "ansible>=15,<16" argcomplete
    /tmp/depp-versions/bin/pip freeze
    ```
 
