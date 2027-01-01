@@ -15,7 +15,8 @@ involved: the image is transferred directly.
 
 - Target host: Debian 13 Trixie, rootless Podman 5.4+, Apache 2 as the
   host-level reverse proxy.
-- Control node: Python 3.12+, Ansible 14+.
+- Control node: Python 3.12 to 3.14, and the exact package versions in
+  `pyproject.toml`, Ansible included.
 - Deployment runs entirely as a non-privileged user; only provisioning uses
   `become`.
 - The pod is defined by a developer-authored `kube.yaml` in the config dir,

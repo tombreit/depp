@@ -116,6 +116,12 @@ the plan that follows up.
   cover the user's cron jobs, see Decisions. Test DNS with it: some clouds serve it
   at the same address.
 
+### Dependencies
+
+- [ ] **Ansible 15.** Ansible 14 ended in December 2026
+  ([Ansible's docs](https://docs.ansible.com/ansible/latest/reference_appendices/release_and_maintenance.html)).
+  15 needs Python 3.13 or newer, so depp loses 3.12.
+
 ### Waiting for others
 
 - [ ] **Hidden DSA warning**: once ansible-core no longer imports DSA from
@@ -256,7 +262,7 @@ the plan that follows up.
 | No command that removes an app; README has the steps | Rare, and it deletes data: worth reading each step | 2026-12-29 |
 | sudo runs as `env LC_ALL=C sudo`, set in `ANSIBLE_SUDO_EXE` | Ansible knows a missing password only by sudo's English text, and the host may ignore a language sent over ssh. Not `C.UTF-8`: `LANGUAGE` may still translate there. Not `ANSIBLE_BECOME_EXE`: `su` and `doas` read it too, and would run sudo | 2026-12-29 |
 | No count per command for the 100 run logs, no logs in the project | The maintainer's choice (issue #8). The journal and `history.log` keep a line of every deploy anyway | 2026-12-29 |
-| Without `-v`, depp hides one Python warning by its text (DSA is deprecated), not all of them | Nobody can act on this one, and it came with every command; another may matter. No upper bound on `cryptography` instead: it would hold back security updates | 2026-12-29 |
+| Without `-v`, depp hides one Python warning by its text (DSA is deprecated), not all of them | Nobody can act on this one, and it came with every command; another may matter. Not an older `cryptography` instead: it would miss security fixes | 2026-12-29 |
 | `depp docs` prints the README from the package metadata; the skill only points into it | It is installed anyway and fits the version. flyctl's skills follow `main` and may describe another version. A second description goes stale | 2026-12-30 |
 | AI agents ask their user before each command that has `--yes`; depp only says so | The maintainer's choice. depp cannot tell an agent from a CI job; an agent's permission settings can stop it | 2026-12-30 |
 | No `llms.txt`, MCP server, Claude Code plugin or `depp skill install` | depp has no docs site, and few such files are ever read (Ahrefs, 2026). An agent that uses depp has a shell. `gh skill install` installs the skill, at a tag | 2026-12-30 |
@@ -276,6 +282,7 @@ the plan that follows up.
 | The comment of the account is the only record of a site's user | The `Define DEPP_USER` in the vhost was a second one, and hosts of 0.0.1 needed a third way. Lost: a site that shared its user and then names another is no longer refused; UPGRADING.md says how to move it | 2026-12-31 |
 | No HSTS by default | The maintainer's choice. Browsers keep it for months, also after a site goes back to HTTP | 2026-12-31 |
 | The vhost has one short comment per setting, the same in the template and on the host; longer reasons are in the docstrings of `test_apache_vhost_template.py` | The maintainer's choice: a reviewer reads what the administrator reads. Half of the file was comments for depp's developers | 2026-12-31 |
+| `pyproject.toml` names the exact version of every package depp runs with | The maintainer's choice: the same depp must behave the same everywhere; two environments on one machine had Ansible 14.3 and 14.7. The Python Packaging Guide advises against it, for libraries' sake; depp is an application. The price: a security fix needs a new depp. No lock file: `pip` and `pipx` use one only if the user passes it | 2026-12-31 |
 
 ## Pitfalls
 

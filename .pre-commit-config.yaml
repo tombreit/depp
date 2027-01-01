@@ -14,19 +14,16 @@ repos:
         # Check only, like CI. Drop this to let the hook reformat in place.
         args: [--check]
 
-  - repo: https://github.com/ansible/ansible-lint
-    rev: v26.8.0
-    hooks:
-      - id: ansible-lint
-        # Upstream lints on every commit; only run when playbook material changed.
-        always_run: false
-        files: ^(depp/.*\.(ya?ml|j2|cfg)|\.ansible-lint)$
-        # Full `ansible` (not just ansible-core) so the community collections
-        # the playbooks use resolve, matching the runtime dependency.
-        additional_dependencies: ["ansible>=14,<15"]
-
   - repo: local
     hooks:
+      - id: ansible-lint
+        name: ansible-lint
+        # From the activated environment, so that it checks against the Ansible
+        # that depp runs with.
+        entry: ansible-lint
+        language: system
+        pass_filenames: false
+        files: ^(depp/.*\.(ya?ml|j2|cfg)|\.ansible-lint)$
       - id: strip-claude-session-trailer
         name: strip Claude-Session trailer from commit message
         # pre-commit passes the commit message file as the only argument.
@@ -36,8 +33,8 @@ repos:
       - id: pytest
         name: pytest
         # ruff and ansible-lint already ran at commit time. This covers one
-        # Python, the one in .venv; `tox` covers the others.
-        entry: .venv/bin/pytest -q
+        # Python, the one in the activated environment; `tox` covers the others.
+        entry: pytest -q
         language: system
         pass_filenames: false
         always_run: true

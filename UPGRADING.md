@@ -132,6 +132,10 @@ not listed here keeps working unchanged; the commit history has the rest.
   `io.containers.autoupdate/<container>: disabled`. The deployment summary lists
   what is updated and which public images are not: update those by hand, or opt them
   in (README, "Updating base and sidecar images").
+- depp now brings the exact versions of its Python packages, Ansible included.
+  Before, the day of the install decided. In an environment shared with other
+  packages, `pip` may report a conflict or change their versions: install depp with
+  `pipx`, or into an environment of its own (README, "Install depp").
 
 ### Worth knowing
 

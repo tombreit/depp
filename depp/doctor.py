@@ -6,7 +6,7 @@ import platform
 import shutil
 import subprocess
 from dataclasses import dataclass
-from importlib.metadata import PackageNotFoundError, version
+from importlib.metadata import PackageNotFoundError, requires, version
 from pathlib import Path
 
 from depp.ansible_common.runner import ANSIBLE_PLAYBOOK, ansible_env
@@ -16,9 +16,6 @@ from depp.ansible_common.runner import ANSIBLE_PLAYBOOK, ansible_env
 # list. Shared task files live one level deeper and are checked through the
 # playbooks that include them.
 BUNDLED_PLAYBOOKS = sorted(Path(__file__).resolve().parent.glob("ansible_*/*.yml"))
-# A floor, not an exact match: depp uses stable collection APIs, so a newer
-# Ansible major should not make `depp doctor` report a hard failure.
-MINIMUM_ANSIBLE_MAJOR = 14
 # Lines of Ansible's output doctor shows under a failed check.
 OUTPUT_TAIL_LINES = 20
 
@@ -41,20 +38,15 @@ def control_node_checks(*, connection: str) -> list[DoctorCheck]:
     checks = []
     ansible_installed = True
     try:
-        ansible_version = version("ansible")
-        ansible_major = int(ansible_version.split(".", 1)[0])
-        checks.append(
-            DoctorCheck(
-                name="Ansible package",
-                ok=ansible_major >= MINIMUM_ANSIBLE_MAJOR,
-                detail=(
-                    f"{ansible_version} on Python {platform.python_version()}"
-                    if ansible_major >= MINIMUM_ANSIBLE_MAJOR
-                    else f"{ansible_version}; needs {MINIMUM_ANSIBLE_MAJOR}.x or newer"
-                ),
-            )
+        installed = version("ansible")
+        ok = f"ansible=={installed}" in requires("depp")
+        detail = (
+            f"{installed} on Python {platform.python_version()}"
+            if ok
+            else f"{installed} is not the version depp needs: reinstall depp"
         )
-    except (PackageNotFoundError, ValueError):
+        checks.append(DoctorCheck("Ansible package", ok, detail))
+    except PackageNotFoundError:
         ansible_installed = False
         checks.append(DoctorCheck("Ansible package", False, "not installed"))
 

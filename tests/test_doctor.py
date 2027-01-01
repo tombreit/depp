@@ -5,6 +5,8 @@ from argparse import Namespace
 from importlib.metadata import PackageNotFoundError
 from types import SimpleNamespace
 
+import pytest
+
 from depp import cli, doctor
 from depp.ansible_common import runner
 from depp.ansible_common.inventory import DeppConfig
@@ -170,9 +172,20 @@ def test_bundled_playbooks_check_shows_why_ansible_crashed(monkeypatch):
     assert check.output.startswith("Traceback (most recent call last):")
 
 
-def test_ansible_package_check_names_the_python(monkeypatch):
-    monkeypatch.setattr(doctor, "version", lambda _name: "14.0.0")
-    monkeypatch.setattr(doctor.platform, "python_version", lambda: "3.15.0")
+@pytest.mark.parametrize(
+    ("installed", "ok", "detail"),
+    [
+        ("14.7.0", True, "14.7.0 on Python 3.14.0"),
+        ("13.8.0", False, "13.8.0 is not the version depp needs: reinstall depp"),
+    ],
+)
+def test_ansible_package_check_wants_the_exact_version(
+    monkeypatch, installed, ok, detail
+):
+    # pip only warns when another package in the environment changes it.
+    monkeypatch.setattr(doctor, "version", lambda _name: installed)
+    monkeypatch.setattr(doctor, "requires", lambda _name: ["ansible==14.7.0"])
+    monkeypatch.setattr(doctor.platform, "python_version", lambda: "3.14.0")
     monkeypatch.setattr(doctor.shutil, "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(
         doctor.subprocess,
@@ -183,7 +196,7 @@ def test_ansible_package_check_names_the_python(monkeypatch):
     checks = doctor.control_node_checks(connection="local")
 
     package = next(check for check in checks if check.name == "Ansible package")
-    assert package.detail == "14.0.0 on Python 3.15.0"
+    assert (package.ok, package.detail) == (ok, detail)
 
 
 def doctor_args(tmp_path, *, allow_dirty=False):

@@ -33,20 +33,24 @@ systemd service unit from a bundled template.
 Requires Python 3.12 to 3.14 and Podman.
 
 depp is not on PyPI: `pip install depp` installs another project of that name.
-Install directly from GitHub, without cloning. Replace `@v26.9.12` with another
-tag, a branch, or a commit SHA to pin a different version:
+Install it from GitHub with `pipx`:
 
 ```bash
-pip install "git+https://github.com/tombreit/depp.git@v26.9.12"
+pipx install "git+https://github.com/tombreit/depp.git"
 ```
 
-Or from a local clone of this repository:
+or with `pip`, in a virtual environment of its own, as depp brings exact versions
+of its Python packages:
 
 ```bash
-pip install .
-# For editable development installs:
-pip install -e .
+pip install "git+https://github.com/tombreit/depp.git"
 ```
+
+Both install the `main` branch. For a
+[tagged release](https://github.com/tombreit/depp/tags), append `@<tag>` to the
+address.
+
+To work on depp itself, see [Development](#development).
 
 depp depends on the batteries-included Ansible community package, which
 supplies `ansible-core` and the collections used by the bundled playbooks.
@@ -929,10 +933,10 @@ Runs non-mutating deployment-readiness checks:
 
 - validates `depp.toml`, the Containerfile, `depp/kube.yaml`, and `.env`;
 - checks Git HEAD and working-tree state;
-- checks required control-node executables, Ansible 14 or newer (and the
-  Python it runs on), and every collection module used by the bundled
-  playbooks; when Ansible fails, doctor shows its error and the end of its
-  output;
+- checks required control-node executables, Ansible in the version this depp
+  needs (and the Python it runs on), and every collection module used by the
+  bundled playbooks; when Ansible fails, doctor shows its error and the end of
+  its output;
 - connects through the configured connection and host-key policy;
 - verifies target rsync, rootless Podman, and the user systemd manager.
 
@@ -1468,12 +1472,14 @@ Provisioning (as root) additionally writes:
 ```bash
 git clone https://github.com/tombreit/depp.git
 cd depp
-python -m venv .venv && .venv/bin/pip install -e ".[dev]"
-.venv/bin/pre-commit install     # git hooks: lint on commit, pytest on push
-.venv/bin/pytest                 # test suite; no network, no host required
-.venv/bin/ruff check .           # lint
-.venv/bin/ansible-lint           # playbooks, production profile
-.venv/bin/tox                    # everything above, on each supported Python
+python3 -m venv .venv
+source .venv/bin/activate        # in every new shell; the git hooks need it too
+pip install -e ".[dev]"
+pre-commit install               # git hooks: lint on commit, pytest on push
+pytest                           # test suite; no network, no host required
+ruff check .                     # lint
+ansible-lint                     # playbooks, production profile
+tox                              # everything above, on each supported Python
 ```
 
 Run `pre-commit install` again after a change to the hook types in
@@ -1484,7 +1490,7 @@ version and the README that `depp docs` prints stay those of the last install.
 from the package data. It uses the Python versions already installed and skips
 the others. With a umask of `0002`, it refuses to start because it finds its own
 `.tox` directory group-writable. Create that directory once with
-`(umask 022; .venv/bin/tox)`, after removing any `.tox` left behind; later runs
+`(umask 022; tox)`, after removing any `.tox` left behind; later runs
 work under the normal umask.
 
 `tests/expected/` holds the rendered systemd unit, Apache vhost and limits for a
@@ -1500,6 +1506,30 @@ CI (`.github/workflows/ci.yml`) runs `tox` on Python 3.12, 3.13 and 3.14 on ever
 push and pull request. The versions are listed explicitly because a new Python
 can break Ansible on release day. Adding one means raising `requires-python`,
 `env_list` and the CI matrix together, once the `ansible` dependency supports it.
+
+### Upgrade the dependencies
+
+`pyproject.toml` names the exact version of every package that depp runs with. To
+upgrade them before a release:
+
+1. Let `pip` choose the newest versions that fit together, in an empty environment:
+
+   ```bash
+   python3 -m venv --clear /tmp/depp-versions
+   /tmp/depp-versions/bin/pip install "ansible>=14,<15"
+   /tmp/depp-versions/bin/pip freeze
+   ```
+
+2. Copy the versions it prints to `dependencies` in `pyproject.toml`.
+3. Install them in your own environment and run all checks:
+
+   ```bash
+   pip install -e ".[dev]"
+   tox
+   ```
+
+`tests/test_dependencies.py` fails if a package is missing in `pyproject.toml`, or if
+your environment has other versions.
 
 ## Security
 
