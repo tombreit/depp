@@ -1201,6 +1201,14 @@ without `./depp/depp.toml`, depp exits with status 1 and says what to do. `-y`
 is short for `--yes`. Run `depp COMMAND --help` for command-specific options.
 `--host-key-policy` accepts `strict` (default), `accept-new`, or `insecure`.
 
+Tab completes commands and options in bash, through
+[argcomplete](https://kislyuk.github.io/argcomplete/). On Debian 13 this needs no
+setup; elsewhere, add one line to `~/.bashrc`:
+
+```bash
+eval "$(register-python-argcomplete depp)"
+```
+
 ### Connection modes
 
 Commands use `--connection ssh` by default. For testing against the current
@@ -1516,7 +1524,7 @@ upgrade them before a release:
 
    ```bash
    python3 -m venv --clear /tmp/depp-versions
-   /tmp/depp-versions/bin/pip install "ansible>=14,<15"
+   /tmp/depp-versions/bin/pip install "ansible>=14,<15" argcomplete
    /tmp/depp-versions/bin/pip freeze
    ```
 

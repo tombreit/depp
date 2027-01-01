@@ -32,8 +32,9 @@ dependencies = [
     # The community package includes ansible-core and the curated collections
     # used by depp, avoiding network-dependent Galaxy installs at command time.
     "ansible==14.7.0",
+    "argcomplete==3.9.3",
     "pyyaml==6.0.5",
-    # What these two need. Exact versions, so that a depp version always runs
+    # What these need. Exact versions, so that a depp version always runs
     # with the same packages. See "Upgrade the dependencies" in the README.
     "ansible-core==2.21.7",
     "cffi==2.1.1",

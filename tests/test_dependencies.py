@@ -14,10 +14,10 @@ def test_pyproject_names_the_exact_version_of_every_package_depp_runs_with():
     project = tomllib.loads(PYPROJECT.read_text())["project"]
     declared = [Requirement(line) for line in project["dependencies"]]
 
-    # Start at Ansible and PyYAML, all that depp itself uses, and follow what
-    # each installed package needs, without its extras.
+    # Start at the packages that depp itself uses, and follow what each installed
+    # package needs, without its extras.
     installed = {}
-    names = ["ansible", "pyyaml"]
+    names = ["ansible", "argcomplete", "pyyaml"]
     while names:
         name = canonicalize_name(names.pop())
         if name in installed:

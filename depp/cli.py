@@ -42,6 +42,8 @@ from importlib.metadata import metadata as _pkg_metadata
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
 
+import argcomplete
+
 from depp import log
 from depp.ansible_common.inventory import (
     CONNECTION_MODES,
@@ -1636,6 +1638,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         allow_abbrev=False,
     )
     docs_parser.set_defaults(handler=run_docs)
+
+    # Answers the shell and exits when Tab was pressed, else does nothing.
+    # Options are suggested only after a `-`.
+    argcomplete.autocomplete(parser, always_complete_options=False)
 
     if argv is None:
         argv = sys.argv[1:]
