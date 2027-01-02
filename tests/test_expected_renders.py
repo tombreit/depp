@@ -8,6 +8,8 @@ file rather than as a surprise on the next provision or deploy.
 
 from pathlib import Path
 
+import pytest
+
 from tests.template_render import (
     SLICE_TEMPLATE,
     UNIT_TEMPLATE,
@@ -36,7 +38,7 @@ LEGACY_UNIT_VARS = {
 DEFAULT_SLICE_VARS = {
     "deploy_user_name": "app.example.com",
     "limit_memory": "50%",
-    "limit_cpu_quota": None,
+    "limit_cpus": None,
     "ansible_facts": {"swaptotal_mb": 2047},
 }
 
@@ -46,14 +48,17 @@ def test_default_limits_match_expected():
     assert rendered == (EXPECTED_DIR / "user-slice.default.conf").read_text()
 
 
-def test_limits_from_the_config_reach_the_slice():
+@pytest.mark.parametrize(
+    ("cpus", "quota"), [(0.25, "25%"), (1, "100%"), (1.5, "150%"), (2, "200%")]
+)
+def test_limits_from_the_config_reach_the_slice(cpus, quota):
     rendered = render_template(
         VHOST_TEMPLATE_DIR,
         SLICE_TEMPLATE,
-        {**DEFAULT_SLICE_VARS, "limit_memory": "2G", "limit_cpu_quota": "150%"},
+        {**DEFAULT_SLICE_VARS, "limit_memory": "2G", "limit_cpus": cpus},
     )
     assert "MemoryMax=2G\n" in rendered
-    assert rendered.endswith("CPUQuota=150%\n")
+    assert rendered.endswith(f"CPUQuota={quota}\n")
 
 
 def test_legacy_vhost_matches_expected():

@@ -382,8 +382,8 @@ def run_provisioning(args: argparse.Namespace) -> int:
         f"  ✓ Create deployment user {deploy_user}",
         f"  ✓ Authorize {depp_ssh_key()} (generated locally if missing) "
         f"for user {deploy_user}",
-        f"  ✓ Limit {deploy_user} to {limits.memory} of memory"
-        + (f" and {limits.cpu_quota} of a CPU" if limits.cpu_quota else ""),
+        f"  ✓ Limit {deploy_user} to {limits.memory} of the host's memory"
+        + (f" and {limits.cpus} of its CPUs" if limits.cpus else ""),
         "  ✓ Install podman for rootless containers, and rsync",
         f"  ✓ Configure Apache reverse proxy → 127.0.0.1:{host_vars['pod_host_port']}",
     ]

@@ -109,9 +109,9 @@ class BuildConfig:
 
 @dataclass(frozen=True)
 class LimitsConfig:
-    # What the app's user may take from the host, as systemd writes it.
+    # What the app's user may take from the host.
     memory: str
-    cpu_quota: str | None
+    cpus: float | None
 
 
 @dataclass(frozen=True)
@@ -444,7 +444,7 @@ def parse_limits_config(limits_cfg: dict[str, Any]) -> LimitsConfig:
             "'cpus' in [limits] section must be a positive number, such as 1.5 "
             f"(got {cpus!r})."
         )
-    return LimitsConfig(memory, None if cpus is None else f"{cpus:.0%}")
+    return LimitsConfig(memory, cpus)
 
 
 def parse_build_args(build_cfg: dict[str, Any]) -> tuple[tuple[str, str], ...]:
@@ -615,7 +615,7 @@ def build_provisioning_inventory(
         "pod_host_port": config.host.pod_host_port,
         "server_aliases": list(config.host.server_aliases),
         "limit_memory": config.limits.memory,
-        "limit_cpu_quota": config.limits.cpu_quota,
+        "limit_cpus": config.limits.cpus,
         "acme_contact_email": config.acme.contact_email,
         "acme_certificate_authority": config.acme.certificate_authority,
         "acme_external_account_binding": config.acme.external_account_binding,

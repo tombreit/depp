@@ -11,6 +11,7 @@ project data in the inventory reaches a task verbatim instead of rendered.
 import json
 import os
 import pwd
+import re
 import signal
 import subprocess
 import sys
@@ -343,6 +344,36 @@ def run_provision_tasks(tmp_path, capfd, names, **variables):
         extra_vars=variables,
     )
     return rc, " ".join(capfd.readouterr().out.split())
+
+
+@pytest.mark.parametrize(
+    ("facts", "cpus", "limits"),
+    [
+        ({}, 1.5, r"50% of \d+GB memory, 1.5 of \d+ CPUs"),  # This machine's own.
+        (
+            {"memtotal_mb": 7941, "processor_nproc": 4},
+            1,
+            "50% of 8GB memory, 1 of 4 CPUs",
+        ),
+        ({"memtotal_mb": 7941}, None, "50% of 8GB memory"),
+    ],
+)
+def test_the_summary_names_the_limits_and_what_the_host_has(
+    tmp_path, capfd, facts, cpus, limits
+):
+    # systemd's own "100%" for one CPU looks like no limit.
+    rc, out = run_provision_tasks(
+        tmp_path,
+        capfd,
+        ["Display host preparation summary"],
+        limit_memory="50%",
+        limit_cpus=cpus,
+        pod_host_port=8100,
+        **({"ansible_facts": facts} if facts else {}),
+    )
+
+    assert rc == 0, out
+    assert re.search(rf"Limits: {limits} The pod's port", out), out
 
 
 @pytest.mark.parametrize(

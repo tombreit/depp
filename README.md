@@ -129,7 +129,7 @@ certificate_authority = "https://acme-staging-v02.api.letsencrypt.org/directory"
 # Optional. What the app may take from the host, see "Limits".
 # [limits]
 # memory = "50%"  # The default. Or an amount: "512M", "2G".
-# cpus = 1.5      # Default: no cap.
+# cpus = 1.5      # Of the host's CPUs. Default: no limit.
 
 # Optional. Values for the image build, see "Build args" below.
 # [build.args]
@@ -731,13 +731,18 @@ requests does not take the other sites on the host down with it:
 | --- | --- | --- |
 | Memory | half of the host's | `[limits] memory`: a share (`"75%"`) or an amount (`"512M"`, `"2G"`) |
 | Swap | half of what the host has when you provision | not configurable |
-| CPU | none: apps that compete for it get equal shares | `[limits] cpus`, such as `1.5` |
+| CPU | none: apps that compete for it get equal shares | `[limits] cpus`: how many of the host's CPUs, such as `1.5` |
 | Requests at a time | 15 per Apache process: about 90 with Debian's settings, of 150 for all sites | `DEPP_PROXY_PARAMS` in `depp/vhost.snippet.conf` |
 
 When an app reaches its memory limit, the kernel kills one of its processes, as
 a rule the largest, and `restartPolicy: Always` starts that container again;
 `depp status` counts the kills. A changed limit applies with the next
 `depp provision`, also to a running app.
+
+A CPU limit can also slow down an app that uses little on average, as systemd counts it
+anew every 100 ms. With `cpus = 1`, a page that keeps four CPUs busy has used up its
+share after 25 ms and waits for the other 75, even when the host is idle. So set a limit
+only for an app that could keep the CPUs busy for long.
 
 The largest process may be the database. To spare it, give the app's container a
 lower limit of its own in `kube.yaml`; the kernel then kills only in there:

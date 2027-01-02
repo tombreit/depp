@@ -179,7 +179,7 @@ def test_provisioning_names_the_limits(tmp_path, monkeypatch, capsys):
 
     assert cli.run_provisioning(provision_args(toml_path)) == 0
 
-    assert "Limit example.com to 2G of memory and 150% of a CPU" in (
+    assert "Limit example.com to 2G of the host's memory and 1.5 of its CPUs" in (
         capsys.readouterr().out
     )
 

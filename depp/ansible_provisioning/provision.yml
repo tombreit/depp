@@ -24,7 +24,7 @@
 - name: Prepare Host for Rootless Podman Deployment
   hosts: all
   gather_facts: true
-  # The minimal subset has env (HOME) and platform, hardware the size of the swap;
+  # The minimal subset has env (HOME) and platform, hardware the size of memory and swap;
   # the full set costs network and other probes that nothing here reads.
   gather_subset: [min, hardware]
   become: true
@@ -483,7 +483,9 @@
           - "Host preparation complete for {{ inventory_hostname }}"
           - "Deployment user: {{ deploy_user_name }} ({{ deploy_user_home }})"
           - "Lingering enabled for user {{ deploy_user_name }}"
-          - "Limits: {{ limit_memory }} of memory{{ ', CPU ' ~ limit_cpu_quota if limit_cpu_quota else '' }}"
+          - >-
+            Limits: {{ limit_memory }} of {{ (ansible_facts['memtotal_mb'] / 1024) | round | int }}GB
+            memory{{ ', %s of %s CPUs' | format(limit_cpus, ansible_facts['processor_nproc']) if limit_cpus else '' }}
           - "The pod's port on the host: 127.0.0.1:{{ pod_host_port }}"
           - "Apache config: {{ apache_conf_path }}"
           - "Podman and rsync: installed"

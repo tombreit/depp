@@ -7,6 +7,6 @@ MemoryMax={{ limit_memory }}
 # Half of the host's swap: a leak would fill it next. Not as a percentage, which
 # systemd takes of the memory here too.
 MemorySwapMax={{ ansible_facts['swaptotal_mb'] // 2 }}M
-{% if limit_cpu_quota %}
-CPUQuota={{ limit_cpu_quota }}
+{% if limit_cpus %}
+CPUQuota={{ '%.0f' | format(limit_cpus * 100) }}%
 {% endif %}

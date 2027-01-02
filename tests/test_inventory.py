@@ -137,7 +137,7 @@ def test_an_app_gets_half_of_the_memory_and_no_cpu_cap_by_default():
         "app.example.com"
     ]
     assert host_vars["limit_memory"] == "50%"
-    assert host_vars["limit_cpu_quota"] is None
+    assert host_vars["limit_cpus"] is None
 
 
 @pytest.mark.parametrize("memory", ["1%", "100%", "512M", "2G"])
@@ -153,9 +153,9 @@ def test_parse_limits_config_rejects_bad_memory(memory):
         parse_limits_config({"memory": memory})
 
 
-@pytest.mark.parametrize("cpus, quota", [(1.5, "150%"), (2, "200%"), (0.25, "25%")])
-def test_parse_limits_config_turns_cpus_into_a_quota(cpus, quota):
-    assert parse_limits_config({"cpus": cpus}).cpu_quota == quota
+@pytest.mark.parametrize("cpus", [0.25, 1, 1.5])
+def test_parse_limits_config_accepts_a_number_of_cpus(cpus):
+    assert parse_limits_config({"cpus": cpus}).cpus == cpus
 
 
 @pytest.mark.parametrize(
