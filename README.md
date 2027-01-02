@@ -52,13 +52,9 @@ address.
 
 To work on depp itself, see [Development](#development).
 
-depp depends on the batteries-included Ansible community package, which
-supplies `ansible-core` and the collections used by the bundled playbooks.
-Installation is larger than an `ansible-core`-only setup, but commands never
-download Galaxy collections at runtime. depp uses only that Ansible and those
-collections: another `ansible-playbook` on `PATH`, `~/.ansible/collections` and
-`ANSIBLE_COLLECTIONS_PATH` have no effect on it. No `kubectl` is required; the env
-ConfigMap is rendered in pure Python.
+depp brings its own Ansible with all collections it needs, and uses only those:
+another `ansible-playbook` on `PATH`, `~/.ansible/collections` and
+`ANSIBLE_COLLECTIONS_PATH` have no effect on it.
 
 #### Version numbers
 
@@ -263,16 +259,43 @@ stock third-party images without a local build project is not supported yet.
 
 ## Architecture
 
+A request to the bundled example, [`examples/wagtail-postgres`](examples/wagtail-postgres):
+
 ```txt
-Internet → Apache (host, TLS) → 127.0.0.1:<pod_host_port> → pod: port `http` (App, or Caddy → App)
+            Browser
+               |  https
+               v
++-----------------------------+
+|            Apache           |  on the host
++-----------------------------+
+               |  127.0.0.1:<pod_host_port>
+               v
++-------- port "http" --------+  the only way into the pod
+|                             |
+|            Caddy            |
+|              |              |
+|              v              |
+|           Wagtail           |  inside the pod,
+|              |              |  not reachable from outside
+|              v              |
+|          PostgreSQL         |
+|                             |
++-----------------------------+
 ```
 
 - **Apache**: Handles external traffic, TLS termination, and any per-project
   access rules (on host). Project directives come from `depp/vhost.snippet.conf`.
 - **Pod**: Serves plain HTTP on its port `http`. An app that serves its own
   static files (a Go binary, Django with WhiteNoise) needs no sidecar; an app
-  that wants a static-file server or several backends puts a Caddy container
+  that wants a static-file server or several app servers puts a Caddy container
   in front, as the bundled example does.
+- **Only the port named `http` is published**, and only on the host's
+  `127.0.0.1:<pod_host_port>`, for Apache. The containers of the pod reach each other on
+  `127.0.0.1` inside the pod; their other ports cannot be reached from the host or the
+  network.
+- **Two ports:** `<pod_host_port>` is where Apache reaches the pod on the host; depp picks
+  a number for each app. `http` is where the app listens inside the pod, and can be the
+  same in every app.
 - Deployments use dedicated non-privileged users; provisioning uses `become: true`.
 
 Multiple apps per host via distinct users/ports.
@@ -425,15 +448,9 @@ answers after the start, and the deploy fails its health check.
 
 ### HTTP probe requirement
 
-When `depp/kube.yaml` defines a Kubernetes `httpGet` readiness or liveness
-probe, Podman translates that probe into a `curl` command executed inside the
-probed container. The container image must therefore include `curl`; otherwise
-every probe fails with `curl: not found`, and a liveness probe can repeatedly
-restart an otherwise healthy container.
-
-This does not apply to depp's post-deploy health gate described below. That
-check runs on the host, through the same port as Apache, and does not require
-`curl` in the application image.
+Podman runs an `httpGet` probe in `depp/kube.yaml` with `curl` inside the container,
+so that image must include `curl`. depp's own health check after a deploy runs from
+the host and does not need it.
 
 ## What depp does
 
@@ -587,11 +604,12 @@ These official images of Docker Hub are, with their full name, such as
 | `postgres` | names version and system: `postgres:18-alpine`, `postgres:18-trixie` |
 
 The tag is the limit: `postgres:18-alpine` gets later 18 releases, never 19.
-`latest` can become another major version, and plain `postgres:18` moves to the
-next Debian release, whose sorting order can break text indexes, so depp leaves
-both alone. The Alpine image sorts without such a library by default; if your
-database uses ICU collations, name a Debian release instead. The deployment summary lists the containers that are updated, and those
-with a public image that are not.
+`latest` can become another major version, and plain `postgres:18` another Debian
+release, which [can break text
+indexes](https://wiki.postgresql.org/wiki/Locale_data_changes), so depp leaves both
+alone. Alpine's ICU library changes with its releases: if your database uses ICU
+collations, name a Debian release instead. The deployment summary lists the containers
+that are updated, and those with a public image that are not.
 
 An annotation of the Pod changes that for one container:
 
@@ -642,36 +660,9 @@ new release. To stay on one version, name an exact tag or a digest in `FROM`.
 
 **A language runtime**, such as Node, is part of the app's own image, so only a
 deploy renews it. For nightly updates, run the official image instead and let an
-init container copy the code out of the app's image:
-
-```yaml
-metadata:
-  name: myapp
-spec:
-  restartPolicy: Always
-  initContainers:
-    - name: code
-      image: localhost/myapp:latest
-      command: [cp, -r, /app/., /code]
-      volumeMounts:
-        - name: code
-          mountPath: /code
-  containers:
-    - name: app
-      image: docker.io/library/node:24-trixie-slim
-      command: [node, server.js]
-      workingDir: /app
-      volumeMounts:
-        - name: code
-          mountPath: /app
-          readOnly: true
-  volumes:
-    - name: code
-      emptyDir: {}
-```
-
-Build the app's image `FROM` the same tag, so that compiled dependencies fit, and
-keep everything the app needs below `/app`: nothing else is copied.
+[init container](https://kubernetes.io/docs/concepts/workloads/pods/init-containers/)
+copy the code out of the app's image into an `emptyDir` volume. Build the app's image
+`FROM` the same tag, so that compiled dependencies fit.
 
 ### `depp rollback`
 
@@ -728,9 +719,7 @@ certificate it got. Renewals need no provision: Debian's daily log rotation
 reloads Apache long before the old certificate expires. depp looks for the
 certificate in mod_md's default store, `/etc/apache2/md`. On a host whose
 `MDStoreDir` points elsewhere, every provision waits the two minutes and
-shows the notice. The vhost pins mod_md's default key, `MDPrivateKeys RSA
-2048`, so that a host-wide `MDPrivateKeys` does not change the file name
-provision looks for.
+shows the notice.
 
 #### Limits
 
@@ -1014,16 +1003,9 @@ temporary files or `podman cp` required, and the pod need not run.
 depp backup [-v]
 ```
 
-The remote side of the copy runs under `podman unshare`, inside the rootless
-user namespace. That matters when the image runs as a non-root user
-(`USER 65532` in the Containerfile, say): rootless podman stores what that
-user writes under one of the deploy user's *subuids*, and the deploy user
-cannot read a `0600` file or enter a `0700` directory owned by a subuid.
-Inside the namespace it is root and reads everything. The local copy is
-written by your own unprivileged user, so modes and timestamps survive but
-ownership does not. With `--connection local` the copy is a plain local
-`rsync` (no remote side), so there the volume has to be readable by the
-current user.
+The backup also holds files that only a container's user may read. It keeps modes and
+timestamps, but not the owner. With `--connection local`, the volume has to be readable
+by the current user.
 
 Backups are saved in the config dir, next to `depp.toml` (so under `depp/`
 in the in-project layout):
@@ -1085,12 +1067,8 @@ my-partial-restore/
     path/to/single-file
 ```
 
-File permissions and timestamps are preserved (`rsync --archive`). Ownership is
-not taken from the backup, which carries your workstation's uid: the remote
-rsync runs under `podman unshare` (see `depp backup`) and sets every restored
-file to the volume's owner as `podman volume inspect` reports it — the uid the
-container runs as for a volume seeded from an image directory, otherwise root
-of the namespace, which is the deploy user.
+File permissions and timestamps are preserved. Every restored file gets the owner of its
+volume, or with `--connection local`, the current user as its owner.
 
 ### `depp reset`
 
@@ -1201,13 +1179,9 @@ without `./depp/depp.toml`, depp exits with status 1 and says what to do. `-y`
 is short for `--yes`. Run `depp COMMAND --help` for command-specific options.
 `--host-key-policy` accepts `strict` (default), `accept-new`, or `insecure`.
 
-Tab completes commands and options in bash, through
-[argcomplete](https://kislyuk.github.io/argcomplete/). On Debian 13 this needs no
-setup; elsewhere, add one line to `~/.bashrc`:
-
-```bash
-eval "$(register-python-argcomplete depp)"
-```
+Tab completes commands and options through argcomplete, where its
+[global completion](https://kislyuk.github.io/argcomplete/#activating-global-completion)
+is active.
 
 ### Connection modes
 

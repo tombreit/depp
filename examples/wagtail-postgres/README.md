@@ -10,11 +10,7 @@ It shows the full contract a project gives depp:
 
 ## What's in the pod
 
-```
-Internet → Apache (host, TLS) → 127.0.0.1:8200 → Caddy :80 ─┬─ /static/* , /media/*  (served by Caddy)
-                                                            └─ everything else → gunicorn :8000 (Wagtail)
-                                                               Wagtail → Postgres (127.0.0.1:5432)
-```
+[depp's README](../../README.md#architecture) shows the way of a request to this pod.
 
 - **Static is collected at build time.** `collectstatic` runs in the
   `Containerfile`, so the `copy-static` **initContainer** only copies the

@@ -284,7 +284,7 @@ the plan that follows up.
 | No HSTS by default | The maintainer's choice. Browsers keep it for months, also after a site goes back to HTTP | 2026-12-31 |
 | The vhost has one short comment per setting, the same in the template and on the host; longer reasons are in the docstrings of `test_apache_vhost_template.py` | The maintainer's choice: a reviewer reads what the administrator reads. Half of the file was comments for depp's developers | 2026-12-31 |
 | `pyproject.toml` names the exact version of every package depp runs with | The maintainer's choice: the same depp must behave the same everywhere; two environments on one machine had Ansible 14.3 and 14.7. The Python Packaging Guide advises against it, for libraries' sake; depp is an application. The price: a security fix needs a new depp. No lock file: `pip` and `pipx` use one only if the user passes it | 2026-12-31 |
-| Tab completion with argcomplete; depp ships no shell files and has no `depp completion` command | Debian's `pipx` depends on argcomplete, which brings the shell side: on 13 it is on for every program with argcomplete's marker, newer versions need one line in `~/.bashrc`. A script made with shtab has to be generated again after each change of the CLI | 2027-01-01 |
+| Tab completion with argcomplete; depp ships no shell files and has no `depp completion` command | Debian's `pipx` depends on argcomplete, which brings the shell side: on 13 it is on for every program with argcomplete's marker. The README only links argcomplete's docs, as the setup differs between systems. A script made with shtab has to be generated again after each change of the CLI | 2027-01-01 |
 
 ## Pitfalls
 
