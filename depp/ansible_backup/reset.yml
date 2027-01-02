@@ -19,7 +19,7 @@
 #   pod_name    — pod name from kube.yaml metadata.name (what podman
 #                 kube play names the pod; may differ from app_name)
 #   backup_dirs — list of named podman volume names
-#   app_name, host_loopback_port, health_path, health_timeout — to stop and
+#   app_name, pod_host_port, health_path, health_timeout — to stop and
 #                 restart the pod
 #
 # Extra variables (passed per invocation):

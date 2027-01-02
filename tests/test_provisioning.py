@@ -15,7 +15,7 @@ PROVISION = "ansible_provisioning/provision.yml"
 def make_config(toml_path, data=None):
     merged = {
         "app": {"name": "example", "project_root": ".."},
-        "host": {"fqdn": "example.com", "loopback_port": 8100},
+        "host": {"fqdn": "example.com", "pod_host_port": 8100},
         "acme": {"contact_email": "ops@example.com"},
         **(data or {}),
     }
@@ -81,7 +81,7 @@ def test_provisioning_summary_names_the_explicit_user(tmp_path, monkeypatch, cap
     toml_path, _config, captured = prepare_provisioning(
         monkeypatch,
         tmp_path,
-        {"host": {"fqdn": "example.com", "loopback_port": 8100, "user": "surl"}},
+        {"host": {"fqdn": "example.com", "pod_host_port": 8100, "user": "surl"}},
     )
 
     assert cli.run_provisioning(provision_args(toml_path)) == 0
@@ -163,13 +163,13 @@ def test_provisioning_rejects_snippet_opening_a_vhost(tmp_path, monkeypatch, cap
 
 def test_provisioning_names_a_proxypass_without_a_limit(tmp_path, monkeypatch, capsys):
     toml_path, _config, captured = prepare_provisioning(monkeypatch, tmp_path)
-    write_snippet(tmp_path, "ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket\n")
+    write_snippet(tmp_path, "ProxyPass /ws ${DEPP_POD_URL}/ws upgrade=websocket\n")
 
     assert cli.run_provisioning(provision_args(toml_path)) == 0
 
     assert "vhost_snippet" in captured["extra_vars"]
     err = capsys.readouterr().err
-    assert "'ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket'" in err
+    assert "'ProxyPass /ws ${DEPP_POD_URL}/ws upgrade=websocket'" in err
     assert "max=5 acquire=100" in err
 
 

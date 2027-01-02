@@ -95,18 +95,18 @@ def test_scheme_is_forwarded():
     )
 
 
-def test_host_is_preserved_to_the_backend():
+def test_host_is_preserved_to_the_pod():
     assert directives(render(), "ProxyPreserveHost") == ["ProxyPreserveHost On"]
 
 
-def test_requests_go_to_the_loopback_port():
+def test_requests_go_to_the_pod_host_port():
     """127.0.0.1, not localhost: Apache may take that for [::1], where no pod
     listens."""
-    conf = render(host_loopback_port=9123)
-    assert "Define DEPP_BACKEND http://127.0.0.1:9123" in directives(conf, "Define")
+    conf = render(pod_host_port=9123)
+    assert "Define DEPP_POD_URL http://127.0.0.1:9123" in directives(conf, "Define")
     assert directives(conf, "ProxyPass")[-2:] == [
-        "ProxyPass / ${DEPP_BACKEND}/ ${DEPP_PROXY_PARAMS}",
-        "ProxyPassReverse / ${DEPP_BACKEND}/",
+        "ProxyPass / ${DEPP_POD_URL}/ ${DEPP_PROXY_PARAMS}",
+        "ProxyPassReverse / ${DEPP_POD_URL}/",
     ]
 
 
@@ -144,7 +144,7 @@ def test_maintenance_exclusion_precedes_catch_all_proxypass():
 def test_defines_expose_what_vhost_snippet_may_use():
     conf = render()
     assert directives(conf, "Define ") == [
-        "Define DEPP_BACKEND http://127.0.0.1:8100",
+        "Define DEPP_POD_URL http://127.0.0.1:8100",
         # Capped, so that one app cannot take all of Apache's threads.
         'Define DEPP_PROXY_PARAMS "max=15 acquire=100"',
     ]
@@ -153,5 +153,5 @@ def test_defines_expose_what_vhost_snippet_may_use():
     }
     # Defined before any vhost and undefined after the last one, so they do
     # not leak into hand-written vhosts parsed later.
-    assert conf.index("Define DEPP_BACKEND") < conf.index("<MDomainSet")
-    assert conf.index("UnDefine DEPP_BACKEND") > conf.rindex("</VirtualHost>")
+    assert conf.index("Define DEPP_POD_URL") < conf.index("<MDomainSet")
+    assert conf.index("UnDefine DEPP_POD_URL") > conf.rindex("</VirtualHost>")

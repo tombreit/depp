@@ -4,7 +4,7 @@
 #   - Create a dedicated deployment user ([host] user, default: the fqdn)
 #   - Limit what that user may take from the host ([limits])
 #   - Create Apache reverse proxy configuration for the host
-#   - Apache reverse proxies to the pod's published loopback port
+#   - Apache reverse proxies to the pod's port on 127.0.0.1
 #   - Reload Apache once mod_md has the site's first certificate
 #
 # SSH key setup (handled in pre_tasks):
@@ -211,7 +211,7 @@
         msg:
           - "Deployment user: {{ deploy_user_name }}"
           - "User home: {{ deploy_user_home }}"
-          - "Loopback port: {{ host_loopback_port }} (Apache → 127.0.0.1:{{ host_loopback_port }})"
+          - "The pod's port on the host: 127.0.0.1:{{ pod_host_port }}"
 
     ###################################################################
     # Apache reverse proxy configuration
@@ -256,32 +256,32 @@
     - name: Check the variables the vhost template needs
       ansible.builtin.assert:
         that:
-          - host_loopback_port is defined
+          - pod_host_port is defined
           - acme_contact_email is defined
           - acme_certificate_authority is defined
         fail_msg: >-
-          provisioning inventory is missing host_loopback_port,
+          provisioning inventory is missing pod_host_port,
           acme_contact_email or acme_certificate_authority
         quiet: true
 
     # Both sites would show the app whose pod got the port first. depp's vhosts
     # have the port in the Define; those of 0.0.1, and others that no depp wrote,
     # in the ProxyPass. latin-1 reads any file, also one that is not UTF-8.
-    - name: "Look for another site that proxies to loopback port {{ host_loopback_port }}"
+    - name: "Look for another site that proxies to port {{ pod_host_port }}"
       ansible.builtin.find:
         paths: "{{ apache_conf_path | dirname }}"
         patterns: "*.conf"
         excludes: "{{ apache_conf_path | basename }}"
-        contains: '\s*(Define\s+DEPP_BACKEND|ProxyPass\s+/)\s+"?http://127\.0\.0\.1:{{ host_loopback_port }}\b'
+        contains: '\s*(Define\s+DEPP_POD_URL|ProxyPass\s+/)\s+"?http://127\.0\.0\.1:{{ pod_host_port }}\b'
         encoding: latin-1
       register: same_port
 
-    - name: Refuse a loopback port that another site uses
+    - name: Refuse a port that another site uses
       ansible.builtin.fail:
         msg: >-
-          loopback port {{ host_loopback_port }} already belongs to another
+          port {{ pod_host_port }} already belongs to another
           site on this host: {{ same_port.files | map(attribute='path') | join(', ') }}.
-          Choose another [host] loopback_port. If that site is gone, disable
+          Set another [host] pod_host_port in depp.toml. If that site is gone, disable
           it with a2dissite before you delete its file: Apache does not start
           with a link to a missing one.
       when: same_port.files | length > 0
@@ -302,8 +302,8 @@
         - proxy
         - proxy_http
         - proxy_http2   # Not used by depp's own ProxyPass, which speaks plain
-                        # http/1.1 to the loopback port. Kept enabled so that
-                        # the project's snippet may proxy an h2c:// backend, and so
+                        # http/1.1 to the pod. Kept enabled so that
+                        # the project's snippet may proxy to an h2c:// URL, and so
                         # hosts provisioned earlier do not differ from new ones.
         - headers
         - proxy_wstunnel # WebSockets: a `ws://` ProxyPass target, or
@@ -484,7 +484,7 @@
           - "Deployment user: {{ deploy_user_name }} ({{ deploy_user_home }})"
           - "Lingering enabled for user {{ deploy_user_name }}"
           - "Limits: {{ limit_memory }} of memory{{ ', CPU ' ~ limit_cpu_quota if limit_cpu_quota else '' }}"
-          - "Loopback port: {{ host_loopback_port }} (Apache → 127.0.0.1:{{ host_loopback_port }})"
+          - "The pod's port on the host: 127.0.0.1:{{ pod_host_port }}"
           - "Apache config: {{ apache_conf_path }}"
           - "Podman and rsync: installed"
 

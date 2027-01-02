@@ -15,12 +15,12 @@ FORBIDDEN_SECTIONS = re.compile(r"<\s*/?\s*(VirtualHost|MDomainSet)\b", re.IGNOR
 
 # depp's variables, used or set. Apache only warns about an unknown one.
 VARIABLE = re.compile(r"(?:\$\{|\bDefine\s+)(DEPP_\w+)", re.IGNORECASE)
-VARIABLES = {"DEPP_BACKEND", "DEPP_PROXY_PARAMS"}
+VARIABLES = {"DEPP_POD_URL", "DEPP_PROXY_PARAMS"}
 
 # depp's own line, and the address in it. Of two lines for the same address,
 # Apache takes the first one's parameters and warns about the other's.
 PROXY_PASS_ROOT = re.compile(
-    r"""^\s*(?:ProxyPass\s+["']?/["']?\s|(?:Un)?Define\s+DEPP_BACKEND\b)""",
+    r"""^\s*(?:ProxyPass\s+["']?/["']?\s|(?:Un)?Define\s+DEPP_POD_URL\b)""",
     re.IGNORECASE | re.M,
 )
 
@@ -70,7 +70,7 @@ def read_vhost_snippet(path: Path) -> str:
         )
     if PROXY_PASS_ROOT.search(directives):
         raise VhostSnippetError(
-            f"{path} contains a ProxyPass for / or sets DEPP_BACKEND, but depp itself "
+            f"{path} contains a ProxyPass for / or sets DEPP_POD_URL, but depp itself "
             "sends / to the pod. Set only its parameters, such as: "
             'Define DEPP_PROXY_PARAMS "max=5 acquire=100" (see UPGRADING.md)'
         )

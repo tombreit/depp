@@ -3,7 +3,7 @@
 # needs to start over (after `depp reset`, for instance). Nothing is copied.
 #
 # Variables embedded in the inventory:
-#   app_name, host_loopback_port, health_path, health_timeout
+#   app_name, pod_host_port, health_path, health_timeout
 
 - name: Restart the Pod
   hosts: all

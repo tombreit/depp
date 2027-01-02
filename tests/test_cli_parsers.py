@@ -100,7 +100,7 @@ def test_project_root_relative(tmp_path):
         toml_path,
         {
             "app": {"name": "example", "project_root": ".."},
-            "host": {"fqdn": "example.com", "loopback_port": 8100},
+            "host": {"fqdn": "example.com", "pod_host_port": 8100},
             "acme": {"contact_email": "ops@example.com"},
         },
     )
@@ -113,7 +113,7 @@ def test_project_root_absolute(tmp_path):
         toml_path,
         {
             "app": {"name": "example", "project_root": str(tmp_path)},
-            "host": {"fqdn": "example.com", "loopback_port": 8100},
+            "host": {"fqdn": "example.com", "pod_host_port": 8100},
             "acme": {"contact_email": "ops@example.com"},
         },
     )
@@ -126,7 +126,7 @@ def test_project_root_rejects_empty_value(tmp_path):
             tmp_path / "depp.toml",
             {
                 "app": {"name": "example", "project_root": " "},
-                "host": {"fqdn": "example.com", "loopback_port": 8100},
+                "host": {"fqdn": "example.com", "pod_host_port": 8100},
                 "acme": {"contact_email": "ops@example.com"},
             },
         )
@@ -138,7 +138,7 @@ def test_project_root_nonexistent_exits(tmp_path):
             tmp_path / "depp.toml",
             {
                 "app": {"name": "example", "project_root": "does/not/exist"},
-                "host": {"fqdn": "example.com", "loopback_port": 8100},
+                "host": {"fqdn": "example.com", "pod_host_port": 8100},
                 "acme": {"contact_email": "ops@example.com"},
             },
         )

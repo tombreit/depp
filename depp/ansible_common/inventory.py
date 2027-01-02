@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
+from zlib import crc32
 
 from depp.ansible_common.ssh import depp_ssh_key, identity_options
 from depp.layout import (
@@ -39,7 +40,11 @@ FORMER_KEYS = {
         "Name that port http in kube.yaml, in the container that listens on it, "
         "and delete the key (see UPGRADING.md)"
     ),
-    "caddy_host_port": "Rename it to loopback_port",
+    "loopback_port": (
+        "Rename it to pod_host_port, or delete it and run depp provision and "
+        "depp deploy (see UPGRADING.md)"
+    ),
+    "caddy_host_port": "Rename it to pod_host_port",
 }
 CONNECTION_MODES = ("ssh", "local")
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -78,7 +83,7 @@ class HostConfig:
     fqdn: str
     # The Linux account depp deploys as; the fqdn unless [host] user says so.
     user: str
-    loopback_port: int
+    pod_host_port: int
     server_aliases: tuple[str, ...]
 
 
@@ -144,7 +149,7 @@ class DeppConfig:
         )
         _reject_unknown(
             host_data,
-            {"fqdn", "user", "loopback_port", "server_aliases"},
+            {"fqdn", "user", "pod_host_port", "server_aliases"},
             "[host]",
         )
         _reject_unknown(
@@ -194,7 +199,7 @@ class DeppConfig:
             host=HostConfig(
                 fqdn=fqdn,
                 user=user or fqdn,
-                loopback_port=parse_loopback_port(host_data),
+                pod_host_port=parse_pod_host_port(host_data, fqdn),
                 server_aliases=tuple(parse_server_aliases(host_data)),
             ),
             acme=AcmeConfig(
@@ -387,7 +392,7 @@ def parse_deploy_config(deploy_cfg: dict[str, Any]) -> dict[str, Any]:
     back to safe defaults, so an absent [deploy] section is fine.
 
     Optional:
-        health_path     — URL path polled on the host loopback port
+        health_path     — URL path polled on the pod's port on the host
                           (default ``/``).
         health_timeout  — seconds to keep polling before the deploy is
                           declared failed (default ``30``).
@@ -490,14 +495,18 @@ def build_extra_args(args: tuple[tuple[str, str], ...]) -> str:
     return shlex.join(words)
 
 
-def parse_loopback_port(host_cfg: dict[str, Any]) -> int:
-    """Parse [host].loopback_port: the 127.0.0.1 port Apache proxies to."""
-    if "loopback_port" not in host_cfg:
-        raise ValueError("'loopback_port' is required in [host] section of depp.toml.")
-    port = host_cfg["loopback_port"]
+def parse_pod_host_port(host_cfg: dict[str, Any], fqdn: str) -> int:
+    """Parse [host].pod_host_port: the 127.0.0.1 port where Apache reaches the pod.
+
+    By default the fqdn gives the number, so that every command finds it without
+    asking the host. Never change the formula: a host's vhosts and units keep the
+    number that an older depp computed. Linux gives the ports from 32768 on to
+    outgoing connections, so the range ends below.
+    """
+    port = host_cfg.get("pod_host_port", 20000 + crc32(fqdn.encode()) % 10000)
     if not is_valid_port(port):
         raise ValueError(
-            "'loopback_port' in [host] must be an integer port number between 1 "
+            "'pod_host_port' in [host] must be an integer port number between 1 "
             f"and 65535 (got {port!r})."
         )
     return port
@@ -583,7 +592,7 @@ def build_inventory(config: DeppConfig, connection: str = "ssh") -> dict[str, An
         "app_name": config.app.name,
         "image_name": config.app.image_name,
         "containerfile": config.app.containerfile,
-        "host_loopback_port": config.host.loopback_port,
+        "pod_host_port": config.host.pod_host_port,
         "health_path": config.deploy.health_path,
         "health_timeout": config.deploy.health_timeout,
         "build_extra_args": build_extra_args(config.build.args),
@@ -603,7 +612,7 @@ def build_provisioning_inventory(
         # Not ``deploy_user_name``: provision.yml declares that as a play var,
         # which outranks inventory, so it reads this one with a default.
         "deploy_user": config.host.user,
-        "host_loopback_port": config.host.loopback_port,
+        "pod_host_port": config.host.pod_host_port,
         "server_aliases": list(config.host.server_aliases),
         "limit_memory": config.limits.memory,
         "limit_cpu_quota": config.limits.cpu_quota,
@@ -636,7 +645,7 @@ def _build_backup_restore_host_vars(
         "pod_name": pod_name or config.app.name,
         "backup_dirs": volumes,
         # restore and reset restart the pod behind the deploy health gate.
-        "host_loopback_port": config.host.loopback_port,
+        "pod_host_port": config.host.pod_host_port,
         "health_path": config.deploy.health_path,
         "health_timeout": config.deploy.health_timeout,
     }

@@ -261,7 +261,7 @@ def rollback_check(
                     **LOCALHOST["all"]["hosts"]["localhost"],
                     "app_name": "app",
                     "image_name": "app",
-                    "host_loopback_port": 8100,
+                    "pod_host_port": 8100,
                     "health_path": "/",
                     "health_timeout": 30,
                 }
@@ -382,7 +382,7 @@ def failed_deploy_check(tmp_path, capfd, names, auto_rollback=True, check_mode=T
             "auto_rollback": auto_rollback,
             "release_actor": "tester",
             "depp_version": "0",
-            "host_loopback_port": 8100,
+            "pod_host_port": 8100,
             "health_path": "/",
             "health_timeout": 2,
         },

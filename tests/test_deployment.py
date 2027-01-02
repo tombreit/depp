@@ -47,7 +47,7 @@ def write_project(config_dir, project_root, env_contents):
 
 def make_config(toml_path, data):
     merged = {
-        "host": {"fqdn": "example.com", "loopback_port": 8100},
+        "host": {"fqdn": "example.com", "pod_host_port": 8100},
         "acme": {"contact_email": "ops@example.com"},
         **data,
     }
@@ -67,7 +67,7 @@ def test_deployment_routes_configmap_through_private_vars(
             "image_name": "example",
             "project_root": str(project_root),
         },
-        "host": {"fqdn": "example.com", "loopback_port": 8100},
+        "host": {"fqdn": "example.com", "pod_host_port": 8100},
     }
     inventory = {"all": {"hosts": {"example.com": {"health_path": "/"}}}}
     captured = {}
@@ -465,7 +465,7 @@ def test_invalid_env_fails_before_allocating_archive(tmp_path, monkeypatch, caps
     toml_path = tmp_path / "depp.toml"
     toml_data = {
         "app": {"name": "example", "project_root": str(project_root)},
-        "host": {"fqdn": "example.com", "loopback_port": 8100},
+        "host": {"fqdn": "example.com", "pod_host_port": 8100},
     }
 
     monkeypatch.setattr(
@@ -516,7 +516,7 @@ def test_missing_containerfile_is_clean_deployment_error(tmp_path, monkeypatch, 
     toml_path = tmp_path / "depp.toml"
     toml_data = {
         "app": {"name": "example", "project_root": str(project_root)},
-        "host": {"fqdn": "example.com", "loopback_port": 8100},
+        "host": {"fqdn": "example.com", "pod_host_port": 8100},
     }
 
     monkeypatch.setattr(
@@ -620,7 +620,7 @@ def test_in_project_config_dir_resolves_files_next_to_the_toml(
     out = capsys.readouterr().out
     assert "Env file:   depp/.env" in out
     assert "Kube:       depp/kube.yaml" in out
-    assert "Port:       8000 (container app)" in out
+    assert "Port:       8000 (container app), 8100 on the host" in out
     # One per line, aligned with the other values: a value may hold commas.
     assert "Build args: SITE_URL=https://example.org\n              LIST=a, b\n" in out
 
@@ -637,7 +637,7 @@ def run_health_gate(tmp_path, port):
     host_vars = {
         "ansible_connection": "local",
         "ansible_python_interpreter": sys.executable,
-        "host_loopback_port": port,
+        "pod_host_port": port,
         "health_path": "/",
         "health_timeout": 4,
     }

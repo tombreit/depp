@@ -400,7 +400,7 @@ def test_provision_refuses_a_port_another_site_uses(
 ):
     sites = tmp_path / "apache2" / "sites-available"
     sites.mkdir(parents=True)
-    variables = {**LEGACY_VHOST_VARS, "host_loopback_port": 8100}
+    variables = {**LEGACY_VHOST_VARS, "pod_host_port": 8100}
     vhost = render_template(VHOST_TEMPLATE_DIR, VHOST_TEMPLATE, variables)
     (sites / "other.example.com.conf").write_text(old_vhost or vhost)
     (sites / "latin1.conf").write_bytes(b"# caf\xe9\n")
@@ -411,11 +411,10 @@ def test_provision_refuses_a_port_another_site_uses(
         tmp_path,
         capfd,
         [
-            "Look for another site that proxies to loopback port "
-            "{{ host_loopback_port }}",
-            "Refuse a loopback port that another site uses",
+            "Look for another site that proxies to port {{ pod_host_port }}",
+            "Refuse a port that another site uses",
         ],
-        host_loopback_port=port,
+        pod_host_port=port,
     )
 
     assert (rc != 0) is refused, out

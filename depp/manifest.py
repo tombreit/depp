@@ -158,7 +158,7 @@ def inspect_kube_manifest(kube_file: Path) -> ManifestInfo:
                 raise ManifestError(f"{location}.image must be a non-empty string")
             images.append(image)
 
-            # depp publishes the pod on 127.0.0.1:<loopback_port> so that Apache
+            # depp publishes the pod on 127.0.0.1:<pod_host_port> so that Apache
             # is the only way in. A hostPort would bind on all interfaces and
             # bypass both the proxy and TLS.
             ports = container.get("ports", [])
@@ -169,7 +169,7 @@ def inspect_kube_manifest(kube_file: Path) -> ManifestInfo:
                 if "hostPort" in port:
                     raise ManifestError(
                         f"{location}.ports[{port_index}].hostPort is not supported: "
-                        "depp publishes the pod on 127.0.0.1:<loopback_port> so "
+                        "depp publishes the pod on 127.0.0.1:<pod_host_port> so "
                         "Apache stays the only entry point; remove hostPort"
                     )
                 # An init container has ended before the pod serves.

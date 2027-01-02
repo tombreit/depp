@@ -59,8 +59,12 @@ not listed here keeps working unchanged; the commit history has the rest.
 
   Commands stop until steps 2 and 3 are done, with an error that names the edit. The
   running pod is not affected.
-- `[host] caddy_host_port`, deprecated since 26.9.12, is gone: rename it to
-  `loopback_port`.
+- **`[host] loopback_port` is now `pod_host_port`, and no longer required.** Commands stop
+  while the old name is there, also the older `caddy_host_port`. Choose one:
+  - Rename it. The site keeps its port.
+  - Delete it. depp then computes a number from the `fqdn`. Run `depp provision` and
+    `depp deploy` right after each other, as visitors see the "Back in a moment" page
+    in between. `depp rollback` cannot go back to a release with the old number.
 - **`vhost.conf` is now `vhost.snippet.conf`**, as it holds lines for depp's vhost and
   not a whole one. Install the new depp first, then rename it:
   `git mv depp/vhost.conf depp/vhost.snippet.conf`. Until then every command stops
@@ -95,9 +99,6 @@ not listed here keeps working unchanged; the commit history has the rest.
   your `vhost.snippet.conf`. Set its parameters instead:
 
   ```apache
-  # before
-  ProxyPass / ${DEPP_BACKEND}/ max=5 acquire=200 timeout=15
-  # after
   Define DEPP_PROXY_PARAMS "max=5 acquire=200 timeout=15"
   ```
 
@@ -108,16 +109,15 @@ not listed here keeps working unchanged; the commit history has the rest.
   `info`, and `DeflateAlterETag NoChange` lets browsers reuse a compressed file that
   has not changed. Your `vhost.snippet.conf` no longer needs these lines; for the old
   behaviour, set `LogLevel info ssl:warn` and `DeflateAlterETag AddSuffix` there.
-- `${DEPP_FQDN}`, `${DEPP_APP}`, `${DEPP_USER}` and `${DEPP_LOOPBACK_PORT}` are gone:
-  write the value itself into `vhost.snippet.conf`. depp refuses one that is still there.
+- `${DEPP_BACKEND}` is now `${DEPP_POD_URL}`: rename it in `vhost.snippet.conf`.
+  `${DEPP_FQDN}`, `${DEPP_APP}`, `${DEPP_USER}` and `${DEPP_LOOPBACK_PORT}` are gone: write
+  the value itself. depp refuses one that is still there.
 - **Every other `ProxyPass` in your `vhost.snippet.conf` needs a limit of its own.** Add `max`
   and `acquire` to each of them before the next `depp provision`:
 
   ```apache
-  # before
-  ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket
-  # after: at most 5 requests at a time per Apache process
-  ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket max=5 acquire=100
+  # at most 5 requests at a time per Apache process
+  ProxyPass /ws ${DEPP_POD_URL}/ws upgrade=websocket max=5 acquire=100
   ```
 
   A line without them still works, but its path can take all of Apache's threads
@@ -268,7 +268,7 @@ not listed here keeps working unchanged; the commit history has the rest.
   needs longer fails the deploy.
 - `depp backup` and `depp restore` work while the pod is stopped or gone. Before,
   they refused, and an app that no longer started could not be restored.
-- `depp provision` refuses a `loopback_port` that another site on the host uses.
+- `depp provision` refuses a `pod_host_port` that another site on the host uses.
   Before, the new site showed the other one's app.
 - `depp provision` refuses a `[host] user` that exists already and that depp
   did not create for this site. Before, it took the account over: locked its

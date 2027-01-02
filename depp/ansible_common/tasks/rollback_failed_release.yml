@@ -6,7 +6,7 @@
 # failed release stays in place for diagnosis. Needs:
 #   app_version, release_actor, depp_version, auto_rollback
 #   app_name, image_name, remote_config_dir, systemd_user_dir
-#   host_loopback_port, health_path, health_timeout
+#   pod_host_port, health_path, health_timeout
 
 - name: Note the failed release in the history
   ansible.builtin.lineinfile:

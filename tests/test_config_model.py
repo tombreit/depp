@@ -13,7 +13,7 @@ def mapping(project_root=".."):
         "app": {"name": "example", "project_root": project_root},
         "host": {
             "fqdn": "app.example.com",
-            "loopback_port": 8100,
+            "pod_host_port": 8100,
             "server_aliases": ["public.example.com"],
         },
         "acme": {"contact_email": "ops@example.com"},

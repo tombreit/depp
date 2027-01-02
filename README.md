@@ -115,9 +115,10 @@ project_root = ".."
 [host]
 # Required hostname: the Apache vhost, the certificate, the SSH target.
 fqdn = "myapp.example.com"
-# Required. A free 127.0.0.1 port on the host: the pod is published there and
-# Apache proxies to it. Check with:  ss -ltnp | grep 127.0.0.1
-loopback_port = 8100
+# Optional. The pod's port on the host's 127.0.0.1, where Apache reaches it.
+# depp computes a number from the fqdn, from 20000 to 29999. After a change, run
+# depp provision and depp deploy.
+# pod_host_port = 8100
 # Optional. The Linux account depp creates and deploys as; defaults to fqdn.
 # user = "myapp"
 # server_aliases = ["www.myapp.example.com"]
@@ -188,7 +189,6 @@ gets a 403. If a friendlier public name should reach the app, list it under
 ```toml
 [host]
 fqdn = "myapp.apps.example.com"
-loopback_port = 8100
 server_aliases = ["myapp.example.com"]
 ```
 
@@ -264,7 +264,7 @@ stock third-party images without a local build project is not supported yet.
 ## Architecture
 
 ```txt
-Internet → Apache (host, TLS) → 127.0.0.1:<loopback_port> → pod: port `http` (App, or Caddy → App)
+Internet → Apache (host, TLS) → 127.0.0.1:<pod_host_port> → pod: port `http` (App, or Caddy → App)
 ```
 
 - **Apache**: Handles external traffic, TLS termination, and any per-project
@@ -281,9 +281,9 @@ Multiple apps per host via distinct users/ports.
 
 depp reads one directory, the **config dir**: the one that holds `depp.toml`.
 `kube.yaml`, the optional `.env` and `vhost.snippet.conf`, and local backups
-(`backups/`) live next to it. `depp.toml` says **where** the app runs: the host, its
-user and loopback port, the certificate, the limits, and what to build. `kube.yaml` says
-**what** runs: the containers, their volumes and the port named `http`.
+(`backups/`) live next to it. `depp.toml` says **where** the app runs: the host and
+its user, the certificate, the limits, and what to build. `kube.yaml` says **what** runs:
+the containers, their volumes and the port named `http`.
 
 The file names are fixed; where the directory lives is up to you:
 
@@ -366,7 +366,7 @@ spec:
 ```
 
 **The port named `http` is the one depp publishes** for Apache, on
-`127.0.0.1:<loopback_port>`. There is no default: write the port that the container
+`127.0.0.1:<pod_host_port>`. There is no default: write the port that the container
 listens on. An unprivileged one, such as 8000, lets a non-root container serve
 without a sysctl or an added capability. Other ports may be declared under other
 names; depp does not publish them.
@@ -405,7 +405,7 @@ Before invoking Ansible, depp validates the local deployment inputs:
 - Container and volume names must be unique, and every `volumeMount` must refer
   to a declared volume.
 - No container may declare a `hostPort`: depp publishes the pod on
-  `127.0.0.1:<loopback_port>` so that Apache stays the only entry point, and a
+  `127.0.0.1:<pod_host_port>` so that Apache stays the only entry point, and a
   `hostPort` would bind on all interfaces and bypass it (and TLS).
 - Exactly one regular container must have a port named `http`, with its number in
   `containerPort`.
@@ -432,7 +432,7 @@ every probe fails with `curl: not found`, and a liveness probe can repeatedly
 restart an otherwise healthy container.
 
 This does not apply to depp's post-deploy health gate described below. That
-check runs from the host through the loopback port and does not require
+check runs on the host, through the same port as Apache, and does not require
 `curl` in the application image.
 
 ## What depp does
@@ -498,7 +498,7 @@ possible and makes it graceful:
   monitors see an intentional, retryable state. The page is provisioned to
   `/var/www/depp/maintenance.html`.
 - **The deploy is health-gated.** After the restart, depp polls
-  `http://127.0.0.1:<loopback_port><health_path>` until the app actually
+  `http://127.0.0.1:<pod_host_port><health_path>` until the app actually
   answers (200, 204, a redirect, 401 or 403), and **fails the deploy** if it never comes up — so a crash-looping
   build is caught instead of being reported as a green deploy.
 
@@ -523,7 +523,7 @@ fields are optional and shown here with their defaults):
 
 ```toml
 [deploy]
-health_path = "/"     # URL path polled on the host loopback port
+health_path = "/"     # URL path polled on the pod's port on the host
 health_timeout = 30   # seconds to keep polling before failing the deploy
 ```
 
@@ -707,7 +707,7 @@ not remember which ones failed earlier. Two things a rollback does not do:
 3. Limits what that user may take from the host (see [Limits](#limits))
 4. Enables systemd lingering
 5. Installs Apache, ensures it is running, and writes the vhost for `fqdn`.
-   A `loopback_port` that another site on the host proxies to is refused.
+   A `pod_host_port` that another site on the host proxies to is refused.
    The project's `depp/vhost.snippet.conf`, when present, becomes a part of it
 6. Waits up to two minutes for the site's first certificate and reloads
    Apache, so that it serves it
@@ -814,7 +814,7 @@ Header always set Strict-Transport-Security "max-age=31536000"
 
 # WebSockets: upgrade one path (Apache ≥ 2.4.47), leave the rest as HTTP.
 # At most 5 at a time per Apache process, see "Limits".
-ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket max=5 acquire=100
+ProxyPass /ws ${DEPP_POD_URL}/ws upgrade=websocket max=5 acquire=100
 
 # The limit for all other requests, see "Limits".
 Define DEPP_PROXY_PARAMS "max=20 acquire=100"
@@ -834,8 +834,8 @@ settings, and just before the `ProxyPass` that sends everything else to the app.
     # … your lines …
     # --- end of the project's vhost.snippet.conf ---
 
-    ProxyPass / ${DEPP_BACKEND}/ ${DEPP_PROXY_PARAMS}
-    ProxyPassReverse / ${DEPP_BACKEND}/
+    ProxyPass / ${DEPP_POD_URL}/ ${DEPP_PROXY_PARAMS}
+    ProxyPassReverse / ${DEPP_POD_URL}/
 </VirtualHost>
 ```
 
@@ -853,7 +853,7 @@ depp defines two variables:
 
 | Variable | Value |
 | --- | --- |
-| `${DEPP_BACKEND}` | `http://127.0.0.1:<loopback_port>`, for you to use, not to change |
+| `${DEPP_POD_URL}` | `http://127.0.0.1:<pod_host_port>`, for you to use, not to change |
 | `${DEPP_PROXY_PARAMS}` | `max=15 acquire=100`, for you to define anew |
 
 Things to know:
@@ -866,8 +866,8 @@ Things to know:
 - **Give every `ProxyPass` of yours a `max` and an `acquire`,** as in the example
   (see [Limits](#limits)). Without them it can take all of Apache's threads;
   `depp provision` and `depp doctor` warn about such a line. Send a path to an
-  address of its own, as `/ws` to `${DEPP_BACKEND}/ws`: Apache keeps one set of
-  parameters per address, and `${DEPP_BACKEND}/` is that of the whole site.
+  address of its own, as `/ws` to `${DEPP_POD_URL}/ws`: Apache keeps one set of
+  parameters per address, and `${DEPP_POD_URL}/` is that of the whole site.
 - **Only the `:443` vhost.** The `:80` vhost exists to redirect to HTTPS and to
   answer ACME challenges; there is no hook for it on purpose.
 - **depp validates only what Apache would accept but cannot mean here:** the

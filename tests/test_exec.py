@@ -163,7 +163,7 @@ def test_cli_forwards_local_connection_to_exec(tmp_path, monkeypatch):
         tmp_path / "depp" / "depp.toml",
         {
             "app": {"name": "example", "project_root": ".."},
-            "host": {"fqdn": "example.com", "loopback_port": 8100, "user": "ex"},
+            "host": {"fqdn": "example.com", "pod_host_port": 8100, "user": "ex"},
             "acme": {"contact_email": "ops@example.com"},
         },
     )

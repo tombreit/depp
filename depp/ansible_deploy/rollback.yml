@@ -12,7 +12,7 @@
 #   rollback_to  — extra var: a version or the start of one; empty for the
 #                  release before the one that runs now
 #   release_actor, depp_version — extra vars for the release history
-#   app_name, image_name, host_loopback_port, health_path, health_timeout —
+#   app_name, image_name, pod_host_port, health_path, health_timeout —
 #                  embedded in the inventory
 
 - name: Roll Back to an Earlier Release

@@ -26,9 +26,8 @@ that name on PyPI belongs to another project.
 
 ## Set up a project
 
-1. Ask your user for what you cannot know, and do not invent it: the hostname (`fqdn`),
-   the contact address for the certificate, and a loopback port that is free on the
-   host.
+1. Ask your user for what you cannot know, and do not invent it: the hostname (`fqdn`)
+   and the contact address for the certificate.
 2. Read "Quick Start", "Project Layout" and "Deployment preflight", then write
    `depp/depp.toml`, `depp/kube.yaml` and, for secrets, `depp/.env`. Keep `.env` and
    `depp/backups/` out of git, and `/depp` out of the image.

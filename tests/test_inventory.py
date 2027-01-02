@@ -17,12 +17,12 @@ from depp.ansible_common.inventory import (
     parse_build_args,
     parse_deploy_config,
     parse_limits_config,
-    parse_loopback_port,
+    parse_pod_host_port,
     parse_server_aliases,
 )
 
 TOML = {
-    "host": {"fqdn": "app.example.com", "loopback_port": 8300},
+    "host": {"fqdn": "app.example.com", "pod_host_port": 8300},
     "app": {"name": "myapp", "project_root": ".."},
     "acme": {"contact_email": "ops@example.com"},
 }
@@ -50,7 +50,7 @@ def test_build_inventory_host_vars(home):
     assert "ansible_ssh_extra_args" not in host_vars
     assert host_vars["app_name"] == "myapp"
     assert host_vars["image_name"] == "myapp"  # falls back to name
-    assert host_vars["host_loopback_port"] == 8300
+    assert host_vars["pod_host_port"] == 8300
     assert host_vars["health_path"] == "/"
     assert host_vars["health_timeout"] == 30
 
@@ -79,7 +79,7 @@ def test_build_inventory_local_connection_omits_ssh_identity():
 
 def test_build_inventory_missing_fqdn():
     with pytest.raises(ValueError, match="fqdn"):
-        config({**TOML, "host": {"loopback_port": 8300}})
+        config({**TOML, "host": {"pod_host_port": 8300}})
 
 
 def test_build_inventory_missing_name():
@@ -87,22 +87,28 @@ def test_build_inventory_missing_name():
         config({**TOML, "app": {}})
 
 
-def test_build_inventory_missing_port():
-    with pytest.raises(ValueError, match="loopback_port"):
-        config({**TOML, "host": {"fqdn": "app.example.com"}})
+def test_the_fqdn_gives_the_port():
+    # Provisioned hosts have these numbers: a changed formula takes sites down.
+    for fqdn, port in (("app.example.com", 28318), ("myapp.example.com", 26399)):
+        assert config({**TOML, "host": {"fqdn": fqdn}}).host.pod_host_port == port
 
 
 @pytest.mark.parametrize("bad_port", ["8300", 0, -1, 65536, True, 3.14])
-def test_parse_loopback_port_rejects_non_port_values(bad_port):
-    with pytest.raises(ValueError, match="loopback_port"):
-        parse_loopback_port({"loopback_port": bad_port})
+def test_parse_pod_host_port_rejects_non_port_values(bad_port):
+    with pytest.raises(ValueError, match="pod_host_port"):
+        parse_pod_host_port({"pod_host_port": bad_port}, "app.example.com")
 
 
 @pytest.mark.parametrize(
     ("table", "key", "fix"),
     [
         ("app", "listen_port", r"Name that port http in kube\.yaml"),
-        ("host", "caddy_host_port", "Rename it to loopback_port"),
+        (
+            "host",
+            "loopback_port",
+            "Rename it to pod_host_port, or delete it",
+        ),
+        ("host", "caddy_host_port", "Rename it to pod_host_port"),
     ],
 )
 def test_a_former_key_is_refused_with_the_fix(table, key, fix):
@@ -166,7 +172,7 @@ def test_build_provisioning_inventory_defaults_to_staging_ca():
     ]
     assert host_vars["acme_certificate_authority"] == DEFAULT_ACME_CERTIFICATE_AUTHORITY
     assert host_vars["acme_contact_email"] == "ops@example.com"
-    assert host_vars["host_loopback_port"] == 8300
+    assert host_vars["pod_host_port"] == 8300
 
 
 def test_build_provisioning_inventory_supports_local_connection():
@@ -407,6 +413,6 @@ def test_restore_inventory_carries_the_health_gate_settings():
         "hosts"
     ]["app.example.com"]
 
-    assert host_vars["host_loopback_port"] == 8300
+    assert host_vars["pod_host_port"] == 8300
     assert host_vars["health_path"] == "/"
     assert host_vars["health_timeout"] == 30

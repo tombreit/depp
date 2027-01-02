@@ -20,7 +20,7 @@ def project(tmp_path, monkeypatch):
         toml_path,
         {
             "app": {"name": "example", "project_root": ".."},
-            "host": {"fqdn": "example.com", "loopback_port": 8100},
+            "host": {"fqdn": "example.com", "pod_host_port": 8100},
             "acme": {"contact_email": "ops@example.com"},
         },
     )

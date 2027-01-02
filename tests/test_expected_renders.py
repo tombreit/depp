@@ -21,7 +21,7 @@ EXPECTED_DIR = Path(__file__).parent / "expected"
 
 LEGACY_VHOST_VARS = {
     "inventory_hostname": "app.example.com",
-    "host_loopback_port": 8100,
+    "pod_host_port": 8100,
     "acme_certificate_authority": "https://acme.example/directory",
     "acme_contact_email": "ops@example.com",
     "acme_external_account_binding": None,
@@ -29,7 +29,7 @@ LEGACY_VHOST_VARS = {
 
 LEGACY_UNIT_VARS = {
     "app_name": "example",
-    "host_loopback_port": 8100,
+    "pod_host_port": 8100,
     "http_port": 80,
 }
 

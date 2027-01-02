@@ -17,7 +17,7 @@ def make_config(tmp_path):
         tmp_path / "depp" / "depp.toml",
         {
             "app": {"name": "example", "project_root": ".."},
-            "host": {"fqdn": "example.com", "loopback_port": 8100},
+            "host": {"fqdn": "example.com", "pod_host_port": 8100},
             "acme": {"contact_email": "ops@example.com"},
         },
     )
@@ -258,7 +258,10 @@ def test_doctor_runs_target_checks_after_local_success(tmp_path, monkeypatch, ca
     assert cli.run_doctor(doctor_args(tmp_path)) == 0
     assert captured["playbook_path"].name == "doctor.yml"
     assert captured["host_key_policy"] == "strict"
-    assert "Port:          8000 (container app)" in capsys.readouterr().out
+    assert (
+        "Port:          8000 (container app), 8100 on the host"
+        in capsys.readouterr().out
+    )
 
 
 def test_doctor_stops_before_target_when_requirement_missing(tmp_path, monkeypatch):

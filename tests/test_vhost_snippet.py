@@ -13,7 +13,7 @@ GOOD = """\
     Require ip 192.0.2.0/24 2001:db8::/32
 </LocationMatch>
 Protocols http/1.1
-ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket
+ProxyPass /ws ${DEPP_POD_URL}/ws upgrade=websocket
 """
 
 
@@ -42,14 +42,14 @@ def test_comments_mentioning_a_vhost_are_fine(tmp_path):
         ("< MDomainSet x>\n", "MDomainSet"),
         ("Header set X-Test ok\0\n", "NUL"),
         # Apache would only warn, and use the text as it stands there.
-        ("Header set X-App ${DEPP_APP}\n", "names DEPP_APP, .* only DEPP_BACKEND"),
+        ("Header set X-App ${DEPP_APP}\n", "names DEPP_APP, .* only DEPP_POD_URL"),
         ('Define DEPP_PROXY_PARAM "max=5"\n', "names DEPP_PROXY_PARAM,"),
-        ('ProxyPass "/" "${DEPP_BACKEND}/" max=5\n', "Define DEPP_PROXY_PARAMS"),
+        ('ProxyPass "/" "${DEPP_POD_URL}/" max=5\n', "Define DEPP_PROXY_PARAMS"),
         ("  proxypass / http://127.0.0.1:8100/\n", "Define DEPP_PROXY_PARAMS"),
         ("ProxyPass / balancer://app/\n", "depp itself sends / to the pod"),
         # depp's own ProxyPass uses it, after the project's lines.
-        ("Define DEPP_BACKEND http://127.0.0.1:9000\n", "sets DEPP_BACKEND"),
-        ("UnDefine DEPP_BACKEND\n", "sets DEPP_BACKEND"),
+        ("Define DEPP_POD_URL http://127.0.0.1:9000\n", "sets DEPP_POD_URL"),
+        ("UnDefine DEPP_POD_URL\n", "sets DEPP_POD_URL"),
     ],
 )
 def test_bad_snippets_are_rejected(tmp_path, contents, message):
@@ -78,12 +78,12 @@ def test_directory_and_missing_file_are_rejected(tmp_path):
 @pytest.mark.parametrize(
     "line",
     [
-        "ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket",
-        "  proxypass /api ${DEPP_BACKEND}/api",
-        "ProxyPassMatch ^/api/ ${DEPP_BACKEND}",
-        "ProxyPass /api ${DEPP_BACKEND}/api smax=5 acquire=100",
-        "ProxyPass /api ${DEPP_BACKEND}/api max=5",
-        "ProxyPass /api ${DEPP_BACKEND}/api acquire=100",
+        "ProxyPass /ws ${DEPP_POD_URL}/ws upgrade=websocket",
+        "  proxypass /api ${DEPP_POD_URL}/api",
+        "ProxyPassMatch ^/api/ ${DEPP_POD_URL}",
+        "ProxyPass /api ${DEPP_POD_URL}/api smax=5 acquire=100",
+        "ProxyPass /api ${DEPP_POD_URL}/api max=5",
+        "ProxyPass /api ${DEPP_POD_URL}/api acquire=100",
         'Define DEPP_PROXY_PARAMS "max=5"',
     ],
 )
@@ -96,14 +96,14 @@ def test_a_proxypass_without_a_limit_is_named(line):
 @pytest.mark.parametrize(
     "line",
     [
-        "ProxyPass /ws ${DEPP_BACKEND}/ws upgrade=websocket max=5 acquire=100",
-        "ProxyPass /ws ${DEPP_BACKEND}/ws \\\n    max=5 acquire=100",
+        "ProxyPass /ws ${DEPP_POD_URL}/ws upgrade=websocket max=5 acquire=100",
+        "ProxyPass /ws ${DEPP_POD_URL}/ws \\\n    max=5 acquire=100",
         "ProxyPass /static !",
         "ProxyPass /api balancer://app/",
-        "# ProxyPass /api ${DEPP_BACKEND}/api",
+        "# ProxyPass /api ${DEPP_POD_URL}/api",
         'Define DEPP_PROXY_PARAMS "max=5 acquire=100"',
-        "ProxyPassReverse / ${DEPP_BACKEND}/",
+        "ProxyPassReverse / ${DEPP_POD_URL}/",
     ],
 )
-def test_a_proxypass_with_a_limit_or_without_a_backend_is_fine(line):
+def test_a_proxypass_with_a_limit_or_without_an_address_is_fine(line):
     assert unlimited_proxy_passes(f"{line}\n") == []

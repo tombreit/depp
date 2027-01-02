@@ -19,7 +19,7 @@
 #   auto_update — extra var, true when Podman shall update containers
 #   auto_update_defaults — extra var: those of them that kube.yaml does not name,
 #   for the unit
-#   app_name, image_name, host_loopback_port, build_extra_args ([build.args] as
+#   app_name, image_name, pod_host_port, build_extra_args ([build.args] as
 #   shell-quoted --build-arg options) — embedded in the inventory
 #   (The runner tags them all !unsafe: Ansible never renders one.)
 
