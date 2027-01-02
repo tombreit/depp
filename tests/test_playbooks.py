@@ -541,7 +541,7 @@ cli.main()
     ],
 )
 def test_an_interrupted_depp_stops_ansible_and_leaves_no_files(
-    tmp_path, send, name, status
+    tmp_path, tmp_path_factory, send, name, status
 ):
     # Some CI systems signal depp alone when a job is cancelled: Ansible would go on
     # with the deploy, and the .env values would stay on the runner. A terminal
@@ -552,8 +552,9 @@ def test_an_interrupted_depp_stops_ansible_and_leaves_no_files(
         "- hosts: all\n  gather_facts: false\n  tasks:\n"
         "    - ansible.builtin.shell: echo $$ > {{ pid_file }}; exec sleep 60\n"
     )
-    temp = tmp_path / "tmp"
-    temp.mkdir()
+    # Not in tmp_path, whose name is long: Ansible opens a socket in TMPDIR. Python 3.13
+    # counts its path four characters too short, and fails instead of taking /tmp.
+    temp = tmp_path_factory.mktemp("tmp")
     process = subprocess.Popen(
         [sys.executable, "-c", DEPP_WITH_A_SLOW_TASK, playbook, pid_file],
         env={**os.environ, "TMPDIR": str(temp)},
@@ -564,7 +565,8 @@ def test_an_interrupted_depp_stops_ansible_and_leaves_no_files(
     try:
         deadline = time.monotonic() + 30
         while not (pid_file.exists() and pid_file.read_text().strip()):
-            assert process.poll() is None and time.monotonic() < deadline
+            assert process.poll() is None, process.stderr.read()
+            assert time.monotonic() < deadline
             time.sleep(0.05)
         assert list(temp.glob("depp-vars-*/ansible-local-*"))
 
