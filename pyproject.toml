@@ -49,6 +49,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest",
+    "pytest-xdist",
     "ruff",
     "ansible-lint",
     "pre-commit",
@@ -102,7 +103,7 @@ set_env = { ANSIBLE_HOME = "{env_tmp_dir}/ansible" }
 commands = [
     ["ruff", "check", "."],
     ["ruff", "format", "--check", "."],
-    ["pytest", "-q"],
+    ["pytest", "-q", "-n", "logical"],
     ["ansible-lint"],
 ]
 

@@ -34,7 +34,7 @@ repos:
         name: pytest
         # ruff and ansible-lint already ran at commit time. This covers one
         # Python, the one in the activated environment; `tox` covers the others.
-        entry: pytest -q
+        entry: pytest -q -n logical
         language: system
         pass_filenames: false
         always_run: true

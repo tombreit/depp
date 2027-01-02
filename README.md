@@ -1464,6 +1464,7 @@ source .venv/bin/activate        # in every new shell; the git hooks need it too
 pip install -e ".[dev]"
 pre-commit install               # git hooks: lint on commit, pytest on push
 pytest                           # test suite; no network, no host required
+pytest -n logical                # the same on all CPUs, much faster
 ruff check .                     # lint
 ansible-lint                     # playbooks, production profile
 tox                              # everything above, on each supported Python
